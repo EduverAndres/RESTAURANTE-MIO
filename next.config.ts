@@ -135,7 +135,10 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: devOrigins(),
   experimental: {
     serverActions: {
-      bodySizeLimit: '4mb',
+      // The largest upload through a server action is a courier document
+      // (5 MB, lib/couriers/documents.ts) plus the multipart overhead.
+      // nginx must allow the same: `client_max_body_size 6m` (docs/HTTPS.md).
+      bodySizeLimit: '6mb',
     },
   },
   images: {
