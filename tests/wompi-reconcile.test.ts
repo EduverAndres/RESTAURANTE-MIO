@@ -48,12 +48,19 @@ function fakeAdmin(order: Record<string, unknown> | null) {
           }
           return chain
         },
-        update: (payload: Record<string, unknown>) => ({
-          eq: async (_column: string, value: string) => {
-            recorded.orderUpdates.push({ payload, id: value })
-            return { error: null }
-          },
-        }),
+        update: (payload: Record<string, unknown>) => {
+          const chain = {
+            eq: (column: string, value: string) => {
+              if (column === 'id')
+                recorded.orderUpdates.push({ payload, id: value })
+              return chain
+            },
+            select: async () => ({ data: [{ id: 'order' }], error: null }),
+            then: (resolve: (value: { error: unknown }) => unknown) =>
+              resolve({ error: null }),
+          }
+          return chain
+        },
       }
     },
   }
@@ -115,7 +122,8 @@ describe('reconcileWompiTransaction', () => {
     expect(recorded.orderUpdates).toEqual([
       { payload: { payment_status: 'paid' }, id: ORDER_ID },
     ])
-    expect(state.sendPushToStoreOwner).not.toHaveBeenCalled()
+    // The confirmation is what tells the restaurant about the order.
+    expect(state.sendPushToStoreOwner).toHaveBeenCalledTimes(1)
   })
 
   it('returns null and writes nothing on a reference mismatch', async () => {
