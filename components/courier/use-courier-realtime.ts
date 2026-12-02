@@ -15,6 +15,9 @@ import { createClient } from '@/lib/supabase/client'
 /** A reconciliation per burst is enough; the round-trip is a single select. */
 const RECONCILE_DEBOUNCE_MS = 250
 
+/** How often a visible, non-empty pool re-checks which orders are still free. */
+const POOL_RECHECK_MS = 10_000
+
 /**
  * Keeps the courier's available-pool list honest.
  *
@@ -68,6 +71,7 @@ export function useCourierPool(
         .is('courier_id', null)
         .eq('status', 'ready')
         .eq('type', 'delivery')
+        .or('payment_method.eq.cash,payment_status.eq.paid')
         .then(({ data, error }) => {
           if (error || !data || !mounted.current) return
           const ids = new Set(data.map((row) => row.id))
@@ -81,6 +85,19 @@ export function useCourierPool(
         })
     })
   }, [reconcileDebouncer, supabase, tracker])
+
+  // When another courier wins an order no event reaches this one (the row
+  // leaves its RLS view), so while the pool shows cards and the tab is in
+  // view it is re-read every few seconds: a taken order disappears without
+  // anyone tapping it first.
+  const hasCards = available.length > 0
+  useEffect(() => {
+    if (!hasCards) return
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') reconcile()
+    }, POOL_RECHECK_MS)
+    return () => window.clearInterval(timer)
+  }, [hasCards, reconcile])
 
   useRealtimeChannel({
     name: 'courier-orders',

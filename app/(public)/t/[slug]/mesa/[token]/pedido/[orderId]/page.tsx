@@ -150,6 +150,8 @@ export default async function GuestOrderPage({
               id: order.id,
               status: order.status,
               type: order.type,
+              // A table order never has a courier.
+              courier_id: null,
               estimated_at: order.estimated_at,
               accepted_at: order.accepted_at,
               preparing_at: order.preparing_at,

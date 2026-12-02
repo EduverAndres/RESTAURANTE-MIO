@@ -399,7 +399,7 @@ export async function markPayoutPaid(
     return {
       ok: false,
       error:
-        'Esta liquidación ya se pagó o su saldo se arrastró a un periodo posterior.',
+        'Esta liquidación ya se pagó, su saldo se arrastró a un periodo posterior o el domiciliario es quien debe (regístralo como consignación).',
     }
   }
 
@@ -698,6 +698,11 @@ export async function markCourierPayoutPaid(
     .eq('id', payoutId)
     .eq('status', 'pending')
     .is('carried_into_payout_id', null)
+    // Only a payout where Cerquita owes the courier is paid out. A negative
+    // net is a debt the courier settles with a deposit; marking it paid
+    // erased the debt and, with the deposit, credited them twice. The
+    // database refuses it too (courier_payouts_paid_needs_positive_net).
+    .gt('net', 0)
     .select('id, courier_id, net')
   if (error) {
     logger.error('courier_payouts.mark_paid_failed', { payoutId }, error)

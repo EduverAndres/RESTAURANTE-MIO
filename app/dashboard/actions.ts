@@ -3,7 +3,12 @@
 import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { isUuid } from '@/lib/dashboard/active-store'
+import {
+  announceDelivered,
+  announcePoolOrder,
+} from '@/lib/orders/delivery-events'
 import { canMerchantTransition } from '@/lib/orders/status'
+import { paymentSettled } from '@/lib/orders/transitions'
 import { orderStatusMessage } from '@/lib/push/messages'
 import { sendPushToUsers } from '@/lib/push/send'
 import { recordRefund } from '@/lib/refunds/record'
@@ -19,6 +24,20 @@ export type UpdateOrderStatusResult =
   { ok: true } | { ok: false; error: string }
 
 const SESSION_EXPIRED = 'Tu sesión expiró. Inicia sesión de nuevo.'
+const AWAITING_PAYMENT =
+  'El pago en línea de este pedido todavía no está confirmado. Podrás aceptarlo apenas se apruebe, o rechazarlo.'
+const COURIER_OWNS_PICKUP =
+  'Un domiciliario ya tomó este pedido: él marca la recogida cuando se lo entregues.'
+
+const ORDER_STATUSES: readonly OrderStatus[] = [
+  'pending',
+  'accepted',
+  'preparing',
+  'ready',
+  'picked_up',
+  'delivered',
+  'cancelled',
+]
 
 /**
  * Moves an order along the merchant flow. The transition is re-validated
@@ -41,14 +60,31 @@ export async function updateOrderStatus(
   // explicitly through the store instead of trusting the read.
   const { data: order } = await supabase
     .from('orders')
-    .select('id, status, type, short_code, customer_id, stores!inner(owner_id)')
+    .select(
+      'id, status, type, short_code, customer_id, courier_id, store_id, payment_method, payment_status, stores!inner(owner_id)',
+    )
     .eq('id', orderId)
     .maybeSingle()
   if (!order || order.stores.owner_id !== user.id) {
     return { ok: false, error: 'No encontramos el pedido.' }
   }
+  if (!ORDER_STATUSES.includes(to)) {
+    return { ok: false, error: 'Estado inválido.' }
+  }
 
-  if (!canMerchantTransition(order.status, to, order.type)) {
+  // The same rules the database enforces (`guard_order_transition`), read
+  // first so the merchant gets the reason instead of a refusal.
+  const context = {
+    courierAssigned: order.courier_id !== null,
+    paymentSettled: paymentSettled(order),
+  }
+  if (!canMerchantTransition(order.status, to, order.type, context)) {
+    if (to === 'accepted' && !context.paymentSettled) {
+      return { ok: false, error: AWAITING_PAYMENT }
+    }
+    if (to === 'picked_up' && context.courierAssigned) {
+      return { ok: false, error: COURIER_OWNS_PICKUP }
+    }
     return {
       ok: false,
       error: 'Ese cambio de estado no está permitido para este pedido.',
@@ -82,13 +118,39 @@ export async function updateOrderStatus(
 
   revalidatePath('/dashboard')
   revalidatePath(`/orders/${orderId}`)
+  revalidatePath('/courier')
 
-  if (order.customer_id) {
+  const isDelivery = order.type === 'delivery'
+  if (isDelivery && to === 'delivered') {
+    // Closing a delivery from the board: the customer and, if a platform
+    // courier carries it, the courier hear about it.
+    after(() =>
+      announceDelivered({
+        orderId,
+        shortCode: order.short_code,
+        storeId: order.store_id,
+        customerId: order.customer_id,
+        courierId: order.courier_id,
+        closedBy: 'merchant',
+      }),
+    )
+  } else if (order.customer_id) {
     const message = orderStatusMessage(to, order.short_code, orderId)
     if (message) {
       const customerId = order.customer_id
       after(() => sendPushToUsers([customerId], message))
     }
+  }
+
+  // A delivery that is ready and unclaimed waits in the pool: tell the
+  // couriers who can take it, not only those with the page open.
+  if (isDelivery && to === 'ready' && order.courier_id === null) {
+    after(() =>
+      announcePoolOrder({
+        shortCode: order.short_code,
+        storeId: order.store_id,
+      }),
+    )
   }
 
   return { ok: true }
@@ -98,7 +160,8 @@ export async function updateOrderStatus(
 // Refunds
 // ---------------------------------------------------------------------------
 
-export type RecordRefundActionResult = { ok: true } | { ok: false; error: string }
+export type RecordRefundActionResult =
+  { ok: true } | { ok: false; error: string }
 
 /**
  * Records that the merchant gave a customer their money back.
@@ -116,7 +179,8 @@ export async function recordOrderRefund(
   if (!parsed.success) {
     return {
       ok: false,
-      error: parsed.error.issues[0]?.message ?? 'Datos del reembolso inválidos.',
+      error:
+        parsed.error.issues[0]?.message ?? 'Datos del reembolso inválidos.',
     }
   }
 
@@ -130,7 +194,9 @@ export async function recordOrderRefund(
   // the store rather than by trusting that the read succeeded.
   const { data: order } = await supabase
     .from('orders')
-    .select('id, store_id, total, status, payment_status, payment_method, stores!inner(owner_id)')
+    .select(
+      'id, store_id, total, status, payment_status, payment_method, stores!inner(owner_id)',
+    )
     .eq('id', parsed.data.orderId)
     .maybeSingle()
   if (!order || order.stores.owner_id !== user.id) {

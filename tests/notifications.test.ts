@@ -140,14 +140,42 @@ const SQL = readFileSync(
   'utf8',
 ).replace(/\r\n/g, '\n')
 
-describe('20261125000100_notifications.sql', () => {
-  it('embeds the kinds verbatim', () => {
-    const begin = '-- codegen:begin(notification_kinds)'
-    const from = SQL.indexOf(begin) + begin.length
-    const to = SQL.indexOf('-- codegen:end(notification_kinds)')
-    expect(SQL.slice(from, to).trim()).toBe(sqlValueList(NOTIFICATION_KINDS))
+/** The kinds block of a migration, between its codegen markers. */
+function kindsBlock(sql: string): string {
+  const begin = '-- codegen:begin(notification_kinds)'
+  const from = sql.indexOf(begin) + begin.length
+  const to = sql.indexOf('-- codegen:end(notification_kinds)')
+  return sql.slice(from, to).trim()
+}
+
+// The check is redefined by later migrations; the newest one must carry
+// the current vocabulary, and the original keeps the list it shipped with.
+const LATEST_KINDS_SQL = readFileSync(
+  fileURLToPath(
+    new URL(
+      '../supabase/migrations/20261202000300_delivery_notifications.sql',
+      import.meta.url,
+    ),
+  ),
+  'utf8',
+).replace(/\r\n/g, '\n')
+
+describe('20261202000300_delivery_notifications.sql', () => {
+  it('redefines the check with every current kind verbatim', () => {
+    expect(kindsBlock(LATEST_KINDS_SQL)).toBe(sqlValueList(NOTIFICATION_KINDS))
+    expect(LATEST_KINDS_SQL).toContain(
+      'drop constraint notifications_kind_check;',
+    )
   })
 
+  it('only adds kinds: every original kind is still allowed', () => {
+    const original = kindsBlock(SQL).split(', ')
+    const latest = kindsBlock(LATEST_KINDS_SQL).split(', ')
+    for (const kind of original) expect(latest).toContain(kind)
+  })
+})
+
+describe('20261125000100_notifications.sql', () => {
   it('lets each person read and mark only their own', () => {
     expect(SQL).toContain(
       'revoke all on public.notifications from anon, authenticated;',

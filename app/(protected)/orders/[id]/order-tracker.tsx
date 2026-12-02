@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { useNow } from '@/components/map/use-now'
 import { EtaCountdown } from '@/components/orders/eta-countdown'
 import {
   useRealtimeChannel,
@@ -19,6 +20,7 @@ import {
 } from '@/components/providers/realtime-provider'
 import { ORDER_STATUS_LABELS, ORDER_STATUS_SEQUENCE } from '@/lib/orders/status'
 import { playSoundEvent } from '@/lib/sound/player'
+import { customerStage } from '@/lib/tracking/customer-stage'
 import { cn } from '@/lib/utils'
 import type { OrderStatus, OrderType } from '@/types/app'
 
@@ -26,6 +28,8 @@ interface TrackedOrder {
   id: string
   status: OrderStatus
   type: OrderType
+  /** Set when a courier takes a delivery; no status changes then. */
+  courier_id: string | null
   estimated_at: string | null
   accepted_at: string | null
   preparing_at: string | null
@@ -44,6 +48,8 @@ interface OrderTrackerProps {
    * order through RLS, so their page polls instead and passes false.
    */
   live?: boolean
+  /** The courier's first name, once one has the order. */
+  courierName?: string | null
 }
 
 const STEP_ICONS: Record<OrderStatus, React.ReactNode> = {
@@ -110,7 +116,18 @@ export function useLiveOrder(
       const next = payload.new as unknown as TrackedOrder
       const previous = lastStatus.current
       lastStatus.current = next.status
-      setOrder((current) => ({ ...current, ...next }))
+      let courierJustAssigned = false
+      setOrder((current) => {
+        courierJustAssigned = !current.courier_id && Boolean(next.courier_id)
+        return { ...current, ...next }
+      })
+      // A courier taking the order changes no status: say it anyway, it is
+      // the moment the customer starts watching the map.
+      if (courierJustAssigned && next.status === previous) {
+        toast('Domiciliario asignado', {
+          description: 'Ya va al restaurante por tu pedido.',
+        })
+      }
       if (next.status !== previous) {
         playSoundEvent(next.status)
         toast(ORDER_STATUS_LABELS[next.status], {
@@ -125,9 +142,17 @@ export function useLiveOrder(
   return order
 }
 
-export function OrderTimeline({ initial, live = true }: OrderTrackerProps) {
+export function OrderTimeline({
+  initial,
+  live = true,
+  courierName = null,
+}: OrderTrackerProps) {
   const order = useLiveOrder(initial, live)
   const reduceMotion = useReducedMotion()
+  // Ticks only while the courier is on the way: that is when "por llegar"
+  // depends on the clock.
+  const now = useNow(order.status === 'picked_up')
+  const stage = customerStage(order, courierName, now)
 
   const steps = ORDER_STATUS_SEQUENCE.filter((status) =>
     order.type === 'delivery' ? true : status !== 'picked_up',
@@ -166,10 +191,8 @@ export function OrderTimeline({ initial, live = true }: OrderTrackerProps) {
             <p className="text-xs font-medium tracking-wide uppercase">
               Estado actual
             </p>
-            <p className="text-h2 font-display font-semibold">
-              {ORDER_STATUS_LABELS[order.status]}
-            </p>
-            <p className="text-sm">{STEP_DESCRIPTIONS[order.status]}</p>
+            <p className="text-h2 font-display font-semibold">{stage.label}</p>
+            <p className="text-sm">{stage.description}</p>
           </div>
           {showEta ? (
             <EtaCountdown

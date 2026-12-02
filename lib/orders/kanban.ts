@@ -29,7 +29,77 @@ export interface BoardOrder {
   notes: string | null
   created_at: string
   customer_name: string | null
+  /** The platform courier who claimed it, if any. */
+  courier_id: string | null
+  /** Their first name, for the card; null until the server read fills it. */
+  courier_name: string | null
   items: BoardOrderItem[]
+}
+
+/**
+ * Where a delivery stands from the restaurant's side, beyond its column:
+ * whether it can be accepted yet, whether a courier took it, who.
+ */
+export type DeliveryStage =
+  'awaiting_payment' | 'awaiting_courier' | 'courier_assigned' | 'on_the_way'
+
+export interface DeliveryStageInfo {
+  stage: DeliveryStage
+  label: string
+  tone: 'warning' | 'info' | 'success'
+}
+
+/**
+ * The line the card shows under the order. An unpaid online order says so
+ * before anything else, because it cannot be accepted yet; after that only
+ * deliveries have a line, since the restaurant hands the rest over itself.
+ */
+export function deliveryStageOf(
+  order: Pick<
+    BoardOrder,
+    | 'type'
+    | 'status'
+    | 'courier_id'
+    | 'courier_name'
+    | 'payment_method'
+    | 'payment_status'
+  >,
+): DeliveryStageInfo | null {
+  if (
+    order.status === 'pending' &&
+    order.payment_method !== 'cash' &&
+    order.payment_status !== 'paid'
+  ) {
+    return {
+      stage: 'awaiting_payment',
+      label: 'Esperando confirmación del pago',
+      tone: 'warning',
+    }
+  }
+  if (order.type !== 'delivery') return null
+  if (order.status === 'ready') {
+    return order.courier_id
+      ? {
+          stage: 'courier_assigned',
+          label: `Asignado a ${order.courier_name ?? 'un domiciliario'}: viene por el pedido`,
+          tone: 'info',
+        }
+      : {
+          stage: 'awaiting_courier',
+          label: 'Esperando domiciliario',
+          tone: 'warning',
+        }
+  }
+  if (order.status === 'picked_up') {
+    return {
+      stage: 'on_the_way',
+      label: order.courier_id
+        ? `${order.courier_name ?? 'El domiciliario'} va hacia el cliente`
+        : 'Con tu repartidor, hacia el cliente',
+      tone: 'success',
+    }
+  }
+  return null
 }
 
 export interface KanbanColumn {

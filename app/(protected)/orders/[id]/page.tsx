@@ -258,6 +258,7 @@ export default async function OrderPage({
               id: order.id,
               status: order.status,
               type: order.type,
+              courier_id: order.courier_id,
               estimated_at: order.estimated_at,
               accepted_at: order.accepted_at,
               preparing_at: order.preparing_at,
@@ -267,6 +268,7 @@ export default async function OrderPage({
               cancelled_at: order.cancelled_at,
               created_at: order.created_at,
             }}
+            courierName={tracking?.courierName ?? null}
           />
 
           {tracking ? (

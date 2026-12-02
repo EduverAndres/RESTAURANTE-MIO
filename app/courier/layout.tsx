@@ -6,6 +6,7 @@ import { Wordmark } from '@/components/layout/site-header'
 import { NotificationBell } from '@/components/notifications/notification-bell'
 import { PushToggle } from '@/components/notifications/push-toggle'
 import { SoundToggle } from '@/components/notifications/sound-toggle'
+import { CourierPresenceProvider } from '@/components/courier/courier-presence'
 import { ThemeToggle } from '@/components/theme/theme-toggle'
 import { Button } from '@/components/ui/button'
 import { requireRole } from '@/lib/auth'
@@ -28,7 +29,10 @@ const COURIER_LINKS = [
 export default async function CourierLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const { user, profile } = await requireRole(['courier', 'admin'], '/courier')
+  const { user, profile, role } = await requireRole(
+    ['courier', 'admin'],
+    '/courier',
+  )
   const name =
     profile?.full_name?.trim() || user.email?.split('@')[0] || 'Domiciliario'
 
@@ -89,7 +93,11 @@ export default async function CourierLayout({
             ))}
           </ul>
         </nav>
-        <main className="container-page flex-1 py-8">{children}</main>
+        {/* The layout owns the location switch, so sharing survives moving
+            from the pool to a delivery and back (see courier-presence). */}
+        <CourierPresenceProvider enabled={role === 'courier'}>
+          <main className="container-page flex-1 py-8">{children}</main>
+        </CourierPresenceProvider>
       </div>
     </>
   )

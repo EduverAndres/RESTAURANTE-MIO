@@ -1,11 +1,10 @@
 'use client'
 
-import { useState } from 'react'
 import { AvailableOrderCard } from '@/components/courier/available-order-card'
+import { useCourierPresence } from '@/components/courier/courier-presence'
 import { DeliveryCard } from '@/components/courier/delivery-card'
 import { OnlineSwitch } from '@/components/courier/online-switch'
 import { useCourierPool } from '@/components/courier/use-courier-realtime'
-import { useGeolocationPublisher } from '@/components/courier/use-geolocation-publisher'
 import { Badge } from '@/components/ui/badge'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -43,9 +42,8 @@ export function CourierBoard({
   active,
   history,
 }: CourierBoardProps) {
-  // Online is client-only state: closing the tab stops sharing the position.
-  const [online, setOnline] = useState(false)
-  const publisher = useGeolocationPublisher(online)
+  // Online lives in the courier layout, so it survives opening a delivery.
+  const { online } = useCourierPresence()
   // The pool is reconciled client-side: an order another courier claimed stops
   // matching this courier's RLS predicate, so its disappearance never arrives
   // as an event.
@@ -56,7 +54,7 @@ export function CourierBoard({
       {/* A courier who cannot claim right now may still be finishing a
           delivery, so the location switch stays theirs. */}
       {!supervising ? (
-        <OnlineSwitch online={online} state={publisher} onChange={setOnline} />
+        <OnlineSwitch />
       ) : (
         <p
           role="note"
@@ -83,7 +81,11 @@ export function CourierBoard({
             <ul className="grid gap-3 sm:grid-cols-2">
               {available.map((order) => (
                 <li key={order.id}>
-                  <AvailableOrderCard order={order} canClaim={canClaim} />
+                  <AvailableOrderCard
+                    order={order}
+                    canClaim={canClaim}
+                    online={online}
+                  />
                 </li>
               ))}
             </ul>

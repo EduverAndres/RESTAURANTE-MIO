@@ -216,3 +216,126 @@ export function companyStatementNotification(input: {
     tag: 'company-statement',
   }
 }
+
+// ---------------------------------------------------------------------------
+// The delivery cycle: customer, restaurant and courier hear about each step
+// ---------------------------------------------------------------------------
+
+/** How a delivery was closed, as the restaurant reads it. */
+export type DeliveryClosedBy = 'code' | 'customer' | 'merchant'
+
+/** A courier as the other parties see them: first name, or a neutral word. */
+function courierLabel(name: string | null): string {
+  return name?.trim() || 'Tu domiciliario'
+}
+
+/** To the customer, when a courier takes their order from the pool. */
+export function orderCourierAssignedNotification(input: {
+  shortCode: string
+  orderId: string
+  courierName: string | null
+}): OutgoingNotification {
+  const who = courierLabel(input.courierName)
+  return {
+    kind: 'order_update',
+    title: input.courierName
+      ? `${input.courierName} llevará tu pedido`
+      : 'Domiciliario asignado',
+    body: `${who} va al restaurante por tu pedido #${input.shortCode}. Te avisamos cuando salga hacia ti.`,
+    url: `/orders/${input.orderId}`,
+    tag: `order-${input.orderId}`,
+  }
+}
+
+/** To the customer, when the courier has the order and heads their way. */
+export function orderPickedUpNotification(input: {
+  shortCode: string
+  orderId: string
+  courierName: string | null
+}): OutgoingNotification {
+  const who = courierLabel(input.courierName)
+  return {
+    kind: 'order_update',
+    title: 'Tu pedido va en camino',
+    body: `${who} recogió tu pedido #${input.shortCode} y va hacia ti. Ten a mano tu código de entrega.`,
+    url: `/orders/${input.orderId}`,
+    tag: `order-${input.orderId}`,
+  }
+}
+
+/** To the restaurant, at each step a platform courier takes. */
+export function storeDeliveryNotification(
+  input:
+    | {
+        step: 'claimed' | 'picked_up'
+        shortCode: string
+        courierName: string | null
+      }
+    | { step: 'delivered'; shortCode: string; closedBy: DeliveryClosedBy },
+): OutgoingNotification {
+  const base = {
+    kind: 'delivery_update' as const,
+    url: '/dashboard',
+    tag: `store-order-${input.shortCode}`,
+  }
+  if (input.step === 'delivered') {
+    const how = {
+      code: 'El cliente lo confirmó con su código de entrega.',
+      customer: 'El cliente confirmó que lo recibió.',
+      merchant: 'Lo cerraste desde el panel.',
+    } as const
+    return {
+      ...base,
+      title: `Pedido #${input.shortCode} entregado`,
+      body: how[input.closedBy],
+    }
+  }
+  if (input.step === 'claimed') {
+    const who = input.courierName?.trim() || 'Un domiciliario'
+    return {
+      ...base,
+      title: `Domiciliario asignado · #${input.shortCode}`,
+      body: `${who} va en camino a recoger el pedido #${input.shortCode}.`,
+    }
+  }
+  const who = input.courierName?.trim() || 'El domiciliario'
+  return {
+    ...base,
+    title: `Pedido #${input.shortCode} recogido`,
+    body: `${who} recogió el pedido y va hacia el cliente.`,
+  }
+}
+
+/** To active couriers, when an order is ready and nobody has it yet. */
+export function deliveryAvailableNotification(input: {
+  shortCode: string
+  storeName: string
+}): OutgoingNotification {
+  return {
+    kind: 'delivery_available',
+    title: 'Nuevo pedido disponible',
+    body: `${input.storeName} tiene el pedido #${input.shortCode} listo para recoger.`,
+    url: '/courier',
+    // One tag for the pool: a new order replaces the previous alert instead
+    // of stacking a dozen on the lock screen.
+    tag: 'delivery-available',
+  }
+}
+
+/** To the courier, when someone else closes the delivery they carry. */
+export function deliveryChangedNotification(input: {
+  shortCode: string
+  orderId: string
+  closedBy: Exclude<DeliveryClosedBy, 'code'>
+}): OutgoingNotification {
+  return {
+    kind: 'delivery_changed',
+    title: `Pedido #${input.shortCode} cerrado`,
+    body:
+      input.closedBy === 'customer'
+        ? 'El cliente confirmó que recibió el pedido. La entrega queda registrada a tu nombre.'
+        : 'El restaurante cerró la entrega desde su panel.',
+    url: `/courier/${input.orderId}`,
+    tag: `courier-order-${input.orderId}`,
+  }
+}

@@ -15,7 +15,7 @@ import { throwOnQueryError } from '@/lib/supabase/query-error'
 export const dynamic = 'force-dynamic'
 
 const ORDER_COLUMNS =
-  'id, short_code, status, created_at, delivery_fee, tip, total, payment_method, estimated_at, address_id, stores(name, lat, lng)'
+  'id, short_code, status, created_at, delivery_fee, tip, total, payment_method, estimated_at, address_id, stores(name, address, lat, lng)'
 const HISTORY_LIMIT = 20
 
 export default async function CourierPage() {
@@ -36,6 +36,9 @@ export default async function CourierPage() {
         .is('courier_id', null)
         .eq('status', 'ready')
         .eq('type', 'delivery')
+        // An online payment still unconfirmed cannot be claimed (the
+        // database refuses it), so it is not offered either.
+        .or('payment_method.eq.cash,payment_status.eq.paid')
         .order('created_at', { ascending: true }),
       supabase
         .from('orders')
@@ -52,15 +55,16 @@ export default async function CourierPage() {
   const addresses = await fetchAddressesById(
     [...poolRows, ...mineRows].map((row) => row.address_id),
   )
-  const summarize = (row: CourierOrderRow) =>
+  const summarize = (row: CourierOrderRow, pool = false) =>
     toCourierOrderSummary(
       row,
       row.address_id ? (addresses.get(row.address_id) ?? null) : null,
+      { pool },
     )
 
-  const available = poolRows.map(summarize)
+  const available = poolRows.map((row) => summarize(row, true))
   const { active: inProgress, history } = splitCourierOrders(
-    mineRows.map(summarize),
+    mineRows.map((row) => summarize(row)),
   )
 
   return (

@@ -127,11 +127,16 @@ export default async function AdminCourierPayoutsPage() {
                       />
                     </TableCell>
                     <TableCell className="text-right">
-                      {status === 'pending' ? (
+                      {status === 'pending' && net > 0 ? (
                         <PayoutMarkPaidButton
                           payoutId={payout.id}
                           target="couriers"
                         />
+                      ) : status === 'pending' ? (
+                        // A debt is settled with a deposit, never "paid".
+                        <span className="text-muted-foreground text-xs">
+                          Se salda con una consignación
+                        </span>
                       ) : (
                         <span className="text-muted-foreground text-xs">
                           {payout.paid_at ? formatDateCO(payout.paid_at) : '—'}
