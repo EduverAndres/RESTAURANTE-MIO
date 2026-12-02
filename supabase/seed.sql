@@ -639,3 +639,26 @@ values (
   'admin'
 )
 on conflict do nothing;
+
+-- ---------------------------------------------------------------------------
+-- Courier profiles: both seeded couriers approved, with papers in date, so
+-- the pool opens to them (`is_active_courier()`) and the delivery cycle can
+-- be exercised end to end. courier1 rides a motorcycle (plate, licence and
+-- SOAT required); courier2 a bicycle (none of those apply).
+-- ---------------------------------------------------------------------------
+insert into public.courier_profiles (
+  user_id, status, vehicle_type, plate, document_number, city, zone,
+  license_expires_on, soat_expires_on, submitted_at, approved_by, approved_at
+)
+values
+  (
+    '10000000-0000-4000-8000-000000000031', 'approved', 'motorcycle', 'BAQ12D',
+    '1045678901', 'Barranquilla', 'Norte', '2030-06-30', '2030-06-30', now(),
+    '10000000-0000-4000-8000-000000000001', now()
+  ),
+  (
+    '10000000-0000-4000-8000-000000000032', 'approved', 'bicycle', null,
+    '1045678902', 'Barranquilla', 'Centro', null, null, now(),
+    '10000000-0000-4000-8000-000000000001', now()
+  )
+on conflict (user_id) do nothing;
