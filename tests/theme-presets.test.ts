@@ -11,8 +11,9 @@ import { storeThemeSchema } from '@/lib/validations/theme'
 import { DEFAULT_STORE_THEME, THEME_CORE_SECTIONS } from '@/types/app'
 
 describe('THEME_PRESETS', () => {
-  it('ships the ten named looks', () => {
+  it('ships the eleven named looks, the premium one first', () => {
     expect(THEME_PRESETS.map((preset) => preset.name)).toEqual([
+      'Autor',
       'Elegante',
       'Callejero',
       'Fresco',
@@ -81,7 +82,8 @@ describe('THEME_PRESETS', () => {
 
 describe('findPreset', () => {
   it('finds a preset by id', () => {
-    expect(findPreset(THEME_PRESETS[0].id)?.name).toBe('Elegante')
+    expect(findPreset('elegante')?.name).toBe('Elegante')
+    expect(findPreset(THEME_PRESETS[0].id)?.name).toBe('Autor')
   })
 
   it('returns null for an unknown id', () => {

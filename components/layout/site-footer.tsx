@@ -147,9 +147,15 @@ function AppFooterNav() {
 export function SiteFooter({
   tone = 'app',
   className,
+  lead,
 }: {
   tone?: 'app' | 'store'
   className?: string
+  /**
+   * Store tone only: the restaurant's own footer block, rendered inside this
+   * <footer> above the legal line so the page keeps a single contentinfo.
+   */
+  lead?: React.ReactNode
 }) {
   const isStore = tone === 'store'
   const year = new Date().getFullYear()
@@ -164,7 +170,7 @@ export function SiteFooter({
         className,
       )}
     >
-      {isStore ? null : <AppFooterNav />}
+      {isStore ? (lead ?? null) : <AppFooterNav />}
       <nav
         aria-label="Legal"
         className={cn(

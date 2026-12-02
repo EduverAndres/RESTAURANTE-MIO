@@ -7,8 +7,10 @@ import {
   StoreSection,
 } from '@/components/store/section-registry'
 import { SiteFooter } from '@/components/layout/site-footer'
+import { reservationHref } from '@/components/store/hero/hero-parts'
 import { StoreCart } from '@/components/store/store-cart'
 import { LoyaltyStrip } from '@/components/store/loyalty-strip'
+import { StoreFooter } from '@/components/store/store-footer'
 import { StoreHeader } from '@/components/store/store-header'
 import { StoreLive } from '@/components/store/store-live'
 import type { StorefrontContext } from '@/components/store/storefront-context'
@@ -19,7 +21,7 @@ import { LOCATION_COOKIE, parseLocation } from '@/lib/location'
 import { planOfStore } from '@/lib/plans'
 import { fetchIsFavorite } from '@/lib/store/data'
 import { storeHoursState } from '@/lib/store/hours'
-import { resolveSections } from '@/lib/store/sections'
+import { resolveSections, sectionLinks } from '@/lib/store/sections'
 import { ensureReadable, normalizeTheme, themeToCssVars } from '@/lib/theme'
 import { tableOrderPath } from '@/lib/tables/qr'
 import type { OpenGuestOrder } from '@/lib/tables/server'
@@ -124,12 +126,18 @@ export async function Storefront({
     table ? Promise.resolve(null) : fetchReservationSettings(store.id),
   ])
 
+  const reservable = !table && isReservable(store, reservationSettings)
+
   const sections = resolveSections(theme.sectionOrder, {
     featured: theme.featured.productIds.length > 0,
     // Reviews are core, but a store nobody has rated yet has nothing to say,
     // so the band is dropped instead of rendering its empty state.
     reviews: (store.rating_count ?? 0) > 0,
     story: theme.story.enabled && theme.story.text.trim().length > 0,
+    // Photo bands exist only with the merchant's own photos.
+    experience: theme.experience.images.length > 0,
+    gallery: theme.gallery.images.length > 0,
+    reservations: reservable,
     social: Boolean(
       theme.social.instagram ||
       theme.social.tiktok ||
@@ -150,7 +158,8 @@ export async function Storefront({
     table,
     distanceKm,
     sections,
-    reservable: !table && isReservable(store, reservationSettings),
+    reservable,
+    reservationSettings,
   }
 
   return (
@@ -164,7 +173,9 @@ export async function Storefront({
       // in a dim room. See the `[data-table-mode]` block in globals.css.
       data-table-mode={table ? '' : undefined}
       style={themeToCssVars(theme) as CSSProperties}
-      className="min-h-dvh bg-[var(--store-background)] font-[family-name:var(--store-font-body)] text-[var(--store-text)]"
+      // -mb-20/pb-20 paint the tenant background under the public layout's
+      // bottom padding (room for the phone nav) instead of the app's cream.
+      className="-mb-20 min-h-dvh bg-[var(--store-background)] pb-20 font-[family-name:var(--store-font-body)] text-[var(--store-text)] md:mb-0 md:pb-0"
     >
       {/* Already sanitised and scoped to [data-store-theme] by the theme layer. */}
       {theme.customCss ? <style>{theme.customCss}</style> : null}
@@ -199,6 +210,9 @@ export async function Storefront({
         primary={theme.primary}
         isFavorite={isFavorite}
         offerSchemeToggle={theme.mode === 'auto'}
+        theme={theme}
+        links={sectionLinks(sections)}
+        reserveHref={reservable ? reservationHref(context) : null}
       />
 
       {/* The stamp card; not at a table, where guests have no account. */}
@@ -217,7 +231,7 @@ export async function Storefront({
         </Suspense>
       ))}
 
-      <SiteFooter tone="store" />
+      <SiteFooter tone="store" lead={<StoreFooter context={context} />} />
 
       <StoreCart
         minOrder={store.min_order === null ? null : Number(store.min_order)}

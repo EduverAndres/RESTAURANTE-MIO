@@ -1,18 +1,16 @@
 'use client'
 
 import { PlusIcon } from 'lucide-react'
-import { useMemo } from 'react'
-import { toast } from 'sonner'
 import { DishRatingBadge } from '@/components/store/dish-rating-badge'
 import { Highlight } from '@/components/store/highlight'
 import { ProductBadge, productBadgeOf } from '@/components/store/product-badge'
 import { QuantityStepper } from '@/components/store/quantity-stepper'
 import { StoreImage } from '@/components/store/store-image'
-import { cartItemKey, type CartStoreRef } from '@/lib/cart'
+import { useQuickAdd } from '@/components/store/use-quick-add'
+import type { CartStoreRef } from '@/lib/cart'
 import { formatCOP } from '@/lib/format'
 import { masonryRatio } from '@/lib/store/menu-layout'
 import { cn } from '@/lib/utils'
-import { useCartStore } from '@/stores/cart.store'
 import type { ProductWithOptions, StoreTheme } from '@/types/app'
 
 interface ProductCardProps {
@@ -54,29 +52,12 @@ export function ProductCard({
   priority = false,
   className,
 }: ProductCardProps) {
-  const add = useCartStore((state) => state.add)
-  const setQuantity = useCartStore((state) => state.setQuantity)
-  const items = useCartStore((state) => state.items)
-
-  const hasOptions = product.product_options.length > 0
-  const price = Number(product.price)
-
-  // The line this card owns: the product with no options and no notes. A
-  // configured line lives under a different key and is edited in the cart.
-  const plainKey = useMemo(
-    () =>
-      cartItemKey({
-        productId: product.id,
-        name: product.name,
-        unitPrice: price,
-        imageUrl: product.image_url,
-        options: [],
-        optionValueIds: [],
-        notes: '',
-      }),
-    [product.id, product.name, product.image_url, price],
-  )
-  const inCart = items.find((item) => item.key === plainKey)?.quantity ?? 0
+  const { hasOptions, price, inCart, addOne, setPlainQuantity } = useQuickAdd({
+    product,
+    storeRef,
+    storeOpen,
+    onOpenDrawer,
+  })
 
   const badge = productBadgeOf(
     product,
@@ -87,30 +68,6 @@ export function ProductCard({
   const row = orientation === 'row'
   const hover = theme.productHover
   const priceHidden = theme.showPrices === 'on-hover'
-
-  function addOne() {
-    if (hasOptions) {
-      onOpenDrawer(product)
-      return
-    }
-    if (!storeOpen) {
-      toast.error('Este restaurante está cerrado en este momento.')
-      return
-    }
-    add(
-      storeRef,
-      {
-        productId: product.id,
-        name: product.name,
-        unitPrice: price,
-        imageUrl: product.image_url,
-        options: [],
-        optionValueIds: [],
-        notes: '',
-      },
-      1,
-    )
-  }
 
   const mediaStyle = fixedRatio
     ? undefined
@@ -158,8 +115,8 @@ export function ProductCard({
           }
           priority={priority}
           className={cn(
-            'transition-transform duration-700 ease-out',
-            hover === 'zoom' && 'group-hover:scale-[1.06]',
+            'store-zoom',
+            hover === 'zoom' && 'group-hover:scale-[1.05]',
           )}
         />
 
@@ -252,8 +209,8 @@ export function ProductCard({
               <QuantityStepper
                 quantity={inCart}
                 itemLabel={product.name}
-                onDecrement={() => setQuantity(plainKey, inCart - 1)}
-                onIncrement={() => setQuantity(plainKey, inCart + 1)}
+                onDecrement={() => setPlainQuantity(inCart - 1)}
+                onIncrement={() => setPlainQuantity(inCart + 1)}
               />
             ) : (
               <button
@@ -267,7 +224,7 @@ export function ProductCard({
                 aria-haspopup={hasOptions ? 'dialog' : undefined}
                 // Grows to a 56px square in table mode; see globals.css.
                 data-table-primary="round"
-                className="store-btn shadow-2 size-10 transition-transform hover:scale-105 active:scale-95"
+                className="store-btn shadow-2 size-10"
               >
                 {/* One affordance on every card: a gear next to a plus made
                     the menu look like two kinds of product. The label and

@@ -40,6 +40,7 @@ import {
 import { FeaturedPicker, type FeaturedProductOption } from './featured-picker'
 import { FontPicker } from './font-picker'
 import { ImageField } from './image-field'
+import { ImageListField } from './image-list-field'
 import {
   BANNER_CROP_ASPECT,
   THEME_BADGE_STYLE_LABELS,
@@ -93,7 +94,9 @@ import {
   THEME_CARD_STYLES,
   THEME_CATEGORY_NAVS,
   THEME_DENSITIES,
+  THEME_EXPERIENCE_MAX_IMAGES,
   THEME_FEATURED_LAYOUTS,
+  THEME_GALLERY_MAX_IMAGES,
   THEME_HEADING_CASES,
   THEME_HEADING_WEIGHTS,
   THEME_HERO_ALIGNS,
@@ -1060,8 +1063,97 @@ export default function ThemeEditor({
                       patch({ story: { ...theme.story, text } }, 'storyText')
                     }
                   />
+                  <ImageField
+                    label="Foto de la historia"
+                    hint="Vertical: el equipo, la cocina, la fachada. Se ve junto al texto."
+                    storeId={storeId}
+                    kind="story"
+                    value={theme.story.imageUrl}
+                    aspect={4 / 5}
+                    onChange={(imageUrl) =>
+                      patch({ story: { ...theme.story, imageUrl } })
+                    }
+                  />
                 </>
               ) : null}
+            </div>
+
+            <div className="border-border space-y-4 border-t pt-4">
+              <p className="text-sm leading-none font-medium">La experiencia</p>
+              <p className="text-muted-foreground text-xs">
+                El lugar: el salón, la barra, la terraza. Aparece cuando subes
+                al menos una foto y activas la sección en el orden.
+              </p>
+              <TextField
+                label="Título"
+                value={theme.experience.title}
+                maxLength={60}
+                error={errors['experience.title']}
+                onChange={(title) =>
+                  patch(
+                    { experience: { ...theme.experience, title } },
+                    'experienceTitle',
+                  )
+                }
+              />
+              <TextAreaField
+                label="Texto"
+                value={theme.experience.text}
+                maxLength={600}
+                rows={4}
+                placeholder="Un salón con luz cálida, la parrilla a la vista y una terraza para las noches largas…"
+                error={errors['experience.text']}
+                onChange={(text) =>
+                  patch(
+                    { experience: { ...theme.experience, text } },
+                    'experienceText',
+                  )
+                }
+              />
+              <ImageListField
+                label="Fotos del lugar"
+                hint="Verticales. Con dos o cuatro fotos se arma un mosaico escalonado."
+                storeId={storeId}
+                kind="experience"
+                value={theme.experience.images}
+                max={THEME_EXPERIENCE_MAX_IMAGES}
+                aspect={4 / 5}
+                onChange={(images) =>
+                  patch({ experience: { ...theme.experience, images } })
+                }
+              />
+            </div>
+
+            <div className="border-border space-y-4 border-t pt-4">
+              <p className="text-sm leading-none font-medium">Galería</p>
+              <p className="text-muted-foreground text-xs">
+                Platos, bebidas y rincones del lugar. Tus clientes pueden
+                abrirlas en pantalla completa.
+              </p>
+              <TextField
+                label="Título"
+                value={theme.gallery.title}
+                maxLength={60}
+                error={errors['gallery.title']}
+                onChange={(title) =>
+                  patch(
+                    { gallery: { ...theme.gallery, title } },
+                    'galleryTitle',
+                  )
+                }
+              />
+              <ImageListField
+                label="Fotos de la galería"
+                hint="Cuadradas. El mosaico alterna tamaños solo."
+                storeId={storeId}
+                kind="gallery"
+                value={theme.gallery.images}
+                max={THEME_GALLERY_MAX_IMAGES}
+                aspect={1}
+                onChange={(images) =>
+                  patch({ gallery: { ...theme.gallery, images } })
+                }
+              />
             </div>
 
             <div className="border-border space-y-4 border-t pt-4">

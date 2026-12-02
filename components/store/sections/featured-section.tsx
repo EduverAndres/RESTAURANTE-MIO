@@ -23,7 +23,16 @@ export async function FeaturedSection({ context }: StoreSectionProps) {
   if (products.length === 0) return null
 
   return (
-    <SectionShell id="destacados" title={theme.featured.title} tone="surface">
+    <SectionShell
+      id="destacados"
+      eyebrow={
+        theme.featured.layout === 'signature'
+          ? 'Especialidades'
+          : 'La casa recomienda'
+      }
+      title={theme.featured.title}
+      tone="surface"
+    >
       <FeaturedStrip
         products={products}
         theme={theme}

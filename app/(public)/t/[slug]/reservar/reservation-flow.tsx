@@ -49,6 +49,11 @@ interface Props {
   userId: string | null
   defaults: { name: string; phone: string }
   initial: { date: string | null; time: string | null; party: number | null }
+  /**
+   * Set when the flow sits inside a page section that already has its own
+   * h2 (the storefront's booking band): every heading moves one level down.
+   */
+  nested?: boolean
 }
 
 type Period = 'Almuerzo' | 'Tarde' | 'Noche' | 'Madrugada'
@@ -89,7 +94,10 @@ export function ReservationFlow({
   userId,
   defaults,
   initial,
+  nested = false,
 }: Props) {
+  const Heading = nested ? 'h3' : 'h2'
+  const Subheading = nested ? 'h4' : 'h3'
   const now = useMemo(() => new Date(nowIso), [nowIso])
   const dates = useMemo(
     () => bookableDates(schedule, config, now),
@@ -204,6 +212,7 @@ export function ReservationFlow({
         startsAt={done.startsAt}
         durationMinutes={config.durationMinutes}
         headingRef={doneHeading}
+        nested={nested}
         onRebook={() => {
           setDone(null)
           setStartsAt(null)
@@ -214,11 +223,14 @@ export function ReservationFlow({
   }
 
   return (
-    <div className="space-y-6 pb-48 md:pb-28">
+    // On its own page the booking bar is fixed to the screen, so the flow
+    // leaves room for it; nested in a page section it sits at the end of the
+    // flow instead of floating over the rest of the storefront.
+    <div className={cn('space-y-6', !nested && 'pb-48 md:pb-28')}>
       <section aria-labelledby="personas" className="space-y-3">
-        <h2 id="personas" className="font-display text-lg font-semibold">
+        <Heading id="personas" className="font-display text-lg font-semibold">
           ¿Cuántas personas?
-        </h2>
+        </Heading>
         <div className="flex items-center gap-4">
           <Button
             type="button"
@@ -260,9 +272,9 @@ export function ReservationFlow({
       </section>
 
       <section aria-labelledby="dia" className="space-y-3">
-        <h2 id="dia" className="font-display text-lg font-semibold">
+        <Heading id="dia" className="font-display text-lg font-semibold">
           ¿Qué día?
-        </h2>
+        </Heading>
         <div
           role="radiogroup"
           aria-labelledby="dia"
@@ -304,14 +316,14 @@ export function ReservationFlow({
       </section>
 
       <section aria-labelledby="hora" className="space-y-3">
-        <h2
+        <Heading
           id="hora"
           ref={timeHeading}
           tabIndex={-1}
           className="font-display text-lg font-semibold outline-none"
         >
           ¿A qué hora?
-        </h2>
+        </Heading>
         {grouped.length === 0 ? (
           <p className="text-muted-foreground text-sm">
             No hay horas disponibles ese día.
@@ -319,9 +331,9 @@ export function ReservationFlow({
         ) : (
           grouped.map(([period, list]) => (
             <div key={period} className="space-y-2">
-              <h3 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+              <Subheading className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
                 {period}
-              </h3>
+              </Subheading>
               <div
                 role="radiogroup"
                 aria-label={period}
@@ -379,9 +391,9 @@ export function ReservationFlow({
 
       {signedIn ? (
         <section aria-labelledby="contacto" className="space-y-4">
-          <h2 id="contacto" className="font-display text-lg font-semibold">
+          <Heading id="contacto" className="font-display text-lg font-semibold">
             Tus datos
-          </h2>
+          </Heading>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="resv-name">Nombre</Label>
@@ -462,8 +474,15 @@ export function ReservationFlow({
         </p>
       ) : null}
 
-      <div className="border-border bg-background/95 fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+4rem)] z-40 border-t p-4 backdrop-blur md:bottom-0 md:pb-[calc(env(safe-area-inset-bottom)+1rem)]">
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
+      <div
+        className={cn(
+          'border-border border-t',
+          nested
+            ? 'pt-5'
+            : 'bg-background/95 fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+4rem)] z-40 p-4 backdrop-blur md:bottom-0 md:pb-[calc(env(safe-area-inset-bottom)+1rem)]',
+        )}
+      >
+        <div className="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-3">
           <p className="text-sm" aria-live="polite">
             {selected ? (
               <>

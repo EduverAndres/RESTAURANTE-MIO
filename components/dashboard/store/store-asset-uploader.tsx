@@ -8,16 +8,19 @@ import { uploadStoreAsset } from '@/app/dashboard/store/actions'
 import { Button } from '@/components/ui/button'
 import { ACCEPTED_IMAGE_TYPES, validateImageFile } from '@/lib/uploads/image'
 import { cn } from '@/lib/utils'
-import type { StoreAssetKind } from '@/lib/validations/store'
+import type { LINKED_ASSET_COLUMNS } from '@/lib/validations/store'
+
+/** This screen only handles the images linked to a `stores` column. */
+type LinkedAssetKind = keyof typeof LINKED_ASSET_COLUMNS
 
 interface StoreAssetUploaderProps {
   storeId: string
-  kind: StoreAssetKind
+  kind: LinkedAssetKind
   currentUrl: string | null
   onUploaded?: (url: string) => void
 }
 
-const COPY: Record<StoreAssetKind, { label: string; hint: string }> = {
+const COPY: Record<LinkedAssetKind, { label: string; hint: string }> = {
   logo: { label: 'Logo', hint: 'Cuadrado, mínimo 256 px. PNG, JPG o WebP.' },
   cover: {
     label: 'Portada',

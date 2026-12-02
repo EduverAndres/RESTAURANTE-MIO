@@ -44,6 +44,9 @@ const instrumentSerif = Instrument_Serif({
   variable: '--font-instrument-serif',
   subsets: ['latin'],
   weight: '400',
+  // The italic sets the storefront's quotes and slogans; like the roman it is
+  // only downloaded when a page renders text in it.
+  style: ['normal', 'italic'],
   display: 'swap',
   preload: false,
 })

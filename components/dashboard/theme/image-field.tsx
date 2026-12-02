@@ -21,6 +21,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { validateImageFile } from '@/lib/uploads/image'
+import type { StoreAssetKind } from '@/lib/validations/store'
 import { cn } from '@/lib/utils'
 
 /**
@@ -52,7 +53,7 @@ interface ImageFieldProps {
   label: string
   hint?: string
   storeId: string
-  kind: 'logo' | 'cover'
+  kind: StoreAssetKind
   value: string | null
   /** Width / height of the crop box, from the layout the merchant picked. */
   aspect: number

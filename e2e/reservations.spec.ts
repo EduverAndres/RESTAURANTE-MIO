@@ -26,9 +26,22 @@ async function as(browser: Browser, role: SeedRole): Promise<Page> {
 test('an anonymous visitor finds the booking page and is asked to sign in', async ({
   page,
 }) => {
+  // The seeded store shows the booking band on its storefront, so the
+  // cover's "Reservar mesa" scrolls to it instead of leaving the page.
   await page.goto(`/t/${STORE}`)
   await page.getByRole('link', { name: 'Reservar mesa' }).first().click()
-  await expect(page).toHaveURL(new RegExp(`/t/${STORE}/reservar`))
+  await expect(page).toHaveURL(new RegExp(`/t/${STORE}#reservas$`))
+  const band = page.locator('#reservas')
+  await expect(
+    band.getByRole('heading', { level: 2, name: 'Reserva tu mesa' }),
+  ).toBeVisible()
+  // Signing in comes back to the booking page with the choice kept.
+  await expect(
+    band.getByRole('link', { name: 'Inicia sesión para reservar' }),
+  ).toHaveAttribute('href', new RegExp(`reservar`))
+
+  // The booking page itself still stands on its own (Instagram bio links).
+  await page.goto(`/t/${STORE}/reservar`)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'La Parrilla del Norte',
   )
