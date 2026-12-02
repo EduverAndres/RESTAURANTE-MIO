@@ -10,7 +10,7 @@ import { directionsHref, telHref, whatsappUrl } from '@/lib/store/contact'
 import { sectionLinks } from '@/lib/store/sections'
 
 const COLUMN_TITLE =
-  'mb-4 text-xs font-semibold tracking-[0.2em] text-[rgb(var(--store-text-rgb)/0.55)] uppercase'
+  'mb-4 text-xs font-semibold tracking-[0.2em] text-[rgb(var(--store-text-rgb)/0.7)] uppercase'
 
 const FOOTER_LINK =
   'inline-flex min-h-9 items-center gap-2 text-sm text-[rgb(var(--store-text-rgb)/0.8)] transition-colors duration-150 hover:text-[var(--store-primary)]'
@@ -43,7 +43,7 @@ export function StoreFooter({ context }: { context: StorefrontContext }) {
             </p>
           ) : null}
           {theme.footer.text ? (
-            <p className="max-w-sm text-sm text-pretty text-[rgb(var(--store-text-rgb)/0.6)]">
+            <p className="max-w-sm text-sm text-pretty text-[rgb(var(--store-text-rgb)/0.72)]">
               {theme.footer.text}
             </p>
           ) : null}

@@ -195,7 +195,7 @@ export function InfoSection({ context }: StoreSectionProps) {
               index === 2 && 'sm:border-l',
             )}
           >
-            <dt className="flex items-center gap-1.5 text-xs font-medium tracking-wide text-[rgb(var(--store-text-rgb)/0.65)] uppercase">
+            <dt className="flex items-center gap-1.5 text-xs font-medium tracking-wide text-[rgb(var(--store-text-rgb)/0.72)] uppercase">
               <Icon aria-hidden="true" className="size-3.5" />
               {label}
             </dt>

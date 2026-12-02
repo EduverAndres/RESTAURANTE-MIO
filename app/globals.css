@@ -232,6 +232,16 @@
     var(--store-inner-radius)
   );
   --store-sheet-radius: min(var(--store-radius), 28px);
+
+  /* The brand colour as small text (eyebrows, numerals, captions). The theme
+     audit checks text and the ink on buttons, not a mid-tone brand colour
+     set at 12px, so it is pulled toward the text colour: darker on a light
+     theme, lighter on a dark one, same hue. */
+  --store-primary-ink: color-mix(
+    in oklch,
+    var(--store-primary) 62%,
+    var(--store-text)
+  );
 }
 
 /* ---------------------------------------------------------------------------
@@ -2053,7 +2063,7 @@ html[data-text-size='xlarge'] {
   align-items: center;
   gap: 0.75rem;
   /* Overridable where the eyebrow sits on a photograph. */
-  color: var(--store-eyebrow-color, var(--store-primary));
+  color: var(--store-eyebrow-color, var(--store-primary-ink));
   font-family: var(--store-font-body);
   font-size: 0.75rem;
   font-weight: 600;

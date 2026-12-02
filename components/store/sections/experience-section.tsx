@@ -89,7 +89,7 @@ export function ExperienceSection({ context }: StoreSectionProps) {
                 key={fact.label}
                 className="flex items-baseline justify-between gap-6 py-4"
               >
-                <dt className="text-xs font-semibold tracking-[0.18em] text-[rgb(var(--store-text-rgb)/0.6)] uppercase">
+                <dt className="text-xs font-semibold tracking-[0.18em] text-[rgb(var(--store-text-rgb)/0.72)] uppercase">
                   {fact.label}
                 </dt>
                 <dd className="text-right text-sm font-medium text-[var(--store-text)]">

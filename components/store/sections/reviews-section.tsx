@@ -126,13 +126,10 @@ export async function ReviewsSection({ context }: StoreSectionProps) {
             </div>
 
             {featured ? (
-              <figure className="relative space-y-6 lg:col-span-8">
-                <span
-                  aria-hidden="true"
-                  className="store-heading absolute -top-10 -left-2 text-[8rem] leading-none text-[rgb(var(--store-primary-rgb)/0.25)] select-none"
-                >
-                  “
-                </span>
+              <figure className="relative space-y-6 before:pointer-events-none before:absolute before:-top-12 before:-left-2 before:font-[family-name:var(--store-font-display)] before:text-[8rem] before:leading-none before:text-[rgb(var(--store-primary-rgb)/0.25)] before:content-['“'] lg:col-span-8">
+                {/* The opening quote mark is drawn as a pseudo-element: pure
+                    ornament, so it carries no text for a contrast check or a
+                    screen reader to stumble on. */}
                 <blockquote className="store-heading relative text-[clamp(1.5rem,1.1rem+1.4vw,2.25rem)] leading-snug text-pretty text-[var(--store-text)] italic">
                   {featured.comment}
                 </blockquote>

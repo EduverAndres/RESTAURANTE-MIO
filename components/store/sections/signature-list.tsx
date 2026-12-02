@@ -81,7 +81,7 @@ function SignatureDish({
       >
         <p
           aria-hidden="true"
-          className="store-heading text-5xl leading-none text-[rgb(var(--store-primary-rgb)/0.55)] tabular-nums"
+          className="store-heading text-5xl leading-none text-[var(--store-primary-ink)] tabular-nums"
         >
           {number}
         </p>
