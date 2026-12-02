@@ -19,6 +19,7 @@ import { pushConfigured } from '@/lib/env.server'
 import { formatCOP } from '@/lib/format'
 import { ORDER_TYPE_LABELS, ROLE_LABELS } from '@/lib/orders/status'
 import { createClient } from '@/lib/supabase/server'
+import { SignOutForm } from '@/components/auth/sign-out-form'
 
 export const metadata: Metadata = { title: 'Mi cuenta' }
 export const dynamic = 'force-dynamic'
@@ -96,12 +97,12 @@ export default async function AccountPage() {
             </Badge>
           </div>
         </div>
-        <form action="/auth/sign-out" method="post">
+        <SignOutForm>
           <Button type="submit" variant="outline" className="rounded-pill">
             <LogOutIcon aria-hidden="true" />
             Cerrar sesión
           </Button>
-        </form>
+        </SignOutForm>
       </header>
 
       <div className="grid gap-8 lg:grid-cols-[1fr_1.4fr]">

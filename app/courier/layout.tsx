@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { requireRole } from '@/lib/auth'
 import { APP_NAME } from '@/lib/env'
 import { pushConfigured } from '@/lib/env.server'
+import { SignOutForm } from '@/components/auth/sign-out-form'
 
 export const metadata: Metadata = {
   title: {
@@ -56,7 +57,7 @@ export default async function CourierLayout({
               <SoundToggle compact className="hidden sm:flex" />
               <NotificationBell userId={user.id} />
               <ThemeToggle />
-              <form action="/auth/sign-out" method="post">
+              <SignOutForm>
                 <Button
                   type="submit"
                   variant="ghost"
@@ -66,7 +67,7 @@ export default async function CourierLayout({
                   <LogOutIcon aria-hidden="true" />
                   <span className="hidden sm:inline">Cerrar sesión</span>
                 </Button>
-              </form>
+              </SignOutForm>
             </div>
           </div>
           {/* The header hides these on phones, where couriers work: alerts
