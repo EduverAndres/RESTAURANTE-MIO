@@ -11,8 +11,12 @@ export async function MenuSection({ context }: StoreSectionProps) {
   const categories = await fetchMenu(store.id)
 
   return (
-    <SectionShell id={MENU_SECTION_ID} className="pb-32">
-      <h2 className="sr-only">Menú de {store.name}</h2>
+    <SectionShell
+      id={MENU_SECTION_ID}
+      eyebrow="La carta"
+      title="Nuestro menú"
+      className="pb-32"
+    >
       <StoreMenu
         store={{
           id: store.id,

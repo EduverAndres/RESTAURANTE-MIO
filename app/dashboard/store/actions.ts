@@ -16,6 +16,7 @@ import {
   MAX_ASSET_BYTES,
   STORE_ASSET_KINDS,
   assetObjectPath,
+  linkedAssetColumn,
   createStoreSchema,
   storeSettingsSchema,
   type CreateStoreInput,
@@ -226,7 +227,11 @@ function isAssetKind(value: unknown): value is StoreAssetKind {
   )
 }
 
-/** Uploads a logo or cover to `store-assets/${storeId}/…` and links it. */
+/**
+ * Uploads a store image to `store-assets/${storeId}/…`. A logo or cover is
+ * also linked to its `stores` column; a section photo is returned for the
+ * theme editor to place.
+ */
 export async function uploadStoreAsset(
   formData: FormData,
 ): Promise<Result<{ url: string }>> {
@@ -277,9 +282,15 @@ export async function uploadStoreAsset(
   }
 
   const url = bucket.getPublicUrl(path).data.publicUrl
+
+  // Section photos are only referenced from the theme, saved by the editor;
+  // the store row has no column for them.
+  const column = linkedAssetColumn(kind)
+  if (!column) return { ok: true, url }
+
   const { error: updateError } = await supabase
     .from('stores')
-    .update(kind === 'logo' ? { logo_url: url } : { cover_url: url })
+    .update(column === 'logo_url' ? { logo_url: url } : { cover_url: url })
     .eq('id', storeId)
     .eq('owner_id', user.id)
   if (updateError) {

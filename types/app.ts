@@ -114,16 +114,19 @@ export type ThemeBannerLayout = (typeof THEME_BANNER_LAYOUTS)[number]
 
 /**
  * Every section a storefront can render. `DEFAULT_STORE_THEME.sectionOrder`
- * holds the five that are on by default; the rest are opt-in, so a merchant
- * adds them to the order explicitly instead of having them appear on upgrade.
+ * holds the core ones; the rest are opt-in, so a merchant adds them to the
+ * order explicitly instead of having them appear on upgrade.
  */
 export const THEME_SECTIONS = [
   'hero',
   'featured',
   'story',
   'menu',
+  'experience',
+  'gallery',
   'info',
   'reviews',
+  'reservations',
   'social',
 ] as const
 export type ThemeSection = (typeof THEME_SECTIONS)[number]
@@ -221,7 +224,16 @@ export type ThemeHeroAlign = (typeof THEME_HERO_ALIGNS)[number]
 export const THEME_LOGO_SIZES = ['sm', 'md', 'lg'] as const
 export type ThemeLogoSize = (typeof THEME_LOGO_SIZES)[number]
 
-export const THEME_FEATURED_LAYOUTS = ['carousel', 'bento', 'row'] as const
+/**
+ * `signature` is the editorial one: each dish gets a full-width row with a
+ * large photograph, alternating sides, for the plates a restaurant is known for.
+ */
+export const THEME_FEATURED_LAYOUTS = [
+  'carousel',
+  'bento',
+  'row',
+  'signature',
+] as const
 export type ThemeFeaturedLayout = (typeof THEME_FEATURED_LAYOUTS)[number]
 
 export const THEME_MOTIONS = ['full', 'subtle', 'none'] as const
@@ -271,6 +283,30 @@ export interface StoreThemeStory {
   title: string
   text: string
   imageUrl: string | null
+}
+
+/** A merchant photo with the description a screen reader announces. */
+export interface StoreThemeImage {
+  url: string
+  /** What the photo shows, in the merchant's words. Empty means decorative. */
+  alt: string
+}
+
+/** Photos per band: enough for a composition, few enough to stay fast. */
+export const THEME_EXPERIENCE_MAX_IMAGES = 4
+export const THEME_GALLERY_MAX_IMAGES = 12
+
+/** The place itself: the room, the bar, the terrace, the people. */
+export interface StoreThemeExperience {
+  title: string
+  text: string
+  images: StoreThemeImage[]
+}
+
+/** An editorial mosaic of dishes, drinks and corners of the place. */
+export interface StoreThemeGallery {
+  title: string
+  images: StoreThemeImage[]
 }
 
 export interface StoreThemeSocial {
@@ -344,6 +380,8 @@ export interface StoreTheme {
   sectionOrder: ThemeSection[]
   featured: StoreThemeFeatured
   story: StoreThemeStory
+  experience: StoreThemeExperience
+  gallery: StoreThemeGallery
   social: StoreThemeSocial
   footer: StoreThemeFooter
 
@@ -408,6 +446,8 @@ export const DEFAULT_STORE_THEME: StoreTheme = {
     text: '',
     imageUrl: null,
   },
+  experience: { title: 'La experiencia', text: '', images: [] },
+  gallery: { title: 'Galería', images: [] },
   social: { instagram: null, tiktok: null, facebook: null, whatsapp: false },
   footer: { text: null, showMap: true, showSchedule: true },
 

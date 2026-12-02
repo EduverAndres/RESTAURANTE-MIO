@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { ProductCard } from '@/components/store/product-card'
 import { ProductDrawer } from '@/components/store/product-drawer'
+import { SignatureList } from '@/components/store/sections/signature-list'
 import type { CartStoreRef } from '@/lib/cart'
 import { cn } from '@/lib/utils'
 import type { ProductWithOptions, StoreTheme } from '@/types/app'
@@ -15,11 +16,13 @@ interface FeaturedStripProps {
 }
 
 /**
- * Three arrangements of the same cards:
+ * Four arrangements of the same products:
  *
  * - `carousel` scrolls sideways with snap points, so a long list stays one row;
  * - `bento` gives the first product a double cell and packs the rest around it;
- * - `row` is a plain responsive grid for merchants who want no drama.
+ * - `row` is a plain responsive grid for merchants who want no drama;
+ * - `signature` gives each dish an editorial row of its own (see
+ *   signature-list.tsx), for the plates the house is known for.
  */
 export function FeaturedStrip({
   products,
@@ -29,6 +32,30 @@ export function FeaturedStrip({
 }: FeaturedStripProps) {
   const [selected, setSelected] = useState<ProductWithOptions | null>(null)
   const layout = theme.featured.layout
+
+  const drawer = (
+    <ProductDrawer
+      product={selected}
+      theme={theme}
+      store={{ ...storeRef, isOpen: storeOpen }}
+      onClose={() => setSelected(null)}
+    />
+  )
+
+  if (layout === 'signature') {
+    return (
+      <>
+        <SignatureList
+          products={products}
+          theme={theme}
+          storeRef={storeRef}
+          storeOpen={storeOpen}
+          onOpenDrawer={setSelected}
+        />
+        {drawer}
+      </>
+    )
+  }
 
   const container =
     layout === 'carousel'
@@ -64,12 +91,7 @@ export function FeaturedStrip({
         ))}
       </ul>
 
-      <ProductDrawer
-        product={selected}
-        theme={theme}
-        store={{ ...storeRef, isOpen: storeOpen }}
-        onClose={() => setSelected(null)}
-      />
+      {drawer}
     </>
   )
 }

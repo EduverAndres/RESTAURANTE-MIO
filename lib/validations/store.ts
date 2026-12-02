@@ -216,8 +216,32 @@ export type StoreSettingsValues = z.output<typeof storeSettingsSchema>
 // Assets (storage bucket store-assets, keyed `${storeId}/...`)
 // ---------------------------------------------------------------------------
 
-export const STORE_ASSET_KINDS = ['logo', 'cover'] as const
+/**
+ * `logo` and `cover` are linked to their `stores` column on upload. The
+ * section photos (story, experience, gallery) live only in the theme, which
+ * the editor saves with the rest of the draft, so uploading one never
+ * touches the store row.
+ */
+export const STORE_ASSET_KINDS = [
+  'logo',
+  'cover',
+  'story',
+  'experience',
+  'gallery',
+] as const
 export type StoreAssetKind = (typeof STORE_ASSET_KINDS)[number]
+
+/** The kinds that also update a `stores` column when uploaded. */
+export const LINKED_ASSET_COLUMNS = {
+  logo: 'logo_url',
+  cover: 'cover_url',
+} as const satisfies Partial<Record<StoreAssetKind, string>>
+
+export function linkedAssetColumn(
+  kind: StoreAssetKind,
+): 'logo_url' | 'cover_url' | null {
+  return kind === 'logo' || kind === 'cover' ? LINKED_ASSET_COLUMNS[kind] : null
+}
 
 /** Shared image rules live in `lib/uploads/image`; these keep old imports. */
 export const MAX_ASSET_BYTES = MAX_IMAGE_BYTES

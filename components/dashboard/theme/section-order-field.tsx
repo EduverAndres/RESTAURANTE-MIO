@@ -19,7 +19,7 @@ import {
  * the list is perfectly usable without ever starting a drag.
  *
  * Drag and drop uses the platform's own HTML5 API rather than a library: one
- * sortable list of at most seven rows is not worth a dependency.
+ * sortable list of at most ten rows is not worth a dependency.
  */
 
 const CORE: readonly ThemeSection[] = THEME_CORE_SECTIONS
@@ -32,6 +32,9 @@ const SECTION_HINTS: Partial<Record<ThemeSection, string>> = {
   story: 'Se muestra solo si escribes el texto de tu historia.',
   social: 'Se muestra solo si agregas al menos una red.',
   reviews: 'Siempre activa; aparece apenas tu tienda tenga reseñas.',
+  experience: 'Se muestra solo si subes fotos del lugar.',
+  gallery: 'Se muestra solo si subes fotos a la galería.',
+  reservations: 'Se muestra solo mientras recibes reservas en línea.',
 }
 
 function move<T>(list: readonly T[], from: number, to: number): T[] {

@@ -65,7 +65,14 @@ const DAY_URI: Record<WeekDay, string> = {
  * Overnight hours keep their real closing time ("18:00" to "02:00"), which
  * is how Google reads a business open past midnight.
  */
-export function storeJsonLd(store: StoreJsonLdInput, url: string) {
+export function storeJsonLd(
+  store: StoreJsonLdInput,
+  url: string,
+  options: {
+    /** Online table bookings are switched on (and on the store's plan). */
+    acceptsReservations?: boolean
+  } = {},
+) {
   const vertical = verticalOf(store.category)
   const food = FOOD.has(vertical)
   const schedule = parseSchedule(store.schedule)
@@ -115,7 +122,10 @@ export function storeJsonLd(store: StoreJsonLdInput, url: string) {
       : {}),
     ...(hours.length > 0 ? { openingHoursSpecification: hours } : {}),
     ...(food && store.category ? { servesCuisine: store.category } : {}),
-    ...(food ? { hasMenu: url } : {}),
+    ...(food ? { hasMenu: `${url}#menu` } : {}),
+    ...(food && options.acceptsReservations
+      ? { acceptsReservations: true }
+      : {}),
     ...(store.rating_count >= JSONLD_MIN_REVIEWS
       ? {
           aggregateRating: {

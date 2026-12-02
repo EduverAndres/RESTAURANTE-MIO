@@ -1,3 +1,5 @@
+import { ArrowDownIcon } from 'lucide-react'
+import type { CSSProperties } from 'react'
 import {
   HeroCta,
   HeroLogo,
@@ -7,22 +9,40 @@ import {
 import { StatusChips } from '@/components/store/status-chips'
 import { StoreImage } from '@/components/store/store-image'
 import type { StoreSectionProps } from '@/components/store/storefront-context'
+import { SECTION_ANCHORS } from '@/lib/store/sections'
 import { cn } from '@/lib/utils'
 
+/** The neighbourhood: the last part of the street line, when it has one. */
+function placeOf(address: string | null): string | null {
+  if (!address) return null
+  const parts = address.split(',').map((part) => part.trim())
+  return parts.length > 1 ? (parts.at(-1) ?? null) : null
+}
+
+/** Order of appearance on the first paint; uneven on purpose. */
+function rise(delayMs: number): CSSProperties {
+  return { '--store-rise-delay': `${delayMs}ms` } as CSSProperties
+}
+
 /**
- * Edge to edge photograph, everything else laid over it: logo and name at the
- * bottom left, the tagline in display type, the facts as chips. The default,
- * and the one that rewards a merchant with a good photo.
+ * The cinematic cover: the photograph fills the first screen, settles once on
+ * arrival, and everything else is laid over it — the place, the name set very
+ * large, the slogan, the two decisions (book a table, see the menu) and the
+ * facts. A hairline frame inset from the edges gives it the finish of a
+ * printed menu. The default layout, and the one that rewards a good photo.
  */
 export function HeroFull({ context }: StoreSectionProps) {
-  const { store, theme } = context
+  const { store, theme, sections } = context
   const image = theme.banner.imageUrl ?? store.cover_url
   const overlay = theme.banner.overlayOpacity
   const centered = theme.hero.align === 'center'
+  const place = placeOf(store.address)
+  const eyebrow = [store.category, place].filter(Boolean).join(' · ')
+  const next = sections[sections.indexOf('hero') + 1]
 
   return (
-    <header className="relative isolate flex min-h-[68vh] w-full flex-col justify-end overflow-hidden sm:min-h-[72vh]">
-      <div className="absolute inset-0 -z-10">
+    <header className="relative isolate flex min-h-[max(36rem,calc(100svh-var(--store-nav-top)))] w-full flex-col justify-end overflow-hidden bg-black">
+      <div className="store-hero-media absolute inset-0 -z-10">
         <StoreImage
           src={image}
           alt=""
@@ -34,53 +54,93 @@ export function HeroFull({ context }: StoreSectionProps) {
           initialScale={2.6}
         />
       </div>
+      {/* A floor for the copy, set by the merchant's darkening slider. */}
       <div
         aria-hidden="true"
         className="absolute inset-0 -z-10"
         style={{
-          background: `linear-gradient(to top, rgb(0 0 0 / ${Math.min(overlay + 0.5, 0.96)}) 0%, rgb(0 0 0 / ${overlay}) 45%, rgb(0 0 0 / ${Math.max(overlay - 0.2, 0)}) 100%)`,
+          background: `linear-gradient(to top, rgb(0 0 0 / ${Math.min(overlay + 0.5, 0.94)}) 0%, rgb(0 0 0 / ${overlay}) 48%, rgb(0 0 0 / ${Math.max(overlay - 0.25, 0.08)}) 100%)`,
         }}
+      />
+      {/* A soft vignette, so the eye stays inside the photograph. */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 -z-10 bg-[radial-gradient(130%_90%_at_50%_10%,transparent_45%,rgb(0_0_0/0.42)_100%)]"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-5 hidden rounded-[min(var(--store-radius),20px)] border border-white/15 lg:block"
       />
 
       <div
         className={cn(
-          'container-page pb-section flex flex-col gap-5',
+          'container-page relative flex flex-col gap-6 pt-28 pb-14 sm:pb-20 lg:pb-24',
           centered && 'items-center text-center',
         )}
       >
         <div
           className={cn(
-            'flex items-end gap-4',
-            centered && 'flex-col items-center',
+            'store-rise flex items-center gap-4',
+            centered && 'flex-col',
           )}
+          style={rise(60)}
         >
           <HeroLogo context={context} />
-          <div className={cn('min-w-0 space-y-1', centered && 'text-center')}>
-            {store.category ? (
-              <p className="text-sm font-medium tracking-wide text-white/80 uppercase">
-                {store.category}
-              </p>
-            ) : null}
-            <HeroName
-              name={store.name}
-              className="text-display max-w-[16ch] text-white drop-shadow-sm"
-            />
-          </div>
+          {eyebrow ? (
+            <p className="store-eyebrow [--store-eyebrow-color:rgb(255_255_255/0.85)]">
+              {eyebrow}
+            </p>
+          ) : null}
         </div>
 
-        <HeroTagline
-          context={context}
-          className="text-lead max-w-2xl text-white/85"
-        />
-        <StatusChips
-          context={context}
-          tone="image"
-          className={cn(centered && 'justify-center')}
-        />
-        <div className={cn('flex', centered && 'justify-center')}>
-          <HeroCta context={context} />
+        <div className="store-rise" style={rise(140)}>
+          <HeroName
+            name={store.name}
+            className={cn(
+              'store-display max-w-[13ch] text-white [text-shadow:0_2px_30px_rgb(0_0_0/0.35)]',
+              centered && 'mx-auto',
+            )}
+          />
+        </div>
+
+        <div className="store-rise" style={rise(240)}>
+          <HeroTagline
+            context={context}
+            className={cn(
+              'text-lead max-w-xl text-white/85',
+              centered && 'mx-auto',
+            )}
+          />
+        </div>
+
+        <div className="store-rise" style={rise(320)}>
+          <HeroCta
+            context={context}
+            tone="image"
+            className={cn(centered && 'justify-center')}
+          />
+        </div>
+
+        <div className="store-rise pt-2" style={rise(420)}>
+          <StatusChips
+            context={context}
+            tone="image"
+            className={cn(centered && 'justify-center')}
+          />
         </div>
       </div>
+
+      {next ? (
+        <a
+          href={`#${SECTION_ANCHORS[next]}`}
+          className="group absolute right-10 bottom-10 hidden items-center gap-3 text-xs font-medium tracking-[0.22em] text-white/75 uppercase transition-colors hover:text-white lg:inline-flex"
+        >
+          Descubre
+          <span className="flex size-9 items-center justify-center rounded-full border border-white/35 transition-[border-color,transform] duration-200 group-hover:border-white group-active:scale-95">
+            <ArrowDownIcon aria-hidden="true" className="size-4" />
+          </span>
+        </a>
+      ) : null}
     </header>
   )
 }

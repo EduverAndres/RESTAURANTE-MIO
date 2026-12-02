@@ -7,7 +7,9 @@ import {
   THEME_CARD_STYLES,
   THEME_CATEGORY_NAVS,
   THEME_DENSITIES,
+  THEME_EXPERIENCE_MAX_IMAGES,
   THEME_FEATURED_LAYOUTS,
+  THEME_GALLERY_MAX_IMAGES,
   THEME_FONTS,
   THEME_HEADING_CASES,
   THEME_HEADING_WEIGHTS,
@@ -26,10 +28,13 @@ import {
   type StoreTheme,
   type StoreThemeBadges,
   type StoreThemeBanner,
+  type StoreThemeExperience,
   type StoreThemeFeatured,
   type StoreThemeFooter,
+  type StoreThemeGallery,
   type StoreThemeGradient,
   type StoreThemeHero,
+  type StoreThemeImage,
   type StoreThemeSocial,
   type StoreThemeStory,
   type ThemeBannerLayout,
@@ -557,6 +562,56 @@ function mergeStory(input: unknown, base: StoreThemeStory): StoreThemeStory {
   }
 }
 
+/**
+ * A list of merchant photos: valid http(s) URLs only, first occurrence of a
+ * URL wins, alt text trimmed and capped, at most `max` entries. A missing
+ * list keeps the fallback; a malformed entry is dropped, never repaired.
+ */
+function pickImages(
+  value: unknown,
+  max: number,
+  fallback: readonly StoreThemeImage[],
+): StoreThemeImage[] {
+  if (!Array.isArray(value)) return fallback.map((image) => ({ ...image }))
+  const images: StoreThemeImage[] = []
+  for (const entry of value) {
+    if (images.length >= max) break
+    if (!isRecord(entry)) continue
+    const url = pickUrl(entry.url, null)
+    if (!url || images.some((image) => image.url === url)) continue
+    images.push({ url, alt: pickText(entry.alt, 120, '') })
+  }
+  return images
+}
+
+function mergeExperience(
+  input: unknown,
+  base: StoreThemeExperience,
+): StoreThemeExperience {
+  if (!isRecord(input))
+    return { ...base, images: base.images.map((image) => ({ ...image })) }
+  return {
+    title: pickText(input.title, 60, base.title) || base.title,
+    text:
+      typeof input.text === 'string'
+        ? input.text.trim().slice(0, 600)
+        : base.text,
+    images: pickImages(input.images, THEME_EXPERIENCE_MAX_IMAGES, base.images),
+  }
+}
+
+function mergeGallery(
+  input: unknown,
+  base: StoreThemeGallery,
+): StoreThemeGallery {
+  if (!isRecord(input))
+    return { ...base, images: base.images.map((image) => ({ ...image })) }
+  return {
+    title: pickText(input.title, 60, base.title) || base.title,
+    images: pickImages(input.images, THEME_GALLERY_MAX_IMAGES, base.images),
+  }
+}
+
 function mergeSocial(input: unknown, base: StoreThemeSocial): StoreThemeSocial {
   if (!isRecord(input)) return { ...base }
   return {
@@ -700,6 +755,8 @@ export function normalizeTheme(raw: unknown): StoreTheme {
     ),
     featured: mergeFeatured(partial.featured, base.featured),
     story: mergeStory(partial.story, base.story),
+    experience: mergeExperience(partial.experience, base.experience),
+    gallery: mergeGallery(partial.gallery, base.gallery),
     social: mergeSocial(partial.social, base.social),
     footer: mergeFooter(partial.footer, base.footer),
 

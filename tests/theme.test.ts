@@ -592,9 +592,13 @@ describe('store theme migration', () => {
   const V2_CORE_SECTIONS = ['hero', 'featured', 'menu', 'info']
 
   it('keeps the v2 default in sync with DEFAULT_STORE_THEME', () => {
+    // The photo sections came later, in their own migration (see below).
+    const { experience, gallery, ...v2 } = DEFAULT_STORE_THEME
+    void experience
+    void gallery
     for (const literal of literals) {
       expect(JSON.parse(literal)).toEqual({
-        ...DEFAULT_STORE_THEME,
+        ...v2,
         sectionOrder: V2_CORE_SECTIONS,
       })
     }
@@ -604,7 +608,7 @@ describe('store theme migration', () => {
     const latest = readFileSync(
       join(
         process.cwd(),
-        'supabase/migrations/20260923000100_reviews_core_section.sql',
+        'supabase/migrations/20261202000100_store_theme_photo_sections.sql',
       ),
       'utf8',
     )

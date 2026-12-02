@@ -2,58 +2,27 @@ import {
   BikeIcon,
   ClockIcon,
   MapPinIcon,
+  MessageCircleIcon,
   NavigationIcon,
   PhoneIcon,
   WalletIcon,
 } from 'lucide-react'
+import { Reveal } from '@/components/motion/reveal'
 import { SectionShell } from '@/components/store/sections/section-shell'
 import { StoreMap } from '@/components/store/store-map'
 import type { StoreSectionProps } from '@/components/store/storefront-context'
 import { formatCOP } from '@/lib/format'
+import { directionsHref, telHref, whatsappUrl } from '@/lib/store/contact'
 import { weeklySchedule } from '@/lib/store/hours'
+import { SECTION_ANCHORS } from '@/lib/store/sections'
 import { cn } from '@/lib/utils'
 
-/** Google Maps directions, by coordinates when we have them. */
-function directionsHref(
-  lat: number | null,
-  lng: number | null,
-  address: string | null,
-): string | null {
-  if (lat !== null && lng !== null) {
-    return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
-  }
-  if (address) {
-    return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`
-  }
-  return null
-}
-
-function Fact({
-  icon,
-  label,
-  value,
-}: {
-  icon: React.ReactNode
-  label: string
-  value: string
-}) {
-  return (
-    <div className="rounded-[var(--store-radius)] bg-[var(--store-surface)] p-[var(--store-density-padding)] shadow-[var(--store-card-shadow)] [border:var(--store-card-border)]">
-      <dt className="flex items-center gap-1.5 text-xs text-[rgb(var(--store-text-rgb)/0.75)]">
-        {icon}
-        {label}
-      </dt>
-      <dd className="mt-1 font-semibold text-[var(--text-lead)] tabular-nums">
-        {value}
-      </dd>
-    </div>
-  )
-}
-
 /**
- * Address, opening hours and the facts that decide an order. The weekly table
- * highlights today so a visitor answers "are they open right now" without
- * counting rows.
+ * Where the place is, when it opens and how to reach it: the address with
+ * directions, WhatsApp and a call one tap away, the weekly hours with today
+ * highlighted (so "are they open now" needs no counting), the map, and the
+ * delivery facts that decide an order, as a ruled strip rather than four more
+ * cards.
  */
 export function InfoSection({ context }: StoreSectionProps) {
   const { store, theme, hours } = context
@@ -63,86 +32,112 @@ export function InfoSection({ context }: StoreSectionProps) {
   const showMap = theme.footer.showMap && hasCoords
   const showSchedule = theme.footer.showSchedule
 
-  return (
-    <SectionShell id="informacion" title="Información" tone="surface">
-      <dl className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Fact
-          icon={<ClockIcon aria-hidden="true" className="size-3.5" />}
-          label="Preparación"
-          value={`${store.prep_time_min ?? 20} min`}
-        />
-        <Fact
-          icon={<BikeIcon aria-hidden="true" className="size-3.5" />}
-          label="Domicilio"
-          value={
-            Number(store.delivery_fee ?? 0) === 0
-              ? 'Gratis'
-              : formatCOP(Number(store.delivery_fee))
-          }
-        />
-        <Fact
-          icon={<WalletIcon aria-hidden="true" className="size-3.5" />}
-          label="Pedido mínimo"
-          value={formatCOP(Number(store.min_order ?? 0))}
-        />
-        <Fact
-          icon={<NavigationIcon aria-hidden="true" className="size-3.5" />}
-          label="Cobertura"
-          value={`${store.delivery_radius_km} km`}
-        />
-      </dl>
+  const facts = [
+    {
+      icon: ClockIcon,
+      label: 'Preparación',
+      value: `${store.prep_time_min ?? 20} min`,
+    },
+    {
+      icon: BikeIcon,
+      label: 'Domicilio',
+      value:
+        Number(store.delivery_fee ?? 0) === 0
+          ? 'Gratis'
+          : formatCOP(Number(store.delivery_fee)),
+    },
+    {
+      icon: WalletIcon,
+      label: 'Pedido mínimo',
+      value: formatCOP(Number(store.min_order ?? 0)),
+    },
+    {
+      icon: NavigationIcon,
+      label: 'Cobertura',
+      value: `${store.delivery_radius_km} km`,
+    },
+  ]
 
-      <div className="gap-inline grid lg:grid-cols-2">
-        <div className="space-y-6">
-          {store.address ? (
-            <div className="space-y-3">
-              <h3 className="store-heading text-h3">Dónde estamos</h3>
-              <p className="flex items-start gap-2 text-[rgb(var(--store-text-rgb)/0.78)]">
-                <MapPinIcon
-                  aria-hidden="true"
-                  className="mt-1 size-4 shrink-0 text-[var(--store-primary)]"
-                />
-                {store.address}
-              </p>
-              <div className="flex flex-wrap gap-2">
+  return (
+    <SectionShell
+      id={SECTION_ANCHORS.info}
+      eyebrow="Ubicación y contacto"
+      title="Visítanos"
+      tone="surface"
+    >
+      <div
+        className={cn(
+          'grid gap-12 lg:gap-16',
+          showMap && 'lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]',
+        )}
+      >
+        <Reveal className="space-y-10">
+          {store.address || store.whatsapp_phone ? (
+            <div className="space-y-5">
+              {store.address ? (
+                <p className="store-heading flex items-start gap-3 text-[clamp(1.375rem,1.1rem+0.8vw,1.75rem)] leading-snug text-[var(--store-text)]">
+                  <MapPinIcon
+                    aria-hidden="true"
+                    className="mt-1.5 size-5 shrink-0 text-[var(--store-primary)]"
+                  />
+                  {store.address}
+                </p>
+              ) : null}
+              <div className="flex flex-wrap gap-3">
                 {directions ? (
                   <a
                     href={directions}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="store-btn h-10 px-4 text-sm"
+                    className="store-btn h-11 px-5 text-sm"
                   >
                     <NavigationIcon aria-hidden="true" className="size-4" />
                     Cómo llegar
                   </a>
                 ) : null}
                 {store.whatsapp_phone ? (
-                  <a
-                    href={`tel:${store.whatsapp_phone}`}
-                    className="store-btn-outline h-10 px-4 text-sm"
-                  >
-                    <PhoneIcon aria-hidden="true" className="size-4" />
-                    Llamar
-                  </a>
+                  <>
+                    <a
+                      href={whatsappUrl(store.whatsapp_phone)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="store-btn-outline h-11 px-5 text-sm"
+                    >
+                      <MessageCircleIcon
+                        aria-hidden="true"
+                        className="size-4"
+                      />
+                      WhatsApp
+                    </a>
+                    <a
+                      href={telHref(store.whatsapp_phone)}
+                      className="store-btn-outline h-11 px-5 text-sm"
+                    >
+                      <PhoneIcon aria-hidden="true" className="size-4" />
+                      Llamar
+                    </a>
+                  </>
                 ) : null}
               </div>
             </div>
           ) : null}
 
           {showSchedule ? (
-            <div className="space-y-3">
-              <h3 className="store-heading text-h3">Horario</h3>
-              {/*
-                Not a live region. The open/closed state has exactly one
-                announcer on this page — the chip in the hero (see
-                components/store/status-chips.tsx) — and it is the same
-                `hours.label` string. Two regions reading the same sentence is
-                worse than one.
-              */}
-              <p className="text-sm font-medium text-[var(--store-primary)]">
-                {hours.label}
-              </p>
-              <table className="w-full max-w-sm text-sm">
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="store-heading text-h3">Horario</h3>
+                {/*
+                  Not a live region. The open/closed state has exactly one
+                  announcer on this page — the chip in the hero (see
+                  components/store/status-chips.tsx) — and it is the same
+                  `hours.label` string. Two regions reading the same sentence
+                  is worse than one.
+                */}
+                <p className="text-sm font-medium text-[var(--store-primary)]">
+                  {hours.label}
+                </p>
+              </div>
+              <table className="w-full text-sm">
                 <caption className="sr-only">
                   Horario semanal de {store.name}
                 </caption>
@@ -151,21 +146,21 @@ export function InfoSection({ context }: StoreSectionProps) {
                     <tr
                       key={row.day}
                       className={cn(
-                        'border-b border-[rgb(var(--store-text-rgb)/0.08)] last:border-0',
+                        'border-b border-[rgb(var(--store-text-rgb)/0.1)] last:border-0',
                         row.today &&
                           'bg-[rgb(var(--store-primary-rgb)/0.08)] font-semibold',
                       )}
                     >
                       <th
                         scope="row"
-                        className="py-2 pl-2 text-left font-[inherit]"
+                        className="py-2.5 pl-3 text-left font-[inherit]"
                       >
                         {row.label}
                         {row.today ? (
                           <span className="sr-only"> (hoy)</span>
                         ) : null}
                       </th>
-                      <td className="py-2 pr-2 text-right tabular-nums">
+                      <td className="py-2.5 pr-3 text-right tabular-nums">
                         {row.hours
                           ? `${row.hours.open} – ${row.hours.close}`
                           : 'Cerrado'}
@@ -176,21 +171,40 @@ export function InfoSection({ context }: StoreSectionProps) {
               </table>
             </div>
           ) : null}
-        </div>
+        </Reveal>
 
         {showMap && store.lat !== null && store.lng !== null ? (
-          <StoreMap
-            center={{ lat: store.lat, lng: store.lng }}
-            label={store.name}
-          />
+          <Reveal>
+            <StoreMap
+              center={{ lat: store.lat, lng: store.lng }}
+              label={store.name}
+              className="h-80 lg:h-full lg:min-h-[28rem]"
+            />
+          </Reveal>
         ) : null}
       </div>
 
-      {theme.footer.text ? (
-        <p className="mt-8 text-sm text-pretty text-[rgb(var(--store-text-rgb)/0.75)]">
-          {theme.footer.text}
-        </p>
-      ) : null}
+      <dl className="store-rule mt-14 grid grid-cols-2 border-y sm:grid-cols-4">
+        {facts.map(({ icon: Icon, label, value }, index) => (
+          <div
+            key={label}
+            className={cn(
+              'store-rule space-y-1 px-4 py-5 sm:px-6',
+              index % 2 === 1 && 'border-l',
+              index >= 2 && 'border-t sm:border-t-0',
+              index === 2 && 'sm:border-l',
+            )}
+          >
+            <dt className="flex items-center gap-1.5 text-xs font-medium tracking-wide text-[rgb(var(--store-text-rgb)/0.65)] uppercase">
+              <Icon aria-hidden="true" className="size-3.5" />
+              {label}
+            </dt>
+            <dd className="store-heading text-xl text-[var(--store-text)] tabular-nums">
+              {value}
+            </dd>
+          </div>
+        ))}
+      </dl>
     </SectionShell>
   )
 }

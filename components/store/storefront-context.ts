@@ -1,6 +1,11 @@
 import type { StoreHoursState } from '@/lib/store/hours'
 import type { CartTable } from '@/lib/cart'
-import type { Store, StoreTheme, ThemeSection } from '@/types/app'
+import type {
+  ReservationSettingsRow,
+  Store,
+  StoreTheme,
+  ThemeSection,
+} from '@/types/app'
 
 /**
  * Everything a storefront section may need, resolved once on the server and
@@ -18,6 +23,8 @@ export interface StorefrontContext {
   sections: ThemeSection[]
   /** The store takes table reservations (and this is not a table visit). */
   reservable?: boolean
+  /** Its booking rules, read once for the hero CTA and the booking band. */
+  reservationSettings?: ReservationSettingsRow | null
 }
 
 /** Every section component takes exactly this. */

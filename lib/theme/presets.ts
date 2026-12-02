@@ -53,6 +53,8 @@ function preset(
         productIds: [],
       },
       story: { ...DEFAULT_STORE_THEME.story, ...theme.story },
+      experience: { ...DEFAULT_STORE_THEME.experience, images: [] },
+      gallery: { ...DEFAULT_STORE_THEME.gallery, images: [] },
       social: { ...DEFAULT_STORE_THEME.social, ...theme.social },
       footer: { ...DEFAULT_STORE_THEME.footer, ...theme.footer },
       hero: { ...DEFAULT_STORE_THEME.hero, ...theme.hero },
@@ -63,6 +65,63 @@ function preset(
 }
 
 export const THEME_PRESETS: readonly ThemePreset[] = [
+  preset(
+    'autor',
+    'Autor',
+    'Cocina de autor y cenas para recordar: negro carbón, crema y oro viejo, fotos a sangre y tipografía editorial.',
+    {
+      mode: 'dark',
+      primary: '#c9a46a',
+      onPrimary: '#1c1917',
+      secondary: '#a8875a',
+      accent: '#e6cfa3',
+      background: '#0f0d0b',
+      surface: '#191613',
+      text: '#f3ece0',
+      gradient: { enabled: false, from: '#c9a46a', to: '#0f0d0b', angle: 160 },
+      pattern: 'noise',
+      patternOpacity: 0.04,
+      fontDisplay: 'Instrument Serif',
+      fontBody: 'DM Sans',
+      // Instrument Serif ships a single weight; asking for more makes the
+      // browser fake a bold.
+      headingWeight: 400,
+      headingCase: 'normal',
+      letterSpacing: 'tight',
+      radius: 4,
+      buttonStyle: 'square',
+      density: 'spacious',
+      cardStyle: 'flat',
+      imageRatio: '4:3',
+      imageShape: 'rounded',
+      banner: { imageUrl: null, overlayOpacity: 0.5, layout: 'full' },
+      hero: { ...DEFAULT_STORE_THEME.hero, logoSize: 'sm', showEta: false },
+      menuLayout: 'list',
+      categoryNav: 'tabs',
+      productHover: 'zoom',
+      showPrices: 'always',
+      badges: { newDays: 0, popularEnabled: false, style: 'outline' },
+      // The full experience in reading order: who they are, what they are
+      // known for, the menu, the place, what guests say, then booking.
+      sectionOrder: [
+        'hero',
+        'story',
+        'featured',
+        'menu',
+        'experience',
+        'gallery',
+        'reviews',
+        'reservations',
+        'info',
+      ],
+      featured: {
+        ...DEFAULT_STORE_THEME.featured,
+        title: 'Especialidades de la casa',
+        layout: 'signature',
+      },
+      motion: 'full',
+    },
+  ),
   preset(
     'elegante',
     'Elegante',
@@ -512,6 +571,14 @@ export function applyPreset(
       productIds: [...current.featured.productIds],
     },
     story: { ...current.story },
+    experience: {
+      ...current.experience,
+      images: current.experience.images.map((image) => ({ ...image })),
+    },
+    gallery: {
+      ...current.gallery,
+      images: current.gallery.images.map((image) => ({ ...image })),
+    },
     social: { ...current.social },
     footer: { ...preset.theme.footer, text: current.footer.text },
     customCss: current.customCss,
