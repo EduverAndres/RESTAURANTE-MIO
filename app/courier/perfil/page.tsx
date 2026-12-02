@@ -1,10 +1,12 @@
 import type { Metadata } from 'next'
+import { CourierDocuments } from '@/components/courier/courier-documents'
 import { CourierProfileForm } from '@/components/courier/courier-profile-form'
 import { CourierStatusBanner } from '@/components/courier/courier-status-banner'
 import { StatusBadge } from '@/components/orders/order-status-badge'
 import { requireRole } from '@/lib/auth'
 import { bogotaToday, isCourierActive } from '@/lib/couriers/profile'
-import { fetchOwnCourierProfile } from '@/lib/couriers/server'
+import { requiredDocuments } from '@/lib/couriers/documents'
+import { documentLinks, fetchOwnCourierProfile } from '@/lib/couriers/server'
 import {
   COURIER_STATUS_LABELS,
   COURIER_STATUS_TONES,
@@ -23,6 +25,9 @@ export default async function CourierProfilePage() {
   const supabase = await createClient()
   const profile = await fetchOwnCourierProfile(supabase, user.id)
   const today = bogotaToday()
+  // Read through the courier's own session: the storage policy lets them
+  // open only their own folder.
+  const links = profile ? await documentLinks(supabase.storage, profile) : {}
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -68,6 +73,19 @@ export default async function CourierProfilePage() {
             licenseExpiresOn: profile?.license_expires_on ?? '',
             soatExpiresOn: profile?.soat_expires_on ?? '',
           }}
+        />
+      </section>
+
+      <section className="rounded-card bg-card shadow-1 p-card">
+        <CourierDocuments
+          required={requiredDocuments(profile?.vehicle_type ?? null)}
+          uploaded={{
+            id: Boolean(profile?.id_document_path),
+            license: Boolean(profile?.license_document_path),
+            soat: Boolean(profile?.soat_document_path),
+          }}
+          links={links}
+          disabled={!profile}
         />
       </section>
     </div>

@@ -216,7 +216,7 @@ describe('the SQL mirror of the commission reversal', () => {
 const SQL_PATH = fileURLToPath(
   new URL(
     // The latest migration that defines public.generate_payouts.
-    '../supabase/migrations/20261124000900_ad_campaigns.sql',
+    '../supabase/migrations/20261202000400_settlement_documents_and_hardening.sql',
     import.meta.url,
   ),
 )
@@ -226,31 +226,95 @@ function readSql(): string {
   return readFileSync(SQL_PATH, 'utf8').replace(/\r\n/g, '\n')
 }
 
-function block(name: string): string {
-  const sql = readSql()
+/**
+ * Blocks of other functions (the sponsored rail, the ads billing) still live
+ * in the migration that last defined those functions.
+ */
+const PREVIOUS_SQL_PATH = fileURLToPath(
+  new URL(
+    '../supabase/migrations/20261124000900_ad_campaigns.sql',
+    import.meta.url,
+  ),
+)
+
+function extract(sql: string, name: string): string | null {
   const begin = `-- codegen:begin(${name})`
   const end = `-- codegen:end(${name})`
   const from = sql.indexOf(begin)
+  if (from === -1) return null
   const to = sql.indexOf(end)
-  expect(from, `missing ${begin}`).toBeGreaterThan(-1)
   expect(to, `missing ${end}`).toBeGreaterThan(from)
   expect(sql.indexOf(begin, from + 1), `duplicate ${begin}`).toBe(-1)
   return sql.slice(from + begin.length, to).trim()
 }
 
-describe('20261124000900_ad_campaigns.sql (generate_payouts v4)', () => {
+/** The block as the newest migration that carries it has it. */
+function block(name: string): string {
+  const latest = extract(readSql(), name)
+  if (latest !== null) return latest
+  const previous = extract(
+    readFileSync(PREVIOUS_SQL_PATH, 'utf8').replace(/\r\n/g, '\n'),
+    name,
+  )
+  expect(previous, `missing -- codegen:begin(${name})`).not.toBeNull()
+  return previous ?? ''
+}
+
+describe('20261202000400 (generate_payouts v5)', () => {
   it('embeds every generated block verbatim', () => {
     for (const [name, sql] of Object.entries(payoutSqlBlocks())) {
       expect(block(name), name).toBe(sql)
     }
   })
 
-  it('pins period bounds to UTC, like periodEndExclusive does', () => {
+  it('carries every block of generate_payouts itself, reversal included', () => {
+    for (const name of [
+      'eligible',
+      'reversal_needed',
+      'payout_net',
+      'carryable',
+    ]) {
+      expect(extract(readSql(), name), name).not.toBeNull()
+    }
+  })
+
+  it('pins period bounds to Bogotá, like periodStart/periodEndExclusive do', () => {
     // A bare `::timestamptz` would be read in the session's time zone and
     // move every period boundary by the deployment's offset.
     expect(readSql()).not.toMatch(/period_(start|end)::timestamptz/)
     expect(readSql()).toContain(
-      "(p_period_start::timestamp at time zone 'UTC')",
+      "(p_period_start::timestamp at time zone 'America/Bogota')",
     )
+    expect(readSql()).toContain(
+      "((p_period_end + 1)::timestamp at time zone 'America/Bogota')",
+    )
+  })
+
+  it("continues each store's window from its previous payout", () => {
+    expect(readSql()).toContain(
+      'and o.delivered_at >= coalesce(lw.window_end, v_from)',
+    )
+    expect(readSql()).toMatch(/coalesce\(lw\.window_end, v_from\),\n {6}v_to,/)
+  })
+
+  it('backfills the windows of existing payouts with the UTC days they used', () => {
+    expect(readSql()).toContain(
+      "set window_start = (period_start::timestamp at time zone 'UTC'),",
+    )
+    expect(readSql()).toContain(
+      'add constraint payouts_window_order check (window_end > window_start);',
+    )
+  })
+
+  it('moves the courier payouts to Bogotá days too', () => {
+    const courier = readSql().slice(
+      readSql().indexOf(
+        'create or replace function public.generate_courier_payouts(',
+      ),
+    )
+    expect(courier).toContain(
+      "v_to timestamptz := ((p_period_end + 1)::timestamp at time zone 'America/Bogota');",
+    )
+    expect(courier).toContain('where l.settled_in_payout_id is null')
   })
 })

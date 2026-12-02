@@ -54,6 +54,7 @@ import {
 import { ROLE_LABELS } from '@/lib/orders/status'
 import { cn } from '@/lib/utils'
 import type { UserRole } from '@/types/app'
+import { SignOutForm } from '@/components/auth/sign-out-form'
 
 const MERCHANT_ITEMS: DashboardNavItem[] = [
   { label: 'Pedidos', href: '/dashboard', icon: ReceiptTextIcon },
@@ -142,7 +143,7 @@ function SignOutButton({
   collapsed?: boolean
 }) {
   return (
-    <form action="/auth/sign-out" method="post" className={className}>
+    <SignOutForm className={className}>
       <Button
         type="submit"
         variant="ghost"
@@ -156,7 +157,7 @@ function SignOutButton({
         <LogOutIcon aria-hidden="true" />
         <span className={cn(collapsed && 'sr-only')}>Cerrar sesión</span>
       </Button>
-    </form>
+    </SignOutForm>
   )
 }
 

@@ -138,24 +138,47 @@ describe('needsReversal', () => {
     )
   })
 
-  it('includes both ends of the payout period', () => {
+  it('includes both ends of the payout period (Bogotá days)', () => {
     const payouts = [settled()]
     expect(
       needsReversal(
-        refunded({ delivered_at: '2026-09-07T00:00:00.000Z' }),
+        refunded({ delivered_at: '2026-09-07T05:00:00.000Z' }),
         payouts,
       ),
     ).toBe(true)
     expect(
       needsReversal(
-        refunded({ delivered_at: '2026-09-13T23:59:59.000Z' }),
+        refunded({ delivered_at: '2026-09-14T04:59:59.000Z' }),
         payouts,
       ),
     ).toBe(true)
     expect(
       needsReversal(
-        refunded({ delivered_at: '2026-09-14T00:00:00.000Z' }),
+        refunded({ delivered_at: '2026-09-14T05:00:00.000Z' }),
         payouts,
+      ),
+    ).toBe(false)
+  })
+
+  // A payout generated before v5 covered UTC days; its stored window says so,
+  // and the reversal follows what was actually settled.
+  it('follows the window a payout actually covered', () => {
+    const utcPayout = [
+      settled({
+        window_start: '2026-09-07T00:00:00.000Z',
+        window_end: '2026-09-14T00:00:00.000Z',
+      }),
+    ]
+    expect(
+      needsReversal(
+        refunded({ delivered_at: '2026-09-07T01:00:00.000Z' }),
+        utcPayout,
+      ),
+    ).toBe(true)
+    expect(
+      needsReversal(
+        refunded({ delivered_at: '2026-09-14T01:00:00.000Z' }),
+        utcPayout,
       ),
     ).toBe(false)
   })

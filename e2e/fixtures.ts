@@ -10,6 +10,8 @@ export const SEED_USERS = {
   merchant: 'owner1@tienda.app',
   admin: 'admin@tienda.app',
   courier: 'courier1@tienda.app',
+  // A second courier, for the race on one order (delivery-cycle.spec.ts).
+  courier2: 'courier2@tienda.app',
 } as const
 
 export type SeedRole = keyof typeof SEED_USERS

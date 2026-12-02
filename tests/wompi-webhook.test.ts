@@ -90,9 +90,8 @@ function fakeAdmin(options: FakeAdminOptions = {}) {
                 entry.filters.push([column, value])
                 return chain
               },
-              then: (
-                resolve: (value: { error: null }) => unknown,
-              ): unknown => resolve({ error: null }),
+              then: (resolve: (value: { error: null }) => unknown): unknown =>
+                resolve({ error: null }),
             }
             return chain
           },
@@ -112,12 +111,22 @@ function fakeAdmin(options: FakeAdminOptions = {}) {
             }
             return chain
           },
-          update: (payload: Record<string, unknown>) => ({
-            eq: async (_column: string, value: string) => {
-              recorded.orderUpdates.push({ payload, id: value })
-              return { error: options.orderUpdateError ?? null }
-            },
-          }),
+          update: (payload: Record<string, unknown>) => {
+            const chain = {
+              eq: (column: string, value: string) => {
+                if (column === 'id')
+                  recorded.orderUpdates.push({ payload, id: value })
+                return chain
+              },
+              select: async () => ({
+                data: [{ id: 'order' }],
+                error: options.orderUpdateError ?? null,
+              }),
+              then: (resolve: (value: { error: unknown }) => unknown) =>
+                resolve({ error: options.orderUpdateError ?? null }),
+            }
+            return chain
+          },
         }
       }
       throw new Error(`unexpected table ${table}`)
@@ -126,12 +135,14 @@ function fakeAdmin(options: FakeAdminOptions = {}) {
   return { admin: admin as unknown as SupabaseClient<Database>, recorded }
 }
 
-function buildEvent(overrides: {
-  eventName?: string
-  status?: string
-  reference?: string
-  amountInCents?: number
-} = {}): WompiEvent {
+function buildEvent(
+  overrides: {
+    eventName?: string
+    status?: string
+    reference?: string
+    amountInCents?: number
+  } = {},
+): WompiEvent {
   return {
     event: overrides.eventName ?? 'transaction.updated',
     environment: 'test',
@@ -175,7 +186,11 @@ describe('handleWompiEvent', () => {
       paymentStatus: 'paid',
       reopened: false,
     })
-    expect(push.sendPushToStoreOwner).not.toHaveBeenCalled()
+    // The restaurant hears about an online order once it is paid, not before.
+    expect(push.sendPushToStoreOwner).toHaveBeenCalledWith(
+      STORE_ID,
+      newOrderMessage('A1B2', 'La Parrilla'),
+    )
     expect(recorded.inserts).toHaveLength(1)
     expect(recorded.inserts[0]).toMatchObject({
       provider: 'wompi',
@@ -416,17 +431,32 @@ function statefulAdmin(initialOrder: Record<string, unknown>) {
             }
             return chain
           },
-          update: (payload: Record<string, unknown>) => ({
-            eq: async () => {
-              if (failNextOrderUpdate) {
-                failNextOrderUpdate = false
-                return { error: { message: 'connection lost' } }
-              }
-              orderUpdates.push(payload)
-              Object.assign(order, payload)
-              return { error: null }
-            },
-          }),
+          // Honours the filters like Postgres: a conditional write that no
+          // longer matches the row changes nothing and returns no row.
+          update: (payload: Record<string, unknown>) => {
+            const filters: [string, unknown][] = []
+            const chain = {
+              eq: (column: string, value: unknown) => {
+                filters.push([column, value])
+                return chain
+              },
+              select: async () => {
+                if (failNextOrderUpdate) {
+                  failNextOrderUpdate = false
+                  return { data: null, error: { message: 'connection lost' } }
+                }
+                const matches = filters.every(
+                  ([column, value]) =>
+                    (order as Record<string, unknown>)[column] === value,
+                )
+                if (!matches) return { data: [], error: null }
+                orderUpdates.push(payload)
+                Object.assign(order, payload)
+                return { data: [{ id: order.id }], error: null }
+              },
+            }
+            return chain
+          },
         }
       }
       throw new Error(`unexpected table ${table}`)

@@ -5,6 +5,7 @@ import {
   expiringDocuments,
   isCourierActive,
   missingForApproval,
+  documentLocked,
   statusAfterEdit,
   type CourierProfileFacts,
 } from '@/lib/couriers/profile'
@@ -106,8 +107,20 @@ describe('statusAfterEdit', () => {
     expect(statusAfterEdit(null, profile())).toBe('pending')
   })
 
-  it('keeps the approval when the courier only renews papers', () => {
+  it('keeps the approval when nothing verified changed', () => {
     expect(statusAfterEdit(profile(), profile())).toBe('approved')
+    expect(statusAfterEdit(profile(), profile({ city: 'Soledad' }))).toBe(
+      'approved',
+    )
+  })
+
+  it('sends renewed licence or SOAT dates back to review', () => {
+    expect(
+      statusAfterEdit(profile(), profile({ soat_expires_on: '2099-12-31' })),
+    ).toBe('pending')
+    expect(
+      statusAfterEdit(profile(), profile({ license_expires_on: '2030-01-01' })),
+    ).toBe('pending')
   })
 
   it('sends a changed vehicle, plate or document back to review', () => {
@@ -120,6 +133,19 @@ describe('statusAfterEdit', () => {
     expect(
       statusAfterEdit(profile(), profile({ document_number: '999' })),
     ).toBe('pending')
+  })
+
+  it('locks the document once an admin approved it', () => {
+    expect(
+      documentLocked({
+        document_number: '1045678901',
+        approved_at: '2026-11-01T00:00:00Z',
+      }),
+    ).toBe(true)
+    expect(
+      documentLocked({ document_number: '1045678901', approved_at: null }),
+    ).toBe(false)
+    expect(documentLocked(null)).toBe(false)
   })
 
   it('never lifts a suspension', () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   periodEndExclusive,
+  periodStart,
   summarizePayouts,
   type PayoutOrderInput,
 } from '@/lib/payouts/compute'
@@ -27,15 +28,24 @@ function order(overrides: Partial<PayoutOrderInput>): PayoutOrderInput {
 const PERIOD = { periodStart: '2026-09-07', periodEnd: '2026-09-13' }
 
 describe('periodEndExclusive', () => {
-  it('returns UTC midnight of the day after the date-only value', () => {
+  // Periods are Bogotá days: midnight in Bogotá is 05:00 UTC all year.
+  it('returns Bogotá midnight of the day after the date-only value', () => {
     expect(periodEndExclusive('2026-09-13').toISOString()).toBe(
-      '2026-09-14T00:00:00.000Z',
+      '2026-09-14T05:00:00.000Z',
     )
   })
 
   it('rolls over month and year boundaries', () => {
     expect(periodEndExclusive('2026-12-31').toISOString()).toBe(
-      '2027-01-01T00:00:00.000Z',
+      '2027-01-01T05:00:00.000Z',
+    )
+  })
+})
+
+describe('periodStart', () => {
+  it('returns Bogotá midnight of the date-only value', () => {
+    expect(periodStart('2026-09-07').toISOString()).toBe(
+      '2026-09-07T05:00:00.000Z',
     )
   })
 })
@@ -139,7 +149,7 @@ describe('summarizePayouts', () => {
 
   it('excludes orders delivered before the period', () => {
     const rows = summarizePayouts(
-      [order({ delivered_at: '2026-09-06T23:59:59.000Z' })],
+      [order({ delivered_at: '2026-09-07T04:59:59.000Z' })],
       PERIOD,
     )
     expect(rows).toEqual([])
@@ -147,7 +157,7 @@ describe('summarizePayouts', () => {
 
   it('excludes orders delivered on or after the day after periodEnd', () => {
     const rows = summarizePayouts(
-      [order({ delivered_at: '2026-09-14T00:00:00.000Z' })],
+      [order({ delivered_at: '2026-09-14T05:00:00.000Z' })],
       PERIOD,
     )
     expect(rows).toEqual([])
@@ -155,7 +165,7 @@ describe('summarizePayouts', () => {
 
   it('includes an order delivered exactly at the start of periodStart', () => {
     const rows = summarizePayouts(
-      [order({ delivered_at: '2026-09-07T00:00:00.000Z' })],
+      [order({ delivered_at: '2026-09-07T05:00:00.000Z' })],
       PERIOD,
     )
     expect(rows).toHaveLength(1)
@@ -163,10 +173,34 @@ describe('summarizePayouts', () => {
 
   it('includes an order delivered at the last instant of periodEnd', () => {
     const rows = summarizePayouts(
-      [order({ delivered_at: '2026-09-13T23:59:59.999Z' })],
+      [order({ delivered_at: '2026-09-14T04:59:59.999Z' })],
       PERIOD,
     )
     expect(rows).toHaveLength(1)
+  })
+
+  // A Sunday dinner belongs to the week that ends on Sunday, as the merchant
+  // reads it — it used to land in the next week (UTC).
+  it('keeps a Sunday 21:00 Bogotá delivery in the week ending that Sunday', () => {
+    const rows = summarizePayouts(
+      [order({ delivered_at: '2026-09-14T02:00:00.000Z' })],
+      PERIOD,
+    )
+    expect(rows).toHaveLength(1)
+  })
+
+  // The move from UTC to Bogotá days: the store's previous payout ended at
+  // UTC midnight, five hours before this period's Bogotá start. Its window
+  // continues from there, so those five hours are neither lost nor repeated.
+  it("starts a store's window where its previous payout ended", () => {
+    const gapOrder = order({ delivered_at: '2026-09-07T02:00:00.000Z' })
+    expect(summarizePayouts([gapOrder], PERIOD)).toEqual([])
+    expect(
+      summarizePayouts([gapOrder], {
+        ...PERIOD,
+        previousWindowEnd: { [gapOrder.store_id]: '2026-09-07T00:00:00.000Z' },
+      }),
+    ).toHaveLength(1)
   })
 
   it('excludes delivered orders with no delivered_at timestamp', () => {

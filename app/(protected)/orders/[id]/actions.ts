@@ -1,11 +1,13 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { after } from 'next/server'
 import {
   fetchCourierPosition,
   type CourierPosition,
 } from '@/lib/courier/server'
 import { logger } from '@/lib/log/logger'
+import { announceDelivered } from '@/lib/orders/delivery-events'
 import { rebuildCartFromOrder, type ReorderItem } from '@/lib/orders/reorder'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
@@ -63,7 +65,7 @@ export async function confirmDelivery(orderId: string): Promise<Result> {
 
   const { data: order } = await supabase
     .from('orders')
-    .select('id, type, status')
+    .select('id, type, status, short_code, store_id, courier_id')
     .eq('id', id)
     .eq('customer_id', user.id)
     .maybeSingle()
@@ -102,10 +104,26 @@ export async function confirmDelivery(orderId: string): Promise<Result> {
   revalidatePath('/courier')
   revalidatePath(`/courier/${id}`)
   revalidatePath('/dashboard')
+
+  // The restaurant sees the order closed, the courier that it is no longer
+  // theirs to hand over.
+  after(() =>
+    announceDelivered({
+      orderId: id,
+      shortCode: order.short_code,
+      storeId: order.store_id,
+      customerId: user.id,
+      courierId: order.courier_id,
+      closedBy: 'customer',
+    }),
+  )
   return { ok: true }
 }
 
 export async function cancelOrder(orderId: string): Promise<Result> {
+  const parsed = orderIdSchema.safeParse(orderId)
+  if (!parsed.success) return { ok: false, error: 'Pedido inválido.' }
+
   const supabase = await createClient()
   const {
     data: { user },
@@ -117,7 +135,7 @@ export async function cancelOrder(orderId: string): Promise<Result> {
   const { data, error } = await supabase
     .from('orders')
     .update({ status: 'cancelled' })
-    .eq('id', orderId)
+    .eq('id', parsed.data)
     .eq('customer_id', user.id)
     .eq('status', 'pending')
     .select('id')

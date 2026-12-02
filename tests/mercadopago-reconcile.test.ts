@@ -51,12 +51,18 @@ function fakeAdmin(order: Record<string, unknown> | null) {
           }
           return chain
         },
-        update: (payload: Record<string, unknown>) => ({
-          eq: async () => {
-            updates.push(payload)
-            return { error: null }
-          },
-        }),
+        update: (payload: Record<string, unknown>) => {
+          const chain = {
+            eq: (column: string) => {
+              if (column === 'id') updates.push(payload)
+              return chain
+            },
+            select: async () => ({ data: [{ id: 'order' }], error: null }),
+            then: (resolve: (value: { error: unknown }) => unknown) =>
+              resolve({ error: null }),
+          }
+          return chain
+        },
       }
     },
   } as unknown as SupabaseClient<Database>

@@ -6,11 +6,13 @@ import { Wordmark } from '@/components/layout/site-header'
 import { NotificationBell } from '@/components/notifications/notification-bell'
 import { PushToggle } from '@/components/notifications/push-toggle'
 import { SoundToggle } from '@/components/notifications/sound-toggle'
+import { CourierPresenceProvider } from '@/components/courier/courier-presence'
 import { ThemeToggle } from '@/components/theme/theme-toggle'
 import { Button } from '@/components/ui/button'
 import { requireRole } from '@/lib/auth'
 import { APP_NAME } from '@/lib/env'
 import { pushConfigured } from '@/lib/env.server'
+import { SignOutForm } from '@/components/auth/sign-out-form'
 
 export const metadata: Metadata = {
   title: {
@@ -28,7 +30,10 @@ const COURIER_LINKS = [
 export default async function CourierLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const { user, profile } = await requireRole(['courier', 'admin'], '/courier')
+  const { user, profile, role } = await requireRole(
+    ['courier', 'admin'],
+    '/courier',
+  )
   const name =
     profile?.full_name?.trim() || user.email?.split('@')[0] || 'Domiciliario'
 
@@ -52,7 +57,7 @@ export default async function CourierLayout({
               <SoundToggle compact className="hidden sm:flex" />
               <NotificationBell userId={user.id} />
               <ThemeToggle />
-              <form action="/auth/sign-out" method="post">
+              <SignOutForm>
                 <Button
                   type="submit"
                   variant="ghost"
@@ -62,7 +67,7 @@ export default async function CourierLayout({
                   <LogOutIcon aria-hidden="true" />
                   <span className="hidden sm:inline">Cerrar sesión</span>
                 </Button>
-              </form>
+              </SignOutForm>
             </div>
           </div>
           {/* The header hides these on phones, where couriers work: alerts
@@ -89,7 +94,11 @@ export default async function CourierLayout({
             ))}
           </ul>
         </nav>
-        <main className="container-page flex-1 py-8">{children}</main>
+        {/* The layout owns the location switch, so sharing survives moving
+            from the pool to a delivery and back (see courier-presence). */}
+        <CourierPresenceProvider enabled={role === 'courier'}>
+          <main className="container-page flex-1 py-8">{children}</main>
+        </CourierPresenceProvider>
       </div>
     </>
   )

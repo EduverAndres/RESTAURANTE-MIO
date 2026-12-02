@@ -7,6 +7,7 @@ import type {
   StoreStatus,
   UserRole,
 } from '@/types/app'
+import { merchantTargetsFor } from '@/lib/orders/transitions'
 
 export type StatusTone =
   'neutral' | 'info' | 'warning' | 'primary' | 'success' | 'destructive'
@@ -108,11 +109,13 @@ export function orderStatusTone(status: string): StatusTone {
 // ---------------------------------------------------------------------------
 // Merchant transitions
 // ---------------------------------------------------------------------------
-// The database has no transition machine, so the app enforces which moves a
-// merchant may perform. `ready` branches by order type: deliveries go out
-// with a courier (picked_up) while pickup/table orders are handed over
-// directly (delivered).
+// The database enforces the same rules (`guard_order_transition`, generated
+// from lib/orders/transitions.ts); these helpers decide which buttons the
+// board shows so a merchant is never offered a move the database refuses.
+// `ready` branches by order type: deliveries go out with a courier
+// (picked_up) while pickup/table orders are handed over directly (delivered).
 
+/** Every move a merchant can ever make, before the per-order conditions. */
 export const MERCHANT_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> =
   {
     pending: ['accepted', 'cancelled'],
@@ -124,25 +127,38 @@ export const MERCHANT_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> =
     cancelled: [],
   }
 
-function allowedFromReady(orderType: OrderType): readonly OrderStatus[] {
-  return orderType === 'delivery' ? ['picked_up'] : ['delivered']
+/** The per-order facts the rules depend on, read from the row. */
+export interface MerchantTransitionContext {
+  /** A platform courier claimed it: the pickup is theirs to mark. */
+  courierAssigned?: boolean
+  /** Cash, or an online payment the gateway confirmed. */
+  paymentSettled?: boolean
 }
 
-/** Targets a merchant may move an order to, given its type. */
+/** Targets a merchant may move an order to, given its type and state. */
 export function merchantTargets(
   from: OrderStatus,
   orderType: OrderType,
+  {
+    courierAssigned = false,
+    paymentSettled = true,
+  }: MerchantTransitionContext = {},
 ): readonly OrderStatus[] {
-  if (from === 'ready') return allowedFromReady(orderType)
-  return MERCHANT_TRANSITIONS[from]
+  return merchantTargetsFor({
+    from,
+    type: orderType,
+    courierAssigned,
+    paymentSettled,
+  })
 }
 
 export function canMerchantTransition(
   from: OrderStatus,
   to: OrderStatus,
   orderType: OrderType,
+  context: MerchantTransitionContext = {},
 ): boolean {
-  return merchantTargets(from, orderType).includes(to)
+  return merchantTargets(from, orderType, context).includes(to)
 }
 
 export interface MerchantAction {
@@ -173,8 +189,9 @@ function actionTone(to: OrderStatus): StatusTone {
 export function nextMerchantActions(
   status: OrderStatus,
   orderType: OrderType,
+  context: MerchantTransitionContext = {},
 ): MerchantAction[] {
-  return merchantTargets(status, orderType).map((to) => ({
+  return merchantTargets(status, orderType, context).map((to) => ({
     to,
     label: ACTION_LABELS[`${status}>${to}`] ?? ORDER_STATUS_LABELS[to],
     tone: actionTone(to),
@@ -184,9 +201,10 @@ export function nextMerchantActions(
 // ---------------------------------------------------------------------------
 // Courier transitions
 // ---------------------------------------------------------------------------
-// RLS lets a courier update any order assigned to them without restricting
-// the status, so the app enforces the two legal moves. Claiming an order is
-// not a status change (it only sets courier_id) and lives in the action.
+// The courier's two steps. The database lets a courier session write only
+// the pickup; `delivered` goes through the server with the customer's code
+// (`confirm_delivery_with_code`). Claiming is not a status change (it only
+// sets courier_id) and lives in the action.
 
 export const COURIER_TRANSITIONS: Partial<
   Record<OrderStatus, readonly OrderStatus[]>

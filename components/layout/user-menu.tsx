@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { ROLE_LABELS } from '@/lib/orders/status'
 import type { UserRole } from '@/types/app'
+import { SignOutForm } from '@/components/auth/sign-out-form'
 
 export interface UserMenuProps {
   name: string
@@ -72,14 +73,14 @@ export function UserMenu({ name, email, role, avatarUrl }: UserMenuProps) {
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuSeparator />
-        <form action="/auth/sign-out" method="post">
+        <SignOutForm>
           <DropdownMenuItem asChild>
             <button type="submit" className="w-full">
               <LogOutIcon aria-hidden="true" />
               Cerrar sesión
             </button>
           </DropdownMenuItem>
-        </form>
+        </SignOutForm>
       </DropdownMenuContent>
     </DropdownMenu>
   )

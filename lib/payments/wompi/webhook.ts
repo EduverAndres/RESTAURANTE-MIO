@@ -169,9 +169,10 @@ export async function handleWompiEvent(
   await markEventApplied(admin, transaction)
 
   const reopened = applied.outcome === 'applied' && applied.reopened
-  if (reopened) {
-    // The order was auto-cancelled by an earlier failure and is now back to
-    // `pending`: the merchant must see it as a fresh order.
+  if (applied.outcome === 'applied' && applied.newlyPaid) {
+    // The payment of an order waiting for the restaurant was just confirmed
+    // — on time, or late on an auto-cancelled order now back to `pending`:
+    // the merchant must see it as a fresh order.
     try {
       await sendPushToStoreOwner(
         order.store_id,

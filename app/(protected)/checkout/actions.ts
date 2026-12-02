@@ -26,6 +26,7 @@ import {
 } from '@/lib/orders/discounts-server'
 import type { CouponRule, CouponUsage } from '@/lib/discounts'
 import { getPaymentProvider } from '@/lib/payments'
+import { paymentSettled } from '@/lib/orders/transitions'
 import { newOrderMessage } from '@/lib/push/messages'
 import { sendPushToStoreOwner } from '@/lib/push/send'
 import {
@@ -475,12 +476,23 @@ export async function placeOrder(
     return { ok: false, error: recorded.message, field: 'paymentMethod' }
   }
 
-  after(() =>
-    sendPushToStoreOwner(
-      store.id,
-      newOrderMessage(order.short_code, store.name),
-    ),
-  )
+  // The restaurant hears about the order once nobody has to wait on the
+  // payment: now for cash, corporate and other settled payments; an online
+  // payment notifies when the gateway confirms it (applyGatewayStatus), so a
+  // kitchen never starts on an order that is never paid.
+  if (
+    paymentSettled({
+      payment_method: provider.method,
+      payment_status: payment.status,
+    })
+  ) {
+    after(() =>
+      sendPushToStoreOwner(
+        store.id,
+        newOrderMessage(order.short_code, store.name),
+      ),
+    )
+  }
 
   return { ok: true, orderId: order.id, redirectUrl: payment.redirectUrl }
 }

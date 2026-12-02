@@ -110,30 +110,59 @@ export function missingForApproval(
   return missing
 }
 
+/** The profile fields an admin verified when approving it. */
+type VerifiedFields = Pick<
+  CourierProfileFacts,
+  | 'vehicle_type'
+  | 'plate'
+  | 'document_number'
+  | 'license_expires_on'
+  | 'soat_expires_on'
+>
+
 /**
  * The status after the courier edits their own profile.
  *
- * Changing who they are or what they ride (document, vehicle, plate) sends an
- * approved profile back to review: the admin approved the old one. Renewing a
- * document's expiry or moving zone keeps the approval, because that is the
- * courier keeping their papers current, not a different courier. A suspended
- * courier stays suspended whatever they edit; only an admin lifts it.
+ * Anything an admin verified sends an approved profile back to review when
+ * it changes: who they are, what they ride, and the expiry of their licence
+ * and SOAT. The dates count because the pool trusts them
+ * (`is_active_courier()`): a courier whose SOAT lapsed could otherwise type
+ * 2099 and be back on the road with nobody having seen a new policy. Moving
+ * city or zone keeps the approval. A suspended courier stays suspended
+ * whatever they edit; only an admin lifts it.
  */
 export function statusAfterEdit(
-  previous: Pick<
-    CourierProfileFacts,
-    'status' | 'vehicle_type' | 'plate' | 'document_number'
-  > | null,
-  next: Pick<CourierProfileFacts, 'vehicle_type' | 'plate' | 'document_number'>,
+  previous:
+    (Pick<CourierProfileFacts, 'status'> & Partial<VerifiedFields>) | null,
+  next: Partial<VerifiedFields>,
 ): CourierStatus {
   if (!previous) return 'pending'
   if (previous.status === 'suspended') return 'suspended'
   if (previous.status === 'pending') return 'pending'
-  const changedIdentity =
-    previous.vehicle_type !== next.vehicle_type ||
-    (previous.plate ?? null) !== (next.plate ?? null) ||
-    (previous.document_number ?? null) !== (next.document_number ?? null)
-  return changedIdentity ? 'pending' : 'approved'
+  const changed = (key: keyof VerifiedFields) =>
+    key in next && (previous[key] ?? null) !== (next[key] ?? null)
+  const reverify =
+    changed('vehicle_type') ||
+    changed('plate') ||
+    changed('document_number') ||
+    changed('license_expires_on') ||
+    changed('soat_expires_on')
+  return reverify ? 'pending' : 'approved'
+}
+
+/**
+ * Whether the courier may still change their identity document themselves.
+ * Once an admin has approved it, it is the key to their debts and payouts:
+ * changing it would let a suspended courier with a cash debt free the number
+ * and sign up again with a clean slate. From then on only an admin changes it.
+ */
+export function documentLocked(
+  previous: {
+    document_number: string | null
+    approved_at: string | null
+  } | null,
+): boolean {
+  return Boolean(previous?.document_number && previous.approved_at)
 }
 
 export interface ExpiringDocument {

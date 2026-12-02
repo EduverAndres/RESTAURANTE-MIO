@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  rideMinutesFor,
   splitCourierOrders,
   toCourierOrderSummary,
   type CourierOrderRow,
@@ -92,5 +93,41 @@ describe('what the courier sees about money', () => {
     )
     expect(summary.cashToCollect).toBeNull()
     expect(summary.corporate).toBe(true)
+  })
+})
+
+describe('the pool card', () => {
+  const address = {
+    line1: 'Calle 1 # 2-3',
+    line2: 'Torre 2 Apto 401',
+    lat: 4.66,
+    lng: -74.08,
+  }
+
+  it('shows the street but keeps the apartment for whoever takes the order', () => {
+    expect(
+      toCourierOrderSummary(row, address, { pool: true }).addressLine,
+    ).toBe('Calle 1 # 2-3')
+    expect(toCourierOrderSummary(row, address).addressLine).toBe(
+      'Calle 1 # 2-3, Torre 2 Apto 401',
+    )
+  })
+
+  it('shows the tip apart from the fee', () => {
+    const summary = toCourierOrderSummary(row, address)
+    expect(summary.tip).toBe(1000)
+    expect(summary.earnings).toBe(5500)
+  })
+})
+
+describe('rideMinutesFor', () => {
+  it('estimates city riding from the straight line, at least a minute', () => {
+    expect(rideMinutesFor(5)).toBe(21)
+    expect(rideMinutesFor(0)).toBe(1)
+  })
+
+  it('has no estimate without a distance', () => {
+    expect(rideMinutesFor(null)).toBeNull()
+    expect(rideMinutesFor(Number.NaN)).toBeNull()
   })
 })

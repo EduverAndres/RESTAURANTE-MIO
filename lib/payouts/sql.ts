@@ -38,26 +38,28 @@ import { AD_BILLED_STATUSES } from '@/lib/ads/vocabulary'
 import { BILLABLE_DAYS_RULE } from '@/lib/plans-sql'
 import { bogotaDate, type DatePeriod } from '@/lib/plans'
 import type { CarryCandidate } from '@/lib/payouts/carry'
-import type { PayoutOrderInput } from '@/lib/payouts/compute'
+import {
+  SETTLEMENT_TIME_ZONE,
+  type PayoutOrderInput,
+} from '@/lib/payouts/compute'
 import { REFUND_REVERSES_PLATFORM_FEE } from '@/lib/payouts/reversal'
 import { sqlValueList } from '@/lib/refunds/vocabulary'
 import { addDays } from '@/lib/store/hours'
 
 /**
- * Date-only period bounds, in UTC.
+ * Date-only period bounds, as Bogotá days.
  *
- * `periodEndExclusive` in `compute.ts` builds `YYYY-MM-DDT00:00:00.000Z`, so
- * the SQL must pin UTC too. A bare `period_start::timestamptz` would be read
- * in the *session's* time zone and silently shift every period boundary by
- * the deployment's offset, which for Colombia is five hours of orders landing
- * in the wrong week.
+ * `periodStart` / `periodEndExclusive` in `compute.ts` build Bogotá midnight
+ * (`T00:00:00.000-05:00`), so the SQL pins the same zone. A bare
+ * `period_start::timestamptz` would be read in the *session's* time zone and
+ * silently shift every boundary by the deployment's offset.
  */
 export function periodStartSql(column: string): string {
-  return `(${column}::timestamp at time zone 'UTC')`
+  return `(${column}::timestamp at time zone '${SETTLEMENT_TIME_ZONE}')`
 }
 
 export function periodEndExclusiveSql(column: string): string {
-  return `((${column} + 1)::timestamp at time zone 'UTC')`
+  return `((${column} + 1)::timestamp at time zone '${SETTLEMENT_TIME_ZONE}')`
 }
 
 /**
@@ -94,8 +96,11 @@ export const REVERSAL_NEEDED_RULE = {
     '      select 1',
     '      from public.payouts settled',
     '      where settled.store_id = r.store_id',
-    `        and o.delivered_at >= ${periodStartSql('settled.period_start')}`,
-    `        and o.delivered_at < ${periodEndExclusiveSql('settled.period_end')}`,
+    // The window the payout actually covered (stored since v5), so a
+    // reversal matches exactly what was settled, whatever the boundaries
+    // were then.
+    '        and o.delivered_at >= settled.window_start',
+    '        and o.delivered_at < settled.window_end',
     '        and settled.created_at <= r.issued_at',
     '    )',
   ].join('\n'),
