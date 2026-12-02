@@ -30,11 +30,20 @@ const COURIER_CONTEXT: BrowserContextOptions = {
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(240_000)
 
-async function open(
+/**
+ * One signed-in page per role for the whole file. Logging in is rate limited
+ * (10 attempts per account every 15 minutes); a fresh login per test pushed
+ * the seeded merchant over it and broke the specs that run after this one.
+ */
+const sessions = new Map<SeedRole, Page>()
+
+async function session(
   browser: Browser,
   role: SeedRole,
   options: BrowserContextOptions = {},
 ): Promise<Page> {
+  const existing = sessions.get(role)
+  if (existing && !existing.isClosed()) return existing
   const context = await browser.newContext({
     locale: 'es-CO',
     reducedMotion: 'reduce',
@@ -44,8 +53,16 @@ async function open(
   await loginAs(page, role)
   const essentials = page.getByRole('button', { name: 'Solo esenciales' })
   if (await essentials.isVisible().catch(() => false)) await essentials.click()
+  sessions.set(role, page)
   return page
 }
+
+test.afterAll(async () => {
+  await Promise.all(
+    [...sessions.values()].map((page) => page.context().close()),
+  )
+  sessions.clear()
+})
 
 /** Places a delivery order and returns its id and short code. */
 async function placeDeliveryOrder(
@@ -138,7 +155,7 @@ async function poolCard(courier: Page, code: string) {
  * also how a real courier gets back on the road.
  */
 async function settleCourierDebt(browser: Browser, courierName: string) {
-  const admin = await open(browser, 'admin')
+  const admin = await session(browser, 'admin')
   await admin.goto('/admin/domiciliarios')
   const row = admin.getByRole('row').filter({ hasText: courierName })
   await expect(row).toBeVisible()
@@ -160,14 +177,13 @@ async function settleCourierDebt(browser: Browser, courierName: string) {
         .getByText(/^Debe /),
     ).toHaveCount(0)
   }
-  await admin.context().close()
 }
 
 async function runCycle(browser: Browser, payment: 'cash' | 'mock') {
   if (payment === 'cash') await settleCourierDebt(browser, 'Jhon Martínez')
-  const customer = await open(browser, 'customer')
-  const merchant = await open(browser, 'merchant')
-  const courier = await open(browser, 'courier', COURIER_CONTEXT)
+  const customer = await session(browser, 'customer')
+  const merchant = await session(browser, 'merchant')
+  const courier = await session(browser, 'courier', COURIER_CONTEXT)
 
   // 1. The customer orders.
   const order = await placeDeliveryOrder(customer, payment)
@@ -242,12 +258,6 @@ async function runCycle(browser: Browser, payment: 'cash' | 'mock') {
   // 18-20. The delivery is on the courier's earnings, once.
   await courier.goto('/courier/ganancias')
   await expect(courier.getByText(`#${order.code}`)).toHaveCount(1)
-
-  await Promise.all([
-    customer.context().close(),
-    merchant.context().close(),
-    courier.context().close(),
-  ])
 }
 
 test('a cash delivery goes from the customer to the doorstep', async ({
@@ -265,10 +275,10 @@ test('an online-paid delivery goes through the same cycle', async ({
 test('two couriers tapping the same order: exactly one gets it', async ({
   browser,
 }) => {
-  const customer = await open(browser, 'customer')
-  const merchant = await open(browser, 'merchant')
-  const first = await open(browser, 'courier', COURIER_CONTEXT)
-  const second = await open(browser, 'courier2', COURIER_CONTEXT)
+  const customer = await session(browser, 'customer')
+  const merchant = await session(browser, 'merchant')
+  const first = await session(browser, 'courier', COURIER_CONTEXT)
+  const second = await session(browser, 'courier2', COURIER_CONTEXT)
 
   const order = await placeDeliveryOrder(customer, 'mock')
   await prepareOnBoard(merchant, order.code)
@@ -308,8 +318,4 @@ test('two couriers tapping the same order: exactly one gets it', async ({
   await dialog.getByLabel('Código de entrega').fill(handover)
   await dialog.getByRole('button', { name: 'Confirmar entrega' }).click()
   await expect(dialog).toBeHidden()
-
-  await Promise.all(
-    [customer, merchant, first, second].map((page) => page.context().close()),
-  )
 })
