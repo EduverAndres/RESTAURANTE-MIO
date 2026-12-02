@@ -832,6 +832,9 @@ export type Database = {
       }
       courier_profiles: {
         Row: {
+          id_document_path: string | null
+          license_document_path: string | null
+          soat_document_path: string | null
           approved_at: string | null
           approved_by: string | null
           city: string | null
@@ -849,6 +852,9 @@ export type Database = {
           zone: string | null
         }
         Insert: {
+          id_document_path?: string | null
+          license_document_path?: string | null
+          soat_document_path?: string | null
           approved_at?: string | null
           approved_by?: string | null
           city?: string | null
@@ -866,6 +872,9 @@ export type Database = {
           zone?: string | null
         }
         Update: {
+          id_document_path?: string | null
+          license_document_path?: string | null
+          soat_document_path?: string | null
           approved_at?: string | null
           approved_by?: string | null
           city?: string | null
@@ -1522,6 +1531,8 @@ export type Database = {
       }
       payouts: {
         Row: {
+          window_end: string
+          window_start: string
           ads_fee: number
           carried_in: number
           carried_into_payout_id: string | null
@@ -1541,6 +1552,8 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          window_end?: string
+          window_start?: string
           ads_fee?: number
           carried_in?: number
           carried_into_payout_id?: string | null
@@ -1560,6 +1573,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          window_end?: string
+          window_start?: string
           ads_fee?: number
           carried_in?: number
           carried_into_payout_id?: string | null
@@ -2746,6 +2761,13 @@ export type Database = {
         Returns: undefined
       }
       table_token_store_slug: { Args: { token: string }; Returns: string }
+      admin_courier_balances: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          balance: number
+          courier_id: string
+        }[]
+      }
       confirm_delivery_with_code: {
         Args: {
           p_code: string

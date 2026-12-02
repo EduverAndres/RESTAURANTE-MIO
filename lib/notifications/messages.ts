@@ -339,3 +339,110 @@ export function deliveryChangedNotification(input: {
     tag: `courier-order-${input.orderId}`,
   }
 }
+
+/** To admins, when a courier uploads an identity or road document. */
+export function courierDocumentNotification(input: {
+  courierName: string
+  courierId: string
+  documentLabel: string
+  backToReview: boolean
+}): OutgoingNotification {
+  return {
+    kind: 'courier_submitted',
+    title: input.backToReview
+      ? 'Documento reemplazado: perfil en revisión'
+      : 'Documento nuevo por revisar',
+    body: input.backToReview
+      ? `${input.courierName} reemplazó su ${input.documentLabel.toLowerCase()} y su perfil vuelve a revisión.`
+      : `${input.courierName} subió su ${input.documentLabel.toLowerCase()}. Revísalo en su ficha.`,
+    url: `/admin/domiciliarios/${input.courierId}`,
+    tag: `courier-document-${input.courierId}`,
+  }
+}
+
+/** What an admin did with a delivery that got stuck. */
+export type DeliveryIntervention = 'released' | 'reassigned' | 'cancelled'
+
+/** To the courier who carried the order before the admin stepped in. */
+export function courierInterventionNotification(input: {
+  shortCode: string
+  orderId: string
+  action: DeliveryIntervention
+}): OutgoingNotification {
+  const bodies = {
+    released:
+      'El equipo de Cerquita devolvió el pedido a la bolsa. Ya no está a tu cargo.',
+    reassigned:
+      'El equipo de Cerquita asignó el pedido a otro domiciliario. Ya no está a tu cargo.',
+    cancelled: 'El equipo de Cerquita canceló el pedido. No lo entregues.',
+  } as const
+  return {
+    kind: 'delivery_changed',
+    title: `Pedido #${input.shortCode}: cambio del equipo`,
+    body: bodies[input.action],
+    url: '/courier',
+    tag: `courier-order-${input.orderId}`,
+  }
+}
+
+/** To the courier an admin hands an order to. */
+export function courierAssignedByAdminNotification(input: {
+  shortCode: string
+  orderId: string
+  storeName: string
+}): OutgoingNotification {
+  return {
+    kind: 'delivery_changed',
+    title: `Te asignaron el pedido #${input.shortCode}`,
+    body: `El equipo de Cerquita te asignó un pedido de ${input.storeName}. Ábrelo para ver la ruta.`,
+    url: `/courier/${input.orderId}`,
+    tag: `courier-order-${input.orderId}`,
+  }
+}
+
+/** To the customer, when an admin changes who carries their order. */
+export function orderInterventionNotification(input: {
+  shortCode: string
+  orderId: string
+  action: DeliveryIntervention
+}): OutgoingNotification {
+  const copy = {
+    released: {
+      title: 'Buscamos otro domiciliario',
+      body: `Tu pedido #${input.shortCode} vuelve a buscar domiciliario. Te avisamos apenas alguien lo tome.`,
+    },
+    reassigned: {
+      title: 'Cambió tu domiciliario',
+      body: `Otro domiciliario lleva ahora tu pedido #${input.shortCode}. Tu código de entrega sigue siendo el mismo.`,
+    },
+    cancelled: {
+      title: 'Pedido cancelado',
+      body: `Tu pedido #${input.shortCode} fue cancelado por el equipo de Cerquita. Escríbenos si necesitas ayuda.`,
+    },
+  } as const
+  return {
+    kind: 'order_update',
+    ...copy[input.action],
+    url: `/orders/${input.orderId}`,
+    tag: `order-${input.orderId}`,
+  }
+}
+
+/** To the restaurant, when an admin changes who carries one of its orders. */
+export function storeInterventionNotification(input: {
+  shortCode: string
+  action: DeliveryIntervention
+}): OutgoingNotification {
+  const bodies = {
+    released: `El pedido #${input.shortCode} vuelve a esperar domiciliario.`,
+    reassigned: `Otro domiciliario lleva ahora el pedido #${input.shortCode}.`,
+    cancelled: `El equipo de Cerquita canceló el pedido #${input.shortCode}.`,
+  } as const
+  return {
+    kind: 'delivery_update',
+    title: `Pedido #${input.shortCode}: cambio del equipo`,
+    body: bodies[input.action],
+    url: '/dashboard',
+    tag: `store-order-${input.shortCode}`,
+  }
+}

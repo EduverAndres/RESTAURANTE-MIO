@@ -9,6 +9,15 @@ import {
   documentLocked,
   statusAfterEdit,
 } from '@/lib/couriers/profile'
+import {
+  COURIER_DOCUMENTS_BUCKET,
+  COURIER_DOCUMENT_COLUMNS,
+  COURIER_DOCUMENT_LABELS,
+  checkDocumentFile,
+  documentObjectPath,
+  isCourierDocumentKind,
+  type CourierDocumentKind,
+} from '@/lib/couriers/documents'
 import type { CourierStatus, VehicleType } from '@/lib/couriers/vocabulary'
 import { etaFromRoute, isFreshPosition } from '@/lib/courier/eta'
 import {
@@ -19,7 +28,10 @@ import {
 import { isUuid } from '@/lib/dashboard/active-store'
 import { latLngOf, type LatLng } from '@/lib/geo'
 import { logger } from '@/lib/log/logger'
-import { courierSubmittedNotification } from '@/lib/notifications/messages'
+import {
+  courierDocumentNotification,
+  courierSubmittedNotification,
+} from '@/lib/notifications/messages'
 import { notify } from '@/lib/notifications/send'
 import { canCourierTransition } from '@/lib/orders/status'
 import {
@@ -656,4 +668,141 @@ export async function stopSharingLocation(): Promise<CourierActionResult> {
     return { ok: false, error: UPDATE_FAILED }
   }
   return { ok: true }
+}
+
+/**
+ * A courier uploads one of their documents (identity, licence, SOAT) to the
+ * private bucket, through their own session: the storage policy only lets
+ * them write into their own folder. The profile then points at the new file
+ * (written with the service role: couriers cannot write their profile).
+ *
+ * Replacing a document an admin already saw sends an approved profile back
+ * to review: the new file has not been verified. A first upload on an
+ * approved profile keeps the courier working and asks an admin to look.
+ */
+export async function uploadCourierDocument(
+  formData: FormData,
+): Promise<CourierActionResult> {
+  const kind = formData.get('kind')
+  const file = formData.get('file')
+  if (!isCourierDocumentKind(kind)) {
+    return { ok: false, error: 'Documento inválido.' }
+  }
+  if (!(file instanceof File)) {
+    return { ok: false, error: 'Elige un archivo.' }
+  }
+  const check = checkDocumentFile(file)
+  if (!check.ok) return { ok: false, error: check.error }
+
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return { ok: false, error: SESSION_EXPIRED }
+  if ((await resolveUserRole(supabase, user)) !== 'courier') {
+    return { ok: false, error: 'Solo los domiciliarios suben documentos.' }
+  }
+
+  const admin = createAdminClient()
+  const column = COURIER_DOCUMENT_COLUMNS[kind]
+  const { data: previous, error: readError } = await admin
+    .from('courier_profiles')
+    .select(
+      'status, id_document_path, license_document_path, soat_document_path',
+    )
+    .eq('user_id', user.id)
+    .maybeSingle()
+  if (readError) {
+    logger.error(
+      'courier.documents.read_failed',
+      { userId: user.id },
+      readError,
+    )
+    return { ok: false, error: UPDATE_FAILED }
+  }
+  if (!previous) {
+    return {
+      ok: false,
+      error:
+        'Guarda primero los datos de tu perfil y luego sube tus documentos.',
+    }
+  }
+
+  const path = documentObjectPath(user.id, kind, check.extension, Date.now())
+  const { error: uploadError } = await supabase.storage
+    .from(COURIER_DOCUMENTS_BUCKET)
+    .upload(path, file, { contentType: file.type, upsert: false })
+  if (uploadError) {
+    logger.error('courier.documents.upload_failed', { kind }, uploadError)
+    return {
+      ok: false,
+      error: 'No pudimos subir el archivo. Inténtalo de nuevo.',
+    }
+  }
+
+  const replacing = Boolean(previous[column])
+  const backToReview = previous.status === 'approved' && replacing
+  const patch = {
+    ...(kind === 'id'
+      ? { id_document_path: path }
+      : kind === 'license'
+        ? { license_document_path: path }
+        : { soat_document_path: path }),
+    ...(backToReview
+      ? {
+          status: 'pending',
+          approved_at: null,
+          approved_by: null,
+          submitted_at: new Date().toISOString(),
+        }
+      : {}),
+  }
+  // Conditional on the status read above: an admin's decision in between wins.
+  const { data: written, error: writeError } = await admin
+    .from('courier_profiles')
+    .update(patch)
+    .eq('user_id', user.id)
+    .eq('status', previous.status)
+    .select('user_id')
+  if (writeError) {
+    logger.error('courier.documents.link_failed', { kind }, writeError)
+    return { ok: false, error: 'Subimos el archivo pero no pudimos guardarlo.' }
+  }
+  if (!written || written.length === 0) {
+    return {
+      ok: false,
+      error:
+        'Tu perfil cambió mientras subías el archivo. Recarga la página y vuelve a intentarlo.',
+    }
+  }
+
+  revalidatePath('/courier/perfil')
+  revalidatePath('/courier')
+  revalidatePath('/admin/domiciliarios')
+  revalidatePath(`/admin/domiciliarios/${user.id}`)
+  if (previous.status !== 'suspended') {
+    after(notifyCourierDocument(user.id, kind, backToReview))
+  }
+  return { ok: true }
+}
+
+async function notifyCourierDocument(
+  userId: string,
+  kind: CourierDocumentKind,
+  backToReview: boolean,
+) {
+  const { data: profile } = await createAdminClient()
+    .from('profiles')
+    .select('full_name')
+    .eq('id', userId)
+    .maybeSingle()
+  await notify(
+    { admins: true },
+    courierDocumentNotification({
+      courierName: profile?.full_name?.trim() || 'Un domiciliario',
+      courierId: userId,
+      documentLabel: COURIER_DOCUMENT_LABELS[kind],
+      backToReview,
+    }),
+  )
 }

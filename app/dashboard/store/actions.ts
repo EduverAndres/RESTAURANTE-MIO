@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { cookies } from 'next/headers'
 import { after } from 'next/server'
+import { resolveUserRole } from '@/lib/auth/resolve-role'
 import { ACTIVE_STORE_COOKIE, isUuid } from '@/lib/dashboard/active-store'
 import { secureCookieFlag } from '@/lib/http/secure-cookie'
 import { storeRegisteredNotification } from '@/lib/notifications/messages'
@@ -102,6 +103,15 @@ export async function createStore(
     data: { user },
   } = await supabase.auth.getUser()
   if (!user) return { ok: false, error: SESSION_EXPIRED }
+  // Only a merchant account (or an admin) opens a store; the insert policy
+  // says the same, this just answers in words instead of a policy error.
+  const role = await resolveUserRole(supabase, user)
+  if (role !== 'merchant' && role !== 'admin') {
+    return {
+      ok: false,
+      error: 'Solo una cuenta de comercio puede crear una tienda.',
+    }
+  }
 
   // A new store starts from the look that fits its category, so the
   // merchant sees a finished storefront before designing anything. It is an

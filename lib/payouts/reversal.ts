@@ -29,6 +29,7 @@ import {
   isPassedThroughToMerchant,
   passthroughAmount,
   periodEndExclusive,
+  periodStart,
   settledGross,
   type PayoutPeriod,
 } from '@/lib/payouts/compute'
@@ -87,6 +88,12 @@ export interface SettledPayout {
   period_end: string
   /** When the row was generated; decides what it could have included. */
   created_at: string
+  /**
+   * The delivery window the payout actually covered (ISO), stored since
+   * generate_payouts v5. Older rows fall back to their dates.
+   */
+  window_start?: string | null
+  window_end?: string | null
 }
 
 /** A negative entry to fold into the period currently being generated. */
@@ -151,10 +158,13 @@ export function reverseRefundedOrder(
 
 function coversDelivery(payout: SettledPayout, deliveredAt: string): boolean {
   const time = new Date(deliveredAt).getTime()
-  return (
-    time >= new Date(`${payout.period_start}T00:00:00.000Z`).getTime() &&
-    time < periodEndExclusive(payout.period_end).getTime()
-  )
+  const from = payout.window_start
+    ? new Date(payout.window_start).getTime()
+    : periodStart(payout.period_start).getTime()
+  const to = payout.window_end
+    ? new Date(payout.window_end).getTime()
+    : periodEndExclusive(payout.period_end).getTime()
+  return time >= from && time < to
 }
 
 /**

@@ -152,7 +152,9 @@ export default async function CourierOrderPage({
             storeAddress={order.stores?.address ?? null}
             storeWhatsApp={order.stores?.whatsapp_phone ?? null}
             customerName={order.customer?.full_name ?? null}
-            customerPhone={order.customer?.phone ?? null}
+            // Once the delivery is closed the courier has no reason to keep
+            // calling the customer: the number stays with the open order.
+            customerPhone={finished ? null : (order.customer?.phone ?? null)}
             addressLine={formatAddressLine(address)}
             addressLabel={address?.label ?? null}
             items={order.order_items ?? []}
