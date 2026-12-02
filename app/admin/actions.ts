@@ -5,9 +5,11 @@ import { after } from 'next/server'
 import { syncStoreCampaigns } from '@/lib/ads/server'
 import {
   MISSING_FIELD_LABELS,
+  bogotaToday,
+  isCourierActive,
   missingForApproval,
 } from '@/lib/couriers/profile'
-import type { VehicleType } from '@/lib/couriers/vocabulary'
+import type { CourierStatus, VehicleType } from '@/lib/couriers/vocabulary'
 import { isUuid } from '@/lib/dashboard/active-store'
 import { formatCOP } from '@/lib/format'
 import { formatDateCO } from '@/lib/format-date'
@@ -17,8 +19,14 @@ import {
   fromPush,
   payoutNotification,
   storeReviewedNotification,
+  courierAssignedByAdminNotification,
+  courierInterventionNotification,
+  orderInterventionNotification,
+  storeInterventionNotification,
+  type DeliveryIntervention,
 } from '@/lib/notifications/messages'
 import { notify } from '@/lib/notifications/send'
+import { announcePoolOrder } from '@/lib/orders/delivery-events'
 import { bogotaDate } from '@/lib/plans'
 import { courierReviewMessage } from '@/lib/push/messages'
 import { recordRefund } from '@/lib/refunds/record'
@@ -36,6 +44,8 @@ import {
   courierReviewSchema,
   type CourierLedgerEntryInput,
   type CourierReviewInput,
+  deliveryInterventionSchema,
+  type DeliveryInterventionInput,
 } from '@/lib/validations/courier'
 import {
   refundInputSchema,
@@ -47,6 +57,8 @@ import type { StoreStatus, UserRole } from '@/types/app'
 export type AdminActionResult = { ok: true } | { ok: false; error: string }
 
 const GENERIC_ERROR = 'No pudimos completar la acción. Inténtalo de nuevo.'
+const STATE_CHANGED =
+  'El pedido cambió mientras lo revisabas. Recarga la página para ver su estado.'
 
 /** "17 nov 2026 – 23 nov 2026", as the payout tables show a period. */
 function periodRange(start: string, end: string): string {
@@ -768,5 +780,190 @@ export async function recordCourierLedgerEntry(
       ),
     )
   }
+  return { ok: true }
+}
+
+/**
+ * An admin steps into a delivery that got stuck: the courier vanished, the
+ * phone died, the order sits in "listo" with someone who never came.
+ *
+ * - release: a claimed order still at the restaurant goes back to the pool;
+ * - reassign: the order (at the restaurant or on its way) moves to another
+ *   active courier — the customer's handover code stays the same;
+ * - cancel: the order is called off, with the reason written down.
+ *
+ * Written with the service role (admins supervise; the transition trigger
+ * lets them), each update conditional on the state the admin saw, and
+ * everyone involved is told.
+ */
+export async function intervenInDelivery(
+  input: DeliveryInterventionInput,
+): Promise<AdminActionResult> {
+  const parsed = deliveryInterventionSchema.safeParse(input)
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? 'Datos inválidos.',
+    }
+  }
+  const { user } = await requireRole(['admin'])
+  const admin = createAdminClient()
+  const { orderId } = parsed.data
+
+  const { data: order, error: readError } = await admin
+    .from('orders')
+    .select(
+      'id, short_code, status, type, courier_id, customer_id, store_id, stores(name)',
+    )
+    .eq('id', orderId)
+    .maybeSingle()
+  if (readError) {
+    logger.error('admin.intervention.read_failed', { orderId }, readError)
+    return { ok: false, error: GENERIC_ERROR }
+  }
+  if (!order || order.type !== 'delivery') {
+    return { ok: false, error: 'No encontramos ese domicilio.' }
+  }
+
+  const previousCourier = order.courier_id
+  let action: DeliveryIntervention
+  if (parsed.data.action === 'release') {
+    if (order.status !== 'ready' || !previousCourier) {
+      return {
+        ok: false,
+        error:
+          'Solo se libera un pedido tomado que sigue en el restaurante. Si ya va en camino, reasígnalo o cancélalo.',
+      }
+    }
+    const { data, error } = await admin
+      .from('orders')
+      .update({ courier_id: null, estimated_at: null })
+      .eq('id', orderId)
+      .eq('status', 'ready')
+      .eq('courier_id', previousCourier)
+      .select('id')
+    if (error || !data?.length) {
+      if (error)
+        logger.error('admin.intervention.release_failed', { orderId }, error)
+      return { ok: false, error: STATE_CHANGED }
+    }
+    action = 'released'
+  } else if (parsed.data.action === 'reassign') {
+    const courierId = parsed.data.courierId
+    if (order.status !== 'ready' && order.status !== 'picked_up') {
+      return { ok: false, error: 'Ese pedido ya no está en curso.' }
+    }
+    if (courierId === previousCourier) {
+      return { ok: false, error: 'Ese domiciliario ya lleva el pedido.' }
+    }
+    const { data: target } = await admin
+      .from('courier_profiles')
+      .select('status, vehicle_type, license_expires_on, soat_expires_on')
+      .eq('user_id', courierId)
+      .maybeSingle()
+    if (
+      !target ||
+      !isCourierActive(
+        {
+          ...target,
+          status: target.status as CourierStatus,
+          vehicle_type: target.vehicle_type as VehicleType | null,
+        },
+        bogotaToday(),
+      )
+    ) {
+      return {
+        ok: false,
+        error: 'Ese domiciliario no está aprobado o tiene documentos vencidos.',
+      }
+    }
+    const base = admin
+      .from('orders')
+      .update({ courier_id: courierId })
+      .eq('id', orderId)
+      .eq('status', order.status)
+    const { data, error } = await (
+      previousCourier
+        ? base.eq('courier_id', previousCourier)
+        : base.is('courier_id', null)
+    ).select('id')
+    if (error || !data?.length) {
+      if (error)
+        logger.error('admin.intervention.reassign_failed', { orderId }, error)
+      return { ok: false, error: STATE_CHANGED }
+    }
+    action = 'reassigned'
+    after(
+      notify(
+        { userIds: [courierId] },
+        courierAssignedByAdminNotification({
+          shortCode: order.short_code,
+          orderId,
+          storeName: order.stores?.name ?? 'un restaurante',
+        }),
+      ),
+    )
+  } else {
+    if (order.status === 'delivered' || order.status === 'cancelled') {
+      return { ok: false, error: 'Ese pedido ya está cerrado.' }
+    }
+    const { data, error } = await admin
+      .from('orders')
+      .update({ status: 'cancelled' })
+      .eq('id', orderId)
+      .eq('status', order.status)
+      .select('id')
+    if (error || !data?.length) {
+      if (error)
+        logger.error('admin.intervention.cancel_failed', { orderId }, error)
+      return { ok: false, error: STATE_CHANGED }
+    }
+    action = 'cancelled'
+  }
+
+  // The audit trail of the intervention: who, what, and why.
+  logger.info('admin.intervention', {
+    orderId,
+    action,
+    adminId: user.id,
+    previousCourier,
+    ...(parsed.data.action === 'cancel' ? { reason: parsed.data.reason } : {}),
+    ...(parsed.data.action === 'reassign'
+      ? { courierId: parsed.data.courierId }
+      : {}),
+  })
+
+  revalidatePath('/admin/domiciliarios')
+  revalidatePath('/admin/orders')
+  revalidatePath('/courier')
+  revalidatePath('/dashboard')
+  revalidatePath(`/orders/${orderId}`)
+
+  const shortCode = order.short_code
+  const customerId = order.customer_id
+  const storeId = order.store_id
+  after(async () => {
+    await Promise.all([
+      previousCourier
+        ? notify(
+            { userIds: [previousCourier] },
+            courierInterventionNotification({ shortCode, orderId, action }),
+          )
+        : null,
+      customerId
+        ? notify(
+            { userIds: [customerId] },
+            orderInterventionNotification({ shortCode, orderId, action }),
+          )
+        : null,
+      notify(
+        { storeOwner: storeId },
+        storeInterventionNotification({ shortCode, action }),
+      ),
+    ])
+    if (action === 'released') {
+      await announcePoolOrder({ shortCode, storeId })
+    }
+  })
   return { ok: true }
 }

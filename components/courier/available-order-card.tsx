@@ -49,7 +49,11 @@ export function AvailableOrderCard({
         return
       }
       toast.success('Pedido asignado. ¡A rodar!')
-      router.push(`/courier/${order.id}`)
+      // A full navigation, not `router.push`: the claim itself fires a
+      // realtime event, and the debounced `router.refresh()` it triggers
+      // landed while the soft navigation was in flight and cancelled it —
+      // the courier saw "Pedido asignado" and stayed on the pool.
+      window.location.assign(`/courier/${order.id}`)
     })
   }
 

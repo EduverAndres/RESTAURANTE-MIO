@@ -157,7 +157,10 @@ async function poolCard(courier: Page, code: string) {
 async function settleCourierDebt(browser: Browser, courierName: string) {
   const admin = await session(browser, 'admin')
   await admin.goto('/admin/domiciliarios')
-  const row = admin.getByRole('row').filter({ hasText: courierName })
+  // The profiles table: the courier's name can also show up in the
+  // deliveries in progress, above it.
+  const profiles = admin.getByRole('region', { name: 'Perfiles' })
+  const row = profiles.getByRole('row').filter({ hasText: courierName })
   await expect(row).toBeVisible()
   if (await row.getByText(/^Debe /).isVisible()) {
     await row.getByRole('button', { name: 'Registrar movimiento' }).click()
@@ -171,7 +174,7 @@ async function settleCourierDebt(browser: Browser, courierName: string) {
     ).toBeVisible()
     await admin.reload()
     await expect(
-      admin
+      profiles
         .getByRole('row')
         .filter({ hasText: courierName })
         .getByText(/^Debe /),

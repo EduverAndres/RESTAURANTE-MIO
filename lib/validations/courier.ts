@@ -179,3 +179,29 @@ export const courierLedgerEntrySchema = z
   })
 
 export type CourierLedgerEntryInput = z.input<typeof courierLedgerEntrySchema>
+
+/** An admin stepping into a delivery that got stuck. */
+export const deliveryInterventionSchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('release'),
+    orderId: z.uuid('Pedido inválido.'),
+  }),
+  z.object({
+    action: z.literal('reassign'),
+    orderId: z.uuid('Pedido inválido.'),
+    courierId: z.uuid('Elige un domiciliario.'),
+  }),
+  z.object({
+    action: z.literal('cancel'),
+    orderId: z.uuid('Pedido inválido.'),
+    reason: z
+      .string()
+      .trim()
+      .min(5, 'Explica por qué se cancela.')
+      .max(300, 'Máximo 300 caracteres.'),
+  }),
+])
+
+export type DeliveryInterventionInput = z.input<
+  typeof deliveryInterventionSchema
+>

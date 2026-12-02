@@ -18,6 +18,38 @@ test.describe('admin area', () => {
 
     await expectNoA11yViolations(page, 'admin · stores')
   })
+
+  test('an admin follows the deliveries in progress and opens a courier file', async ({
+    page,
+  }) => {
+    await page.goto('/admin/domiciliarios')
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Domicilios en curso' }),
+    ).toBeVisible()
+    await expectNoA11yViolations(page, 'admin · couriers')
+
+    // Answered like a visitor would: the banner covers the bottom rows.
+    await page.getByRole('button', { name: 'Solo esenciales' }).click()
+    await page
+      .getByRole('region', { name: 'Perfiles' })
+      .getByRole('link', { name: 'Jhon Martínez' })
+      .click()
+    await page.waitForURL(/\/admin\/domiciliarios\/[0-9a-f-]{36}$/)
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Jhon Martínez' }),
+    ).toBeVisible()
+    for (const name of [
+      'Perfil',
+      'Saldo',
+      'Pedidos que lleva ahora',
+      'Entregas recientes',
+      'Movimientos',
+      'Liquidaciones',
+    ]) {
+      await expect(page.getByRole('heading', { level: 2, name })).toBeVisible()
+    }
+    await expectNoA11yViolations(page, 'admin · courier file')
+  })
 })
 
 test('a non-admin visiting /admin is redirected to the home page', async ({
