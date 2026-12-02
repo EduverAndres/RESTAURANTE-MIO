@@ -55,7 +55,9 @@ export function StorySection({ context }: StoreSectionProps) {
           </Reveal>
         ) : null}
 
-        <Reveal className={cn('space-y-6', !image && 'mx-auto max-w-3xl')}>
+        <Reveal
+          className={cn('min-w-0 space-y-6', !image && 'mx-auto max-w-3xl')}
+        >
           <p className="store-eyebrow">Nuestra historia</p>
           <h2
             id="historia-title"

@@ -223,7 +223,10 @@ export function ReservationFlow({
   }
 
   return (
-    <div className="space-y-6 pb-48 md:pb-28">
+    // On its own page the booking bar is fixed to the screen, so the flow
+    // leaves room for it; nested in a page section it sits at the end of the
+    // flow instead of floating over the rest of the storefront.
+    <div className={cn('space-y-6', !nested && 'pb-48 md:pb-28')}>
       <section aria-labelledby="personas" className="space-y-3">
         <Heading id="personas" className="font-display text-lg font-semibold">
           ¿Cuántas personas?
@@ -471,8 +474,15 @@ export function ReservationFlow({
         </p>
       ) : null}
 
-      <div className="border-border bg-background/95 fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+4rem)] z-40 border-t p-4 backdrop-blur md:bottom-0 md:pb-[calc(env(safe-area-inset-bottom)+1rem)]">
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
+      <div
+        className={cn(
+          'border-border border-t',
+          nested
+            ? 'pt-5'
+            : 'bg-background/95 fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+4rem)] z-40 p-4 backdrop-blur md:bottom-0 md:pb-[calc(env(safe-area-inset-bottom)+1rem)]',
+        )}
+      >
+        <div className="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-3">
           <p className="text-sm" aria-live="polite">
             {selected ? (
               <>

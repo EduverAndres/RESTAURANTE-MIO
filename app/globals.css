@@ -520,7 +520,9 @@
   justify-content: center;
   gap: 0.5rem;
   border: 1px solid transparent;
-  border-radius: var(--radius-store-button, var(--store-button-radius));
+  /* Read where the tenant sets it: `--radius-store-button` is a theme
+     alias resolved on :root, where it always holds the default pill. */
+  border-radius: var(--store-button-radius);
   background-color: var(--store-primary);
   color: var(--store-on-primary);
   font-family: var(--store-font-body);
@@ -551,7 +553,9 @@
   justify-content: center;
   gap: 0.5rem;
   border: 1px solid color-mix(in oklch, var(--store-primary) 45%, transparent);
-  border-radius: var(--radius-store-button, var(--store-button-radius));
+  /* Read where the tenant sets it: `--radius-store-button` is a theme
+     alias resolved on :root, where it always holds the default pill. */
+  border-radius: var(--store-button-radius);
   background-color: transparent;
   color: var(--store-primary);
   font-family: var(--store-font-body);

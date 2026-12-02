@@ -62,7 +62,7 @@ export function ExperienceSection({ context }: StoreSectionProps) {
       className="store-section scroll-mt-[var(--store-scroll-offset)] overflow-hidden bg-[var(--store-surface)]"
     >
       <div className="container-page grid items-center gap-14 lg:grid-cols-12 lg:gap-20">
-        <Reveal className="space-y-6 lg:col-span-5">
+        <Reveal className="min-w-0 space-y-6 lg:col-span-5">
           <p className="store-eyebrow">La experiencia</p>
           <h2
             id={headingId}

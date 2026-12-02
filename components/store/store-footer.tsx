@@ -72,7 +72,7 @@ export function StoreFooter({ context }: { context: StorefrontContext }) {
             className="lg:col-span-2"
           >
             <p className={COLUMN_TITLE}>Explora</p>
-            <ul>
+            <ul className="grid grid-cols-2 gap-x-6 sm:grid-cols-1">
               {links.map((link) => (
                 <li key={link.section}>
                   <a href={link.href} className={FOOTER_LINK}>

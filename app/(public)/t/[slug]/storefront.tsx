@@ -173,7 +173,9 @@ export async function Storefront({
       // in a dim room. See the `[data-table-mode]` block in globals.css.
       data-table-mode={table ? '' : undefined}
       style={themeToCssVars(theme) as CSSProperties}
-      className="min-h-dvh bg-[var(--store-background)] font-[family-name:var(--store-font-body)] text-[var(--store-text)]"
+      // -mb-20/pb-20 paint the tenant background under the public layout's
+      // bottom padding (room for the phone nav) instead of the app's cream.
+      className="-mb-20 min-h-dvh bg-[var(--store-background)] pb-20 font-[family-name:var(--store-font-body)] text-[var(--store-text)] md:mb-0 md:pb-0"
     >
       {/* Already sanitised and scoped to [data-store-theme] by the theme layer. */}
       {theme.customCss ? <style>{theme.customCss}</style> : null}

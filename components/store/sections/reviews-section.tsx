@@ -86,10 +86,12 @@ export async function ReviewsSection({ context }: StoreSectionProps) {
       eyebrow="Testimonios"
       title="Lo que dicen de nosotros"
       tone="surface"
+      // The list shows the average large beside the quote; the line under
+      // the title would only repeat it.
       description={
-        mode === 'empty'
-          ? undefined
-          : `${ratingLabel(store.rating_avg, ratingCount)}.`
+        mode === 'summary'
+          ? `${ratingLabel(store.rating_avg, ratingCount)}.`
+          : undefined
       }
     >
       {mode === 'empty' ? (

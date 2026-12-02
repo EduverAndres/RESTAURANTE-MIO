@@ -71,7 +71,7 @@ export function InfoSection({ context }: StoreSectionProps) {
           showMap && 'lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]',
         )}
       >
-        <Reveal className="space-y-10">
+        <Reveal className="min-w-0 space-y-10">
           {store.address || store.whatsapp_phone ? (
             <div className="space-y-5">
               {store.address ? (
@@ -174,7 +174,7 @@ export function InfoSection({ context }: StoreSectionProps) {
         </Reveal>
 
         {showMap && store.lat !== null && store.lng !== null ? (
-          <Reveal>
+          <Reveal className="min-w-0">
             <StoreMap
               center={{ lat: store.lat, lng: store.lng }}
               label={store.name}

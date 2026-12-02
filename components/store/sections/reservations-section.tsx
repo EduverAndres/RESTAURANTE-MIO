@@ -65,7 +65,7 @@ export async function ReservationsSection({ context }: StoreSectionProps) {
         className="store-pattern absolute inset-0 -z-10"
       />
       <div className="container-page grid gap-12 lg:grid-cols-12 lg:gap-16">
-        <Reveal className="space-y-6 lg:col-span-5 lg:pt-4">
+        <Reveal className="min-w-0 space-y-6 lg:col-span-5 lg:pt-4">
           <p className="store-eyebrow">Reservas</p>
           <h2
             id={headingId}
@@ -106,7 +106,7 @@ export async function ReservationsSection({ context }: StoreSectionProps) {
           ) : null}
         </Reveal>
 
-        <Reveal className="lg:col-span-7">
+        <Reveal className="min-w-0 lg:col-span-7">
           <div
             data-store-ui
             className="rounded-[var(--store-radius)] border border-[rgb(var(--store-text-rgb)/0.1)] bg-[var(--store-surface)] p-5 shadow-[var(--store-card-shadow)] sm:p-8"

@@ -46,7 +46,10 @@ function SignatureDish({
   return (
     <li className="grid items-center gap-8 lg:grid-cols-12 lg:gap-16">
       <Reveal
-        className={cn('lg:col-span-7', flipped && 'lg:order-2 lg:col-start-6')}
+        className={cn(
+          'min-w-0 lg:col-span-7',
+          flipped && 'lg:order-2 lg:col-start-6',
+        )}
       >
         <button
           type="button"
@@ -75,7 +78,7 @@ function SignatureDish({
 
       <Reveal
         className={cn(
-          'space-y-5 lg:col-span-5',
+          'min-w-0 space-y-5 lg:col-span-5',
           flipped && 'lg:order-1 lg:col-start-1',
         )}
       >
