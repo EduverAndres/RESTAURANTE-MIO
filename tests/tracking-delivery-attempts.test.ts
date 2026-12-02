@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  DELIVERY_CODE_LOCK_MINUTES,
   deliveryAttemptOutcome,
+  lockedMessage,
+  lockLapsesAt,
   MAX_DELIVERY_CODE_ATTEMPTS,
+  mismatchMessage,
 } from '@/lib/tracking/delivery-attempts'
 
 const NOW = new Date('2026-09-23T12:00:00Z')
@@ -56,8 +60,8 @@ describe('deliveryAttemptOutcome', () => {
     })
   })
 
-  it('stays locked once locked, even on a match and long after', () => {
-    const lockedAt = '2026-09-01T00:00:00Z'
+  it('refuses every attempt while the lock runs, even the right code', () => {
+    const lockedAt = '2026-09-23T11:55:00Z'
     expect(
       deliveryAttemptOutcome({
         attempts: 5,
@@ -65,7 +69,7 @@ describe('deliveryAttemptOutcome', () => {
         matches: true,
         now: NOW,
       }),
-    ).toEqual({ kind: 'locked' })
+    ).toEqual({ kind: 'locked', retryAt: new Date('2026-09-23T12:05:00Z') })
     expect(
       deliveryAttemptOutcome({
         attempts: 5,
@@ -73,7 +77,40 @@ describe('deliveryAttemptOutcome', () => {
         matches: false,
         now: NOW,
       }),
-    ).toEqual({ kind: 'locked' })
+    ).toEqual({ kind: 'locked', retryAt: new Date('2026-09-23T12:05:00Z') })
+  })
+
+  it('lets the code be tried again once the lock lapses, counting from zero', () => {
+    const lockedAt = '2026-09-23T11:40:00Z'
+    expect(
+      deliveryAttemptOutcome({
+        attempts: 5,
+        lockedAt,
+        matches: true,
+        now: NOW,
+      }),
+    ).toEqual({ kind: 'ok' })
+    expect(
+      deliveryAttemptOutcome({
+        attempts: 5,
+        lockedAt,
+        matches: false,
+        now: NOW,
+      }),
+    ).toEqual({ kind: 'mismatch', attempts: 1, locked: false })
+  })
+
+  it('pauses for ten minutes by default', () => {
+    expect(DELIVERY_CODE_LOCK_MINUTES).toBe(10)
+    expect(lockLapsesAt('2026-09-23T12:00:00Z')).toEqual(
+      new Date('2026-09-23T12:10:00Z'),
+    )
+  })
+
+  it('tells the courier how many tries are left and when to retry', () => {
+    expect(mismatchMessage(1)).toContain('Te quedan 4 intentos')
+    expect(mismatchMessage(4)).toContain('Te queda 1 intento')
+    expect(lockedMessage(new Date('2026-09-23T17:05:00Z'))).toContain('12:05')
   })
 
   it('treats a stored count already past the limit as a lock on mismatch', () => {

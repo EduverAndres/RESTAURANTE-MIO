@@ -2746,6 +2746,20 @@ export type Database = {
         Returns: undefined
       }
       table_token_store_slug: { Args: { token: string }; Returns: string }
+      confirm_delivery_with_code: {
+        Args: {
+          p_code: string
+          p_courier_id: string
+          p_lock_minutes: number
+          p_max_attempts: number
+          p_order_id: string
+        }
+        Returns: {
+          attempts: number
+          outcome: string
+          retry_at: string | null
+        }[]
+      }
       try_delivery_code: {
         Args: { p_code: string; p_max_attempts: number; p_order_id: string }
         Returns: {
