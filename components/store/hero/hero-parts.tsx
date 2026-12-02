@@ -75,41 +75,68 @@ export function HeroTagline({
   return <p className={cn('text-pretty', className)}>{text}</p>
 }
 
+/** Where the booking band anchors on the storefront. */
+export const RESERVATIONS_ANCHOR = 'reservas'
+
+/**
+ * Where "Reservar mesa" goes: the booking band on this page when it renders,
+ * the booking page otherwise. Both run the same flow.
+ */
+export function reservationHref(context: StorefrontContext): string {
+  return context.sections.includes('reservations')
+    ? `#${RESERVATIONS_ANCHOR}`
+    : `/t/${context.store.slug}/reservar`
+}
+
+const CTA_BASE = 'group h-12 px-6 text-[0.8125rem] tracking-[0.12em] uppercase'
+
+/**
+ * The cover's two decisions. A restaurant that takes bookings leads with the
+ * table and offers the menu second; one that does not leads with the menu.
+ * `tone="image"` keeps the secondary button readable on a photograph, where
+ * the brand colour alone may vanish.
+ */
 export function HeroCta({
   context,
   className,
+  tone = 'surface',
 }: {
   context: StorefrontContext
   className?: string
+  tone?: 'surface' | 'image'
 }) {
-  const label = context.theme.hero.ctaLabel ?? 'Ver el menú'
-  const menu = (
-    <a
-      href={`#${MENU_ANCHOR}`}
-      className={cn(
-        'store-btn h-11 px-5 text-[var(--text-small)]',
-        'transition-transform hover:-translate-y-0.5',
-        className,
-      )}
-    >
-      {label}
-      <ArrowRightIcon aria-hidden="true" className="size-4" />
-    </a>
+  const menuLabel = context.theme.hero.ctaLabel ?? 'Ver el menú'
+  const arrow = (
+    <ArrowRightIcon
+      aria-hidden="true"
+      className="size-4 transition-transform duration-200 ease-[var(--ease-out-strong)] group-hover:translate-x-0.5"
+    />
   )
-  if (!context.reservable) return menu
-  // Every hero renders this CTA, so the booking button reaches all five.
+  const secondary =
+    tone === 'image'
+      ? 'inline-flex items-center justify-center gap-2 rounded-[var(--store-button-radius)] border border-white/45 font-semibold text-white backdrop-blur-sm transition-[background-color,border-color,scale] duration-150 ease-[var(--ease-out-strong)] hover:border-white hover:bg-white/10 active:scale-[0.97]'
+      : 'store-btn-outline'
+
+  if (!context.reservable) {
+    return (
+      <div className={cn('flex flex-wrap items-center gap-3', className)}>
+        <a href={`#${MENU_ANCHOR}`} className={cn('store-btn', CTA_BASE)}>
+          {menuLabel}
+          {arrow}
+        </a>
+      </div>
+    )
+  }
+
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      {menu}
-      <a
-        href={`/t/${context.store.slug}/reservar`}
-        className={cn(
-          'store-btn-outline h-11 px-5 text-[var(--text-small)]',
-          'transition-transform hover:-translate-y-0.5',
-        )}
-      >
+    <div className={cn('flex flex-wrap items-center gap-3', className)}>
+      <a href={reservationHref(context)} className={cn('store-btn', CTA_BASE)}>
         <CalendarDaysIcon aria-hidden="true" className="size-4" />
         Reservar mesa
+      </a>
+      <a href={`#${MENU_ANCHOR}`} className={cn(secondary, CTA_BASE)}>
+        {menuLabel}
+        {arrow}
       </a>
     </div>
   )

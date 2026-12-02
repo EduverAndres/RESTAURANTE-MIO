@@ -107,3 +107,19 @@ export function compassHeading(prev: LatLng, next: LatLng): number | null {
     Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng)
   return (toDegrees(Math.atan2(y, x)) + 360) % 360
 }
+
+/**
+ * How recent a courier's last published position must be to count as
+ * "online" when they take an order. The publisher sends at least every 20 s
+ * while the switch is on, so three minutes absorbs a tunnel or a slow fix
+ * without accepting a phone that stopped sharing long ago.
+ */
+export const ONLINE_POSITION_MAX_AGE_MS = 3 * 60_000
+
+/** Whether a position published at `updatedAt` still proves the courier is online. */
+export function isFreshPosition(updatedAt: string | null, now: Date): boolean {
+  if (!updatedAt) return false
+  const at = Date.parse(updatedAt)
+  if (Number.isNaN(at)) return false
+  return now.getTime() - at <= ONLINE_POSITION_MAX_AGE_MS
+}

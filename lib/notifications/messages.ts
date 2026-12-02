@@ -216,3 +216,233 @@ export function companyStatementNotification(input: {
     tag: 'company-statement',
   }
 }
+
+// ---------------------------------------------------------------------------
+// The delivery cycle: customer, restaurant and courier hear about each step
+// ---------------------------------------------------------------------------
+
+/** How a delivery was closed, as the restaurant reads it. */
+export type DeliveryClosedBy = 'code' | 'customer' | 'merchant'
+
+/** A courier as the other parties see them: first name, or a neutral word. */
+function courierLabel(name: string | null): string {
+  return name?.trim() || 'Tu domiciliario'
+}
+
+/** To the customer, when a courier takes their order from the pool. */
+export function orderCourierAssignedNotification(input: {
+  shortCode: string
+  orderId: string
+  courierName: string | null
+}): OutgoingNotification {
+  const who = courierLabel(input.courierName)
+  return {
+    kind: 'order_update',
+    title: input.courierName
+      ? `${input.courierName} llevará tu pedido`
+      : 'Domiciliario asignado',
+    body: `${who} va al restaurante por tu pedido #${input.shortCode}. Te avisamos cuando salga hacia ti.`,
+    url: `/orders/${input.orderId}`,
+    tag: `order-${input.orderId}`,
+  }
+}
+
+/** To the customer, when the courier has the order and heads their way. */
+export function orderPickedUpNotification(input: {
+  shortCode: string
+  orderId: string
+  courierName: string | null
+}): OutgoingNotification {
+  const who = courierLabel(input.courierName)
+  return {
+    kind: 'order_update',
+    title: 'Tu pedido va en camino',
+    body: `${who} recogió tu pedido #${input.shortCode} y va hacia ti. Ten a mano tu código de entrega.`,
+    url: `/orders/${input.orderId}`,
+    tag: `order-${input.orderId}`,
+  }
+}
+
+/** To the restaurant, at each step a platform courier takes. */
+export function storeDeliveryNotification(
+  input:
+    | {
+        step: 'claimed' | 'picked_up'
+        shortCode: string
+        courierName: string | null
+      }
+    | { step: 'delivered'; shortCode: string; closedBy: DeliveryClosedBy },
+): OutgoingNotification {
+  const base = {
+    kind: 'delivery_update' as const,
+    url: '/dashboard',
+    tag: `store-order-${input.shortCode}`,
+  }
+  if (input.step === 'delivered') {
+    const how = {
+      code: 'El cliente lo confirmó con su código de entrega.',
+      customer: 'El cliente confirmó que lo recibió.',
+      merchant: 'Lo cerraste desde el panel.',
+    } as const
+    return {
+      ...base,
+      title: `Pedido #${input.shortCode} entregado`,
+      body: how[input.closedBy],
+    }
+  }
+  if (input.step === 'claimed') {
+    const who = input.courierName?.trim() || 'Un domiciliario'
+    return {
+      ...base,
+      title: `Domiciliario asignado · #${input.shortCode}`,
+      body: `${who} va en camino a recoger el pedido #${input.shortCode}.`,
+    }
+  }
+  const who = input.courierName?.trim() || 'El domiciliario'
+  return {
+    ...base,
+    title: `Pedido #${input.shortCode} recogido`,
+    body: `${who} recogió el pedido y va hacia el cliente.`,
+  }
+}
+
+/** To active couriers, when an order is ready and nobody has it yet. */
+export function deliveryAvailableNotification(input: {
+  shortCode: string
+  storeName: string
+}): OutgoingNotification {
+  return {
+    kind: 'delivery_available',
+    title: 'Nuevo pedido disponible',
+    body: `${input.storeName} tiene el pedido #${input.shortCode} listo para recoger.`,
+    url: '/courier',
+    // One tag for the pool: a new order replaces the previous alert instead
+    // of stacking a dozen on the lock screen.
+    tag: 'delivery-available',
+  }
+}
+
+/** To the courier, when someone else closes the delivery they carry. */
+export function deliveryChangedNotification(input: {
+  shortCode: string
+  orderId: string
+  closedBy: Exclude<DeliveryClosedBy, 'code'>
+}): OutgoingNotification {
+  return {
+    kind: 'delivery_changed',
+    title: `Pedido #${input.shortCode} cerrado`,
+    body:
+      input.closedBy === 'customer'
+        ? 'El cliente confirmó que recibió el pedido. La entrega queda registrada a tu nombre.'
+        : 'El restaurante cerró la entrega desde su panel.',
+    url: `/courier/${input.orderId}`,
+    tag: `courier-order-${input.orderId}`,
+  }
+}
+
+/** To admins, when a courier uploads an identity or road document. */
+export function courierDocumentNotification(input: {
+  courierName: string
+  courierId: string
+  documentLabel: string
+  backToReview: boolean
+}): OutgoingNotification {
+  return {
+    kind: 'courier_submitted',
+    title: input.backToReview
+      ? 'Documento reemplazado: perfil en revisión'
+      : 'Documento nuevo por revisar',
+    body: input.backToReview
+      ? `${input.courierName} reemplazó su ${input.documentLabel.toLowerCase()} y su perfil vuelve a revisión.`
+      : `${input.courierName} subió su ${input.documentLabel.toLowerCase()}. Revísalo en su ficha.`,
+    url: `/admin/domiciliarios/${input.courierId}`,
+    tag: `courier-document-${input.courierId}`,
+  }
+}
+
+/** What an admin did with a delivery that got stuck. */
+export type DeliveryIntervention = 'released' | 'reassigned' | 'cancelled'
+
+/** To the courier who carried the order before the admin stepped in. */
+export function courierInterventionNotification(input: {
+  shortCode: string
+  orderId: string
+  action: DeliveryIntervention
+}): OutgoingNotification {
+  const bodies = {
+    released:
+      'El equipo de Cerquita devolvió el pedido a la bolsa. Ya no está a tu cargo.',
+    reassigned:
+      'El equipo de Cerquita asignó el pedido a otro domiciliario. Ya no está a tu cargo.',
+    cancelled: 'El equipo de Cerquita canceló el pedido. No lo entregues.',
+  } as const
+  return {
+    kind: 'delivery_changed',
+    title: `Pedido #${input.shortCode}: cambio del equipo`,
+    body: bodies[input.action],
+    url: '/courier',
+    tag: `courier-order-${input.orderId}`,
+  }
+}
+
+/** To the courier an admin hands an order to. */
+export function courierAssignedByAdminNotification(input: {
+  shortCode: string
+  orderId: string
+  storeName: string
+}): OutgoingNotification {
+  return {
+    kind: 'delivery_changed',
+    title: `Te asignaron el pedido #${input.shortCode}`,
+    body: `El equipo de Cerquita te asignó un pedido de ${input.storeName}. Ábrelo para ver la ruta.`,
+    url: `/courier/${input.orderId}`,
+    tag: `courier-order-${input.orderId}`,
+  }
+}
+
+/** To the customer, when an admin changes who carries their order. */
+export function orderInterventionNotification(input: {
+  shortCode: string
+  orderId: string
+  action: DeliveryIntervention
+}): OutgoingNotification {
+  const copy = {
+    released: {
+      title: 'Buscamos otro domiciliario',
+      body: `Tu pedido #${input.shortCode} vuelve a buscar domiciliario. Te avisamos apenas alguien lo tome.`,
+    },
+    reassigned: {
+      title: 'Cambió tu domiciliario',
+      body: `Otro domiciliario lleva ahora tu pedido #${input.shortCode}. Tu código de entrega sigue siendo el mismo.`,
+    },
+    cancelled: {
+      title: 'Pedido cancelado',
+      body: `Tu pedido #${input.shortCode} fue cancelado por el equipo de Cerquita. Escríbenos si necesitas ayuda.`,
+    },
+  } as const
+  return {
+    kind: 'order_update',
+    ...copy[input.action],
+    url: `/orders/${input.orderId}`,
+    tag: `order-${input.orderId}`,
+  }
+}
+
+/** To the restaurant, when an admin changes who carries one of its orders. */
+export function storeInterventionNotification(input: {
+  shortCode: string
+  action: DeliveryIntervention
+}): OutgoingNotification {
+  const bodies = {
+    released: `El pedido #${input.shortCode} vuelve a esperar domiciliario.`,
+    reassigned: `Otro domiciliario lleva ahora el pedido #${input.shortCode}.`,
+    cancelled: `El equipo de Cerquita canceló el pedido #${input.shortCode}.`,
+  } as const
+  return {
+    kind: 'delivery_update',
+    title: `Pedido #${input.shortCode}: cambio del equipo`,
+    body: bodies[input.action],
+    url: '/dashboard',
+    tag: `store-order-${input.shortCode}`,
+  }
+}

@@ -104,6 +104,16 @@ export function OrderBoard({ storeId, initial }: OrderBoardProps) {
         if (previous && previous !== updated.status) {
           playSoundEvent(updated.status)
         }
+        // A courier claiming the order changes no status: announce it, so
+        // the merchant knows someone is coming without watching the card.
+        const previousCourier = ordersRef.current.find(
+          (order) => order.id === updated.id,
+        )?.courier_id
+        if (updated.courier_id && previousCourier === null) {
+          toast(`Domiciliario asignado al #${updated.short_code}`, {
+            description: 'Va en camino a recoger el pedido.',
+          })
+        }
         setOrders((current) =>
           current.map((order) =>
             order.id === updated.id
@@ -111,6 +121,12 @@ export function OrderBoard({ storeId, initial }: OrderBoardProps) {
                   ...order,
                   status: updated.status,
                   payment_status: updated.payment_status,
+                  courier_id: updated.courier_id,
+                  // The name arrives with the refresh below.
+                  courier_name:
+                    updated.courier_id === order.courier_id
+                      ? order.courier_name
+                      : null,
                 }
               : order,
           ),

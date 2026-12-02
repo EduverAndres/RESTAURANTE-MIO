@@ -99,6 +99,7 @@ export const THEME_FEATURED_LAYOUT_LABELS: Record<ThemeFeaturedLayout, string> =
     carousel: 'Carrusel',
     bento: 'Mosaico',
     row: 'Fila',
+    signature: 'Especialidades',
   }
 
 /**

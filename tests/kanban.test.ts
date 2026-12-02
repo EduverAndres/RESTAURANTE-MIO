@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   CORPORATE_BADGE_LABEL,
   KANBAN_COLUMNS,
+  deliveryStageOf,
   elapsedLabel,
   groupOrdersForBoard,
   isCorporateOrder,
@@ -24,6 +25,8 @@ function order(overrides: Partial<BoardOrder> & { id: string }): BoardOrder {
     notes: null,
     created_at: '2026-09-11T14:50:00.000Z',
     customer_name: 'Ana',
+    courier_id: null,
+    courier_name: null,
     items: [{ name: 'Hamburguesa', quantity: 1 }],
     ...overrides,
   }
@@ -124,5 +127,70 @@ describe('corporate orders on the board', () => {
 
   it('tells the kitchen not to collect', () => {
     expect(CORPORATE_BADGE_LABEL).toBe('Empresa · no cobrar')
+  })
+})
+
+describe('deliveryStageOf', () => {
+  it('flags an unpaid online order before anything else', () => {
+    expect(
+      deliveryStageOf(
+        order({ id: 'a', payment_method: 'wompi', payment_status: 'pending' }),
+      ),
+    ).toMatchObject({ stage: 'awaiting_payment', tone: 'warning' })
+    expect(
+      deliveryStageOf(
+        order({
+          id: 'b',
+          type: 'pickup',
+          payment_method: 'wompi',
+          payment_status: 'pending',
+        }),
+      )?.stage,
+    ).toBe('awaiting_payment')
+  })
+
+  it('tells waiting for a courier from a courier on the way to the store', () => {
+    expect(deliveryStageOf(order({ id: 'a', status: 'ready' }))).toMatchObject({
+      stage: 'awaiting_courier',
+      label: 'Esperando domiciliario',
+    })
+    expect(
+      deliveryStageOf(
+        order({
+          id: 'b',
+          status: 'ready',
+          courier_id: 'c1',
+          courier_name: 'Pedro',
+        }),
+      ),
+    ).toMatchObject({
+      stage: 'courier_assigned',
+      label: 'Asignado a Pedro: viene por el pedido',
+    })
+  })
+
+  it('names who carries an order on its way, courier or own rider', () => {
+    expect(
+      deliveryStageOf(
+        order({
+          id: 'a',
+          status: 'picked_up',
+          courier_id: 'c1',
+          courier_name: 'Pedro',
+        }),
+      )?.label,
+    ).toBe('Pedro va hacia el cliente')
+    expect(
+      deliveryStageOf(order({ id: 'b', status: 'picked_up' }))?.label,
+    ).toBe('Con tu repartidor, hacia el cliente')
+  })
+
+  it('says nothing for pickup and table orders once paid', () => {
+    expect(
+      deliveryStageOf(order({ id: 'a', type: 'pickup', status: 'ready' })),
+    ).toBeNull()
+    expect(
+      deliveryStageOf(order({ id: 'b', type: 'table', status: 'preparing' })),
+    ).toBeNull()
   })
 })

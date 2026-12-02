@@ -128,7 +128,7 @@ describe('protected areas re-check the role in their layout', () => {
   it.each([
     ['dashboard/layout.tsx', /requireRole\(\s*\['merchant', 'admin'\]/],
     ['admin/layout.tsx', /requireRole\(\['admin'\]/],
-    ['courier/layout.tsx', /requireRole\(\['courier', 'admin'\]/],
+    ['courier/layout.tsx', /requireRole\(\s*\['courier', 'admin'\]/],
     ['(protected)/layout.tsx', /requireUser\(/],
   ])('%s', (layout, guard) => {
     expect(readFileSync(join(APP_DIR, layout), 'utf8')).toMatch(guard)

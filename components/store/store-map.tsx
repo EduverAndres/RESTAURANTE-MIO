@@ -2,10 +2,13 @@
 
 import { LocationMapLazy } from '@/components/map/location-map-lazy'
 import type { LatLng } from '@/lib/geo'
+import { cn } from '@/lib/utils'
 
 interface StoreMapProps {
   center: LatLng
   label: string
+  /** Height classes for the frame; the map fills it. */
+  className?: string
 }
 
 /**
@@ -16,17 +19,20 @@ interface StoreMapProps {
  * know a storefront exists. Leaflet itself is loaded lazily and never on the
  * server.
  */
-export function StoreMap({ center, label }: StoreMapProps) {
+export function StoreMap({ center, label, className = 'h-72' }: StoreMapProps) {
   return (
     <div
       style={{ ['--primary' as string]: 'var(--store-primary)' }}
-      className="h-72 w-full overflow-hidden rounded-[var(--store-radius)] [border:var(--store-card-border)]"
+      className={cn(
+        'w-full overflow-hidden rounded-[var(--store-radius)] [border:var(--store-card-border)]',
+        className,
+      )}
     >
       <LocationMapLazy
         center={center}
         zoom={15}
         markers={[{ id: 'store', kind: 'store', label, ...center }]}
-        className="h-72 w-full"
+        className="size-full"
       />
     </div>
   )

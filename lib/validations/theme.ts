@@ -10,8 +10,10 @@ import {
   THEME_CATEGORY_NAVS,
   THEME_CORE_SECTIONS,
   THEME_DENSITIES,
+  THEME_EXPERIENCE_MAX_IMAGES,
   THEME_FEATURED_LAYOUTS,
   THEME_FONTS,
+  THEME_GALLERY_MAX_IMAGES,
   THEME_HEADING_CASES,
   THEME_HEADING_WEIGHTS,
   THEME_HERO_ALIGNS,
@@ -60,6 +62,12 @@ const heroVideoUrl = z
   .refine(isHeroVideoUrl, 'Usa un video MP4 servido por https.')
   .nullable()
   .default(null)
+
+/** One merchant photo and what it shows, for screen readers. */
+const themeImage = z.object({
+  url: z.string().trim().url('Ingresa una URL válida.').max(500),
+  alt: z.string().trim().max(120, 'Máximo 120 caracteres.').default(''),
+})
 
 /** `@usuario` or a profile link. */
 const socialHandle = z
@@ -244,6 +252,41 @@ export const storeThemeSchema = z.object({
       imageUrl: nullableUrl.default(null),
     })
     .default(DEFAULT_STORE_THEME.story),
+  experience: z
+    .object({
+      title: z
+        .string()
+        .trim()
+        .min(1, 'Escribe un título.')
+        .max(60, 'Máximo 60 caracteres.')
+        .default(DEFAULT_STORE_THEME.experience.title),
+      text: z.string().trim().max(600, 'Máximo 600 caracteres.').default(''),
+      images: z
+        .array(themeImage)
+        .max(
+          THEME_EXPERIENCE_MAX_IMAGES,
+          `Máximo ${THEME_EXPERIENCE_MAX_IMAGES} fotos.`,
+        )
+        .default([]),
+    })
+    .default(DEFAULT_STORE_THEME.experience),
+  gallery: z
+    .object({
+      title: z
+        .string()
+        .trim()
+        .min(1, 'Escribe un título.')
+        .max(60, 'Máximo 60 caracteres.')
+        .default(DEFAULT_STORE_THEME.gallery.title),
+      images: z
+        .array(themeImage)
+        .max(
+          THEME_GALLERY_MAX_IMAGES,
+          `Máximo ${THEME_GALLERY_MAX_IMAGES} fotos.`,
+        )
+        .default([]),
+    })
+    .default(DEFAULT_STORE_THEME.gallery),
   social: z
     .object({
       instagram: socialHandle,
@@ -288,8 +331,11 @@ export const THEME_SECTION_LABELS: Record<ThemeSection, string> = {
   featured: 'Destacados',
   story: 'Nuestra historia',
   menu: 'Menú',
-  info: 'Información',
+  experience: 'La experiencia',
+  gallery: 'Galería',
+  info: 'Ubicación y contacto',
   reviews: 'Reseñas',
+  reservations: 'Reservas',
   social: 'Redes sociales',
 }
 

@@ -1,13 +1,103 @@
 'use client'
 
-import { SearchIcon, XIcon } from 'lucide-react'
+import { CalendarDaysIcon, MenuIcon, SearchIcon, XIcon } from 'lucide-react'
 import Image from 'next/image'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { FavoriteButton } from '@/components/store/favorite-button'
 import { useMenuSearch } from '@/components/store/menu-search-store'
 import { PlaceholderImage } from '@/components/store/placeholder-image'
 import { SchemeToggle } from '@/components/store/scheme-toggle'
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from '@/components/ui/sheet'
+import {
+  mergeSpyEntries,
+  pickActiveSection,
+  type SpyEntry,
+} from '@/lib/store/scroll-spy'
+import type { SectionLink } from '@/lib/store/sections'
+import { themeToCssVars } from '@/lib/theme'
 import { cn } from '@/lib/utils'
+import type { StoreTheme, ThemeSection } from '@/types/app'
+
+/** Inline links on a wide screen; the full list always lives in the menu. */
+const INLINE_LIMIT = 4
+const INLINE_PRIORITY: readonly ThemeSection[] = [
+  'menu',
+  'featured',
+  'story',
+  'gallery',
+  'experience',
+  'reviews',
+  'info',
+]
+
+/** How far below the viewport top a section counts as "current". */
+const SPY_OFFSET_PX = 140
+
+/**
+ * The section in view, for `aria-current` in the nav. Sections stream in
+ * behind Suspense, so ids missing on mount are picked up as they arrive.
+ */
+function useActiveSection(ids: readonly string[]): string | null {
+  const [active, setActive] = useState<string | null>(null)
+  const key = ids.join('|')
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') return
+    const wanted = key ? key.split('|') : []
+    let entries: SpyEntry[] = []
+    const observed = new Set<string>()
+
+    const observer = new IntersectionObserver(
+      (batch) => {
+        entries = mergeSpyEntries(
+          entries,
+          batch.map((entry) => ({
+            id: entry.target.id,
+            isIntersecting: entry.isIntersecting,
+            top: entry.boundingClientRect.top - SPY_OFFSET_PX,
+          })),
+        )
+        setActive((previous) => pickActiveSection(entries, previous))
+      },
+      { rootMargin: `-${SPY_OFFSET_PX}px 0px -45% 0px` },
+    )
+
+    function scan(): boolean {
+      for (const id of wanted) {
+        if (observed.has(id)) continue
+        const element = document.getElementById(id)
+        if (!element) continue
+        observed.add(id)
+        entries = [...entries, { id, isIntersecting: false, top: 0 }]
+        observer.observe(element)
+      }
+      return observed.size === wanted.length
+    }
+
+    let mutations: MutationObserver | null = null
+    if (!scan() && typeof MutationObserver !== 'undefined') {
+      mutations = new MutationObserver(() => {
+        if (scan()) mutations?.disconnect()
+      })
+      mutations.observe(document.body, { childList: true, subtree: true })
+    }
+
+    return () => {
+      observer.disconnect()
+      mutations?.disconnect()
+    }
+  }, [key])
+
+  return active
+}
 
 interface StoreHeaderProps {
   storeId: string
@@ -18,13 +108,20 @@ interface StoreHeaderProps {
   isFavorite: boolean
   /** The merchant chose `mode: "auto"`, so the visitor gets the choice. */
   offerSchemeToggle: boolean
+  /** The tenant skin, carried into the portalled menu. */
+  theme: StoreTheme
+  /** The sections that render, in page order. */
+  links: SectionLink[]
+  /** Where "Reservar" goes, or null when the store takes no bookings. */
+  reserveHref: string | null
 }
 
 /**
- * The storefront's own bar, under the site header: identity on the left,
- * search in the middle, the two personal controls on the right. It stays
- * visible while the visitor scrolls the menu, so searching never means
- * scrolling back to the top.
+ * The storefront's own bar, under the site header: identity on the left, the
+ * page's sections on a wide screen, then search, the personal controls and
+ * the booking button. A menu button lists every section on any width. It
+ * stays visible while the visitor scrolls, so searching or booking never
+ * means scrolling back to the top.
  */
 export function StoreHeader({
   storeId,
@@ -34,7 +131,21 @@ export function StoreHeader({
   primary,
   isFavorite,
   offerSchemeToggle,
+  theme,
+  links,
+  reserveHref,
 }: StoreHeaderProps) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const inline = useMemo(() => {
+    const chosen = new Set(
+      INLINE_PRIORITY.filter((section) =>
+        links.some((link) => link.section === section),
+      ).slice(0, INLINE_LIMIT),
+    )
+    return links.filter((link) => chosen.has(link.section))
+  }, [links])
+  const ids = useMemo(() => links.map((link) => link.href.slice(1)), [links])
+  const active = useActiveSection(ids)
   const query = useMenuSearch((state) => state.query)
   const setQuery = useMenuSearch((state) => state.setQuery)
   const reset = useMenuSearch((state) => state.reset)
@@ -83,6 +194,26 @@ export function StoreHeader({
             {storeName}
           </span>
         </a>
+
+        {inline.length > 0 ? (
+          <nav
+            aria-label={`Secciones de ${storeName}`}
+            className="mx-auto hidden items-center gap-6 xl:flex"
+          >
+            {inline.map((link) => (
+              <a
+                key={link.section}
+                href={link.href}
+                aria-current={
+                  active === link.href.slice(1) ? 'true' : undefined
+                }
+                className="store-nav-link"
+              >
+                {link.label}
+              </a>
+            ))}
+          </nav>
+        ) : null}
 
         <div
           className={cn(
@@ -153,6 +284,81 @@ export function StoreHeader({
             initial={isFavorite}
             className="size-9 bg-[rgb(var(--store-text-rgb)/0.07)] text-[var(--store-text)] backdrop-blur-none"
           />
+
+          {reserveHref ? (
+            <a
+              href={reserveHref}
+              className="store-btn hidden h-9 px-4 text-xs tracking-[0.12em] uppercase md:inline-flex"
+            >
+              <CalendarDaysIcon aria-hidden="true" className="size-3.5" />
+              Reservar
+            </a>
+          ) : null}
+
+          {links.length > 0 ? (
+            <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+              <SheetTrigger
+                aria-label={`Abrir el menú de ${storeName}`}
+                className="inline-flex size-9 items-center justify-center rounded-full bg-[rgb(var(--store-text-rgb)/0.07)] text-[var(--store-text)] transition-[background-color,scale] duration-150 hover:bg-[rgb(var(--store-text-rgb)/0.12)] active:scale-95"
+              >
+                <MenuIcon aria-hidden="true" className="size-4" />
+              </SheetTrigger>
+              {/* Portalled to the body, so the tenant skin travels with it. */}
+              <SheetContent
+                side="right"
+                data-store-theme=""
+                style={themeToCssVars(theme) as CSSProperties}
+                className="flex w-full flex-col gap-0 bg-[var(--store-surface)] p-0 font-[family-name:var(--store-font-body)] text-[var(--store-text)] duration-300 ease-[var(--ease-drawer)] sm:max-w-sm"
+              >
+                <SheetHeader className="border-b border-[rgb(var(--store-text-rgb)/0.1)] px-6 py-5 text-left">
+                  <SheetTitle className="store-heading text-h3 text-[var(--store-text)]">
+                    {storeName}
+                  </SheetTitle>
+                  <SheetDescription className="text-[rgb(var(--store-text-rgb)/0.7)]">
+                    Recorre la página
+                  </SheetDescription>
+                </SheetHeader>
+                <nav
+                  aria-label={`Secciones de ${storeName}`}
+                  className="flex-1 overflow-y-auto px-6 py-4"
+                >
+                  <ul>
+                    {links.map((link) => (
+                      <li key={link.section}>
+                        <SheetClose asChild>
+                          <a
+                            href={link.href}
+                            aria-current={
+                              active === link.href.slice(1) ? 'true' : undefined
+                            }
+                            className="store-heading flex min-h-14 items-center border-b border-[rgb(var(--store-text-rgb)/0.08)] text-2xl text-[var(--store-text)] transition-colors duration-150 hover:text-[var(--store-primary)] aria-[current=true]:text-[var(--store-primary)]"
+                          >
+                            {link.label}
+                          </a>
+                        </SheetClose>
+                      </li>
+                    ))}
+                  </ul>
+                </nav>
+                {reserveHref ? (
+                  <div className="border-t border-[rgb(var(--store-text-rgb)/0.1)] p-6">
+                    <SheetClose asChild>
+                      <a
+                        href={reserveHref}
+                        className="store-btn h-12 w-full text-[0.8125rem] tracking-[0.12em] uppercase"
+                      >
+                        <CalendarDaysIcon
+                          aria-hidden="true"
+                          className="size-4"
+                        />
+                        Reservar mesa
+                      </a>
+                    </SheetClose>
+                  </div>
+                ) : null}
+              </SheetContent>
+            </Sheet>
+          ) : null}
         </div>
       </div>
     </div>

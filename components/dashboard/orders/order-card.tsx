@@ -1,6 +1,12 @@
 'use client'
 
-import { ClockIcon, StickyNoteIcon, UserRoundIcon } from 'lucide-react'
+import {
+  BikeIcon,
+  ClockIcon,
+  HourglassIcon,
+  StickyNoteIcon,
+  UserRoundIcon,
+} from 'lucide-react'
 import { useState, type KeyboardEvent } from 'react'
 import {
   CorporateBadge,
@@ -31,18 +37,28 @@ import {
   type ElapsedTone,
 } from '@/lib/orders/elapsed-tone'
 import {
+  deliveryStageOf,
   elapsedLabel,
   isCorporateOrder,
   itemsSummary,
   type BoardOrder,
+  type DeliveryStageInfo,
 } from '@/lib/orders/kanban'
 import {
   ORDER_TYPE_LABELS,
   nextMerchantActions,
   type MerchantAction,
 } from '@/lib/orders/status'
+import { paymentSettled } from '@/lib/orders/transitions'
 import { cn } from '@/lib/utils'
 import type { OrderStatus } from '@/types/app'
+
+/** The delivery line under the items; tinted, never colour alone. */
+const STAGE_TONES: Record<DeliveryStageInfo['tone'], string> = {
+  warning: 'bg-accent/15 text-foreground',
+  info: 'bg-primary/10 text-primary-on-tint',
+  success: 'bg-success/12 text-success-on-tint',
+}
 
 interface OrderCardProps {
   order: BoardOrder
@@ -95,7 +111,11 @@ export function OrderCard({
   onTransition,
 }: OrderCardProps) {
   const [confirming, setConfirming] = useState<MerchantAction | null>(null)
-  const actions = nextMerchantActions(order.status, order.type)
+  const actions = nextMerchantActions(order.status, order.type, {
+    courierAssigned: order.courier_id !== null,
+    paymentSettled: paymentSettled(order),
+  })
+  const delivery = deliveryStageOf(order)
   const tone = orderElapsedTone(order.status, order.created_at, now)
 
   /** Destructive moves always ask first, whatever triggered them. */
@@ -206,6 +226,21 @@ export function OrderCard({
           <span className="truncate">{order.customer_name ?? 'Cliente'}</span>
         </p>
         <p className="line-clamp-2">{itemsSummary(order.items)}</p>
+        {delivery ? (
+          <p
+            className={cn(
+              'flex items-center gap-1.5 rounded-[var(--radius-sm)] px-2 py-1 text-xs font-medium',
+              STAGE_TONES[delivery.tone],
+            )}
+          >
+            {delivery.stage === 'awaiting_payment' ? (
+              <HourglassIcon aria-hidden="true" className="size-3.5 shrink-0" />
+            ) : (
+              <BikeIcon aria-hidden="true" className="size-3.5 shrink-0" />
+            )}
+            <span className="min-w-0">{delivery.label}</span>
+          </p>
+        ) : null}
         {order.notes ? (
           <p className="text-muted-foreground flex items-start gap-1.5 text-xs">
             <StickyNoteIcon

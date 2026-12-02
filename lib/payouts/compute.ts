@@ -48,10 +48,18 @@ export interface PayoutOrderInput {
 }
 
 export interface PayoutPeriod {
-  /** Inclusive, date-only (`YYYY-MM-DD`). */
+  /** Inclusive, date-only (`YYYY-MM-DD`), a Bogotá day. */
   periodStart: string
-  /** Inclusive, date-only (`YYYY-MM-DD`). */
+  /** Inclusive, date-only (`YYYY-MM-DD`), a Bogotá day. */
   periodEnd: string
+  /**
+   * Per store, where its previous payout's window ended (ISO). A store's
+   * window starts there instead of at `periodStart`, so consecutive payouts
+   * never leave a gap between them nor overlap — including the one-off move
+   * from UTC to Bogotá day boundaries. Mirror of `last_window` in
+   * `generate_payouts` v5.
+   */
+  previousWindowEnd?: Readonly<Record<string, string>>
 }
 
 export interface PayoutSummaryRow {
@@ -186,19 +194,32 @@ export function collectedAmount(
   return order.subtotal - order.merchant_discount - order.platform_discount
 }
 
-/** Start of `dateOnly`, inclusive. */
+/**
+ * Periods are Bogotá days: a dinner delivered on Sunday at 21:00 belongs to
+ * the week that ends on Sunday, as the merchant and the courier read it.
+ * Colombia keeps UTC−5 all year (no daylight saving since 1993), so the
+ * offset is fixed. Mirrored by `at time zone 'America/Bogota'` in SQL.
+ */
+export const SETTLEMENT_TIME_ZONE = 'America/Bogota'
+export const SETTLEMENT_UTC_OFFSET = '-05:00'
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** Start of the Bogotá day `dateOnly`, inclusive. */
+export function periodStart(dateOnly: string): Date {
+  return new Date(`${dateOnly}T00:00:00.000${SETTLEMENT_UTC_OFFSET}`)
+}
+
 function periodStartMs(dateOnly: string): number {
-  return new Date(`${dateOnly}T00:00:00.000Z`).getTime()
+  return periodStart(dateOnly).getTime()
 }
 
 /**
- * Start (UTC) of the day after `dateOnly`, i.e. the exclusive upper bound of
- * an inclusive date-only period. Shared with the payout generation query.
+ * Start of the Bogotá day after `dateOnly`, i.e. the exclusive upper bound
+ * of an inclusive date-only period. Shared with the payout generation query.
  */
 export function periodEndExclusive(dateOnly: string): Date {
-  const next = new Date(`${dateOnly}T00:00:00.000Z`)
-  next.setUTCDate(next.getUTCDate() + 1)
-  return next
+  return new Date(periodStartMs(dateOnly) + DAY_MS)
 }
 
 function inPeriod(
@@ -256,7 +277,7 @@ export interface PlanFeeInput {
  */
 export function summarizePayouts(
   orders: readonly PayoutOrderInput[],
-  { periodStart, periodEnd }: PayoutPeriod,
+  { periodStart, periodEnd, previousWindowEnd = {} }: PayoutPeriod,
   adjustments: readonly PayoutAdjustmentInput[] = [],
   planFees: readonly PlanFeeInput[] = [],
   carries: readonly CarryInput[] = [],
@@ -291,7 +312,9 @@ export function summarizePayouts(
 
   for (const order of orders) {
     if (!isEligible(order)) continue
-    if (!inPeriod(order.delivered_at, fromMs, toExclusiveMs)) continue
+    const previousEnd = previousWindowEnd[order.store_id]
+    const storeFromMs = previousEnd ? new Date(previousEnd).getTime() : fromMs
+    if (!inPeriod(order.delivered_at, storeFromMs, toExclusiveMs)) continue
 
     const entry = entryOf(order.store_id)
     entry.gross += settledGross(order)

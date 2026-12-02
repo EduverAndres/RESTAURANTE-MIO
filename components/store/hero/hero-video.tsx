@@ -78,7 +78,7 @@ export function HeroVideo({ context }: StoreSectionProps) {
           className={cn(centered && 'justify-center')}
         />
         <div className={cn('flex', centered && 'justify-center')}>
-          <HeroCta context={context} />
+          <HeroCta context={context} tone="image" />
         </div>
       </div>
     </header>

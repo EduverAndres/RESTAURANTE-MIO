@@ -108,9 +108,10 @@ export async function reconcileMercadoPagoPayment(
     )
   }
 
-  if (applied.reopened) {
-    // A late approval put an auto-cancelled order back to `pending`: the
-    // merchant hears about it as a new order, after the page is sent.
+  if (applied.newlyPaid) {
+    // The payment of an order waiting for the restaurant was just confirmed
+    // (on time, or late on an auto-cancelled order now back to `pending`):
+    // the merchant hears about it as a new order, after the page is sent.
     const { store_id: storeId, short_code: shortCode } = order
     const storeName = order.stores?.name ?? 'Tu tienda'
     after(() =>

@@ -42,3 +42,31 @@ export function ratingLabel(
 ): string {
   return `${formatAverage(avg)} de 5 según ${opinionCount(count)}`
 }
+
+/** Shorter than this, a comment reads as a caption, not a quote. */
+export const FEATURED_REVIEW_MIN_LENGTH = 60
+
+/**
+ * The review worth setting as the large quote: the best rated, and among
+ * those the most developed. Nothing below four stars is promoted, and a list
+ * with no comment long enough to quote has no featured review — the section
+ * then shows the plain list instead of inflating a two-word comment.
+ */
+export function pickFeaturedReview<
+  T extends { rating: number; comment: string | null },
+>(reviews: readonly T[]): T | null {
+  let best: T | null = null
+  for (const review of reviews) {
+    const length = review.comment?.trim().length ?? 0
+    if (review.rating < 4 || length < FEATURED_REVIEW_MIN_LENGTH) continue
+    if (
+      !best ||
+      review.rating > best.rating ||
+      (review.rating === best.rating &&
+        length > (best.comment?.trim().length ?? 0))
+    ) {
+      best = review
+    }
+  }
+  return best
+}

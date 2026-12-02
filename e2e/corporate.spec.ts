@@ -126,7 +126,12 @@ test('approve, invite, join, pay with the company and invoice it', async ({
 
   // 4. The employee orders and pays with the company account.
   await employee.goto(`/t/${STORE}`)
-  await employee.getByRole('button', { name: /^Ver Baby beef/ }).click()
+  // The seeded store features this dish among its specialties too, so the
+  // page has two ways in to the same product: take the first.
+  await employee
+    .getByRole('button', { name: /^Ver Baby beef/ })
+    .first()
+    .click()
   const drawer = employee.getByRole('dialog')
   await drawer.getByRole('button', { name: /^Agregar · / }).click()
   await expect(drawer).toBeHidden()

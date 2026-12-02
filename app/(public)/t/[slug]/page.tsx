@@ -1,6 +1,11 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
+import {
+  fetchReservationSettings,
+  isReservable,
+} from '@/lib/reservations/server'
 import { storeUrl } from '@/lib/site-url'
+import { normalizeTheme } from '@/lib/theme'
 import { serializeJsonLd, storeJsonLd } from '@/lib/seo/store-jsonld'
 import { Storefront, fetchStore } from './storefront'
 
@@ -27,14 +32,26 @@ export async function generateMetadata({
   // `openGraph.images` is deliberately absent: setting it here would override
   // the generated per-store card in opengraph-image.tsx, which carries the
   // brand colour, the logo and the name instead of a bare cover photo.
+  const theme = normalizeTheme(store.theme)
+  const description =
+    store.description ??
+    theme.hero.tagline ??
+    `${store.name}: mira la carta, reserva tu mesa o pide a domicilio.`
   return {
     title: store.name,
-    description:
-      store.description ?? `Pide en ${store.name}: domicilio, recogida o mesa.`,
+    description,
     // The same storefront answers on `/t/<slug>` and on its subdomain. The
     // canonical is the address the merchant shares from the dashboard, so the
     // links pointing at the store and the URL search engines keep agree.
     alternates: { canonical: canonicalOf(store.slug) },
+    openGraph: {
+      type: 'website',
+      locale: 'es_CO',
+      title: store.name,
+      description,
+      url: canonicalOf(store.slug),
+    },
+    twitter: { card: 'summary_large_image', title: store.name, description },
   }
 }
 
@@ -42,6 +59,9 @@ export default async function StorePage({ params }: StorePageProps) {
   const { slug } = await params
   const store = await fetchStore(slug)
   if (!store) notFound()
+  // Cached per request: the storefront reads the same settings.
+  const reservations = await fetchReservationSettings(store.id)
+  const acceptsReservations = isReservable(store, reservations)
 
   return (
     <>
@@ -50,7 +70,11 @@ export default async function StorePage({ params }: StorePageProps) {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: serializeJsonLd(storeJsonLd(store, canonicalOf(store.slug))),
+          __html: serializeJsonLd(
+            storeJsonLd(store, canonicalOf(store.slug), {
+              acceptsReservations,
+            }),
+          ),
         }}
       />
       <Storefront store={store} />

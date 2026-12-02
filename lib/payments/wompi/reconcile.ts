@@ -81,9 +81,10 @@ export async function reconcileWompiTransaction(
 
   const mapped = mapWompiStatus(transaction.status)
   const applied = await applyGatewayStatus(admin, order, mapped.paymentStatus)
-  if (applied.outcome === 'applied' && applied.reopened) {
-    // Runs after the page response is sent: a late approval put the order
-    // back to `pending`, so the merchant is told about it as a new order.
+  if (applied.outcome === 'applied' && applied.newlyPaid) {
+    // Runs after the page response is sent: the payment of an order waiting
+    // for the restaurant was just confirmed (on time, or late on an order
+    // back to `pending`), so the merchant is told about it as a new order.
     const { store_id: storeId, short_code: shortCode } = order
     const storeName = order.stores?.name ?? 'Tu tienda'
     after(() =>

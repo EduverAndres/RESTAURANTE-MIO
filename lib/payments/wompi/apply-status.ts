@@ -28,6 +28,14 @@ export type ApplyGatewayResult =
        * the merchant as if it were a brand-new order.
        */
       reopened: boolean
+      /**
+       * True when this write is the one that confirmed the payment of an
+       * order still waiting for the restaurant (`pending`, reopened or not):
+       * the moment the merchant hears about it. Only one writer can see it —
+       * the update is conditional on the payment status it read, so the
+       * webhook and the return page racing on the same approval notify once.
+       */
+      newlyPaid: boolean
     }
   | { outcome: 'skipped' }
   | { outcome: 'write_failed' }
@@ -63,7 +71,12 @@ export async function applyGatewayStatus(
     reopened = true
   }
 
-  const { error } = await admin.from('orders').update(patch).eq('id', order.id)
+  const { data, error } = await admin
+    .from('orders')
+    .update(patch)
+    .eq('id', order.id)
+    .eq('payment_status', order.payment_status)
+    .select('id')
   if (error) {
     logger.error(
       'payments.gateway_status.write_failed',
@@ -72,5 +85,19 @@ export async function applyGatewayStatus(
     )
     return { outcome: 'write_failed' }
   }
-  return { outcome: 'applied', reopened }
+  if (!data?.length) {
+    // Another writer (the webhook or the return page) moved the payment
+    // between our read and this write; theirs stands.
+    logger.info('payments.gateway_status.raced', {
+      orderId: order.id,
+      from: order.payment_status,
+      to: paymentStatus,
+    })
+    return { outcome: 'skipped' }
+  }
+  const newlyPaid =
+    paymentStatus === 'paid' &&
+    order.payment_status !== 'paid' &&
+    (patch.status ?? order.status) === 'pending'
+  return { outcome: 'applied', reopened, newlyPaid }
 }

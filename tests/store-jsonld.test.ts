@@ -33,7 +33,7 @@ describe('storeJsonLd', () => {
       url: URL,
       telephone: '+573001112233',
       servesCuisine: 'Parrilla',
-      hasMenu: URL,
+      hasMenu: `${URL}#menu`,
       address: {
         '@type': 'PostalAddress',
         streetAddress: 'Carrera 53 # 79-120, Alto Prado',
@@ -46,6 +46,18 @@ describe('storeJsonLd', () => {
       },
     })
     expect(data.image).toEqual([base.cover_url, base.logo_url])
+    expect(data).not.toHaveProperty('acceptsReservations')
+  })
+
+  it('says a restaurant takes bookings only when it does', () => {
+    expect(
+      storeJsonLd(base, URL, { acceptsReservations: true }).acceptsReservations,
+    ).toBe(true)
+    expect(
+      storeJsonLd({ ...base, category: 'Farmacia' }, URL, {
+        acceptsReservations: true,
+      }),
+    ).not.toHaveProperty('acceptsReservations')
   })
 
   it('never invents a city the store did not write', () => {

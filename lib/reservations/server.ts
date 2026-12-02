@@ -2,8 +2,14 @@ import 'server-only'
 
 import { cache } from 'react'
 import { planHas, planOfStore } from '@/lib/plans'
-import type { ReservationConfig } from '@/lib/reservations/slots'
+import {
+  loadFromRows,
+  type ReservationConfig,
+  type SlotLoad,
+} from '@/lib/reservations/slots'
+import { HOLDING_STATUSES } from '@/lib/reservations/vocabulary'
 import { parseSchedule } from '@/lib/store/hours'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import type { ReservationSettingsRow, Store } from '@/types/app'
 
@@ -54,4 +60,30 @@ export function isReservable(
     planHas(planOfStore(store), 'reservations') &&
     Object.keys(parseSchedule(store.schedule)).length > 0
   )
+}
+
+/**
+ * Covers already held at each start time, from now to the end of the booking
+ * window, so the flow can grey out full slots. Only aggregates leave the
+ * server — start times and party sizes, never who booked — which is why the
+ * read goes through the admin client: reservations are not public.
+ */
+export async function fetchHoldingLoad(
+  storeId: string,
+  config: Pick<ReservationConfig, 'maxDaysAhead'>,
+  now: Date,
+): Promise<SlotLoad[]> {
+  const horizon = new Date(
+    now.getTime() + (config.maxDaysAhead + 2) * 24 * 60 * 60_000,
+  )
+  const { data, error } = await createAdminClient()
+    .from('reservations')
+    .select('starts_at, party_size')
+    .eq('store_id', storeId)
+    .in('status', [...HOLDING_STATUSES])
+    .gte('starts_at', now.toISOString())
+    .lt('starts_at', horizon.toISOString())
+    .limit(5000)
+  if (error) console.error('Failed to read reservation load', error)
+  return loadFromRows(data ?? [])
 }

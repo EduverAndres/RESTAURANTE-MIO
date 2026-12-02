@@ -97,6 +97,12 @@
   --duration-base: 220ms;
   --duration-slow: 300ms;
   --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Stronger curves for the storefront: the built-in keywords are too weak
+     to feel intentional. Named apart from Tailwind's own `--ease-out` so the
+     rest of the app keeps its timing. */
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   /* Marketing motion: scroll reveals, demo loops and marquees. */
   --reveal-shift: 1.5rem;
   --reveal-range: 30vh;
@@ -226,6 +232,16 @@
     var(--store-inner-radius)
   );
   --store-sheet-radius: min(var(--store-radius), 28px);
+
+  /* The brand colour as small text (eyebrows, numerals, captions). The theme
+     audit checks text and the ink on buttons, not a mid-tone brand colour
+     set at 12px, so it is pulled toward the text colour: darker on a light
+     theme, lighter on a dark one, same hue. */
+  --store-primary-ink: color-mix(
+    in oklch,
+    var(--store-primary) 62%,
+    var(--store-text)
+  );
 }
 
 /* ---------------------------------------------------------------------------
@@ -504,7 +520,9 @@
   justify-content: center;
   gap: 0.5rem;
   border: 1px solid transparent;
-  border-radius: var(--radius-store-button, var(--store-button-radius));
+  /* Read where the tenant sets it: `--radius-store-button` is a theme
+     alias resolved on :root, where it always holds the default pill. */
+  border-radius: var(--store-button-radius);
   background-color: var(--store-primary);
   color: var(--store-on-primary);
   font-family: var(--store-font-body);
@@ -512,7 +530,8 @@
   line-height: 1.2;
   transition:
     background-color var(--duration-fast) var(--ease-out-soft),
-    box-shadow var(--duration-fast) var(--ease-out-soft);
+    box-shadow var(--duration-fast) var(--ease-out-soft),
+    transform 160ms var(--ease-out-strong);
 
   &:hover {
     background-color: color-mix(
@@ -520,6 +539,11 @@
       var(--store-primary) 88%,
       var(--store-text)
     );
+  }
+
+  /* The press is answered at once: the interface heard the tap. */
+  &:active:not(:disabled) {
+    transform: scale(0.97);
   }
 }
 
@@ -529,7 +553,9 @@
   justify-content: center;
   gap: 0.5rem;
   border: 1px solid color-mix(in oklch, var(--store-primary) 45%, transparent);
-  border-radius: var(--radius-store-button, var(--store-button-radius));
+  /* Read where the tenant sets it: `--radius-store-button` is a theme
+     alias resolved on :root, where it always holds the default pill. */
+  border-radius: var(--store-button-radius);
   background-color: transparent;
   color: var(--store-primary);
   font-family: var(--store-font-body);
@@ -537,7 +563,8 @@
   line-height: 1.2;
   transition:
     background-color var(--duration-fast) var(--ease-out-soft),
-    border-color var(--duration-fast) var(--ease-out-soft);
+    border-color var(--duration-fast) var(--ease-out-soft),
+    transform 160ms var(--ease-out-strong);
 
   &:hover {
     background-color: color-mix(
@@ -546,6 +573,10 @@
       transparent
     );
     border-color: var(--store-primary);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.97);
   }
 }
 
@@ -2014,4 +2045,196 @@ html[data-text-size='xlarge'] {
   :root:not([data-motion='reduce']) .board-demo-confirmed {
     animation: board-demo-confirmed var(--demo-loop) infinite;
   }
+}
+
+/* ---------------------------------------------------------------------------
+ * Storefront editorial layer
+ *
+ * The pieces every restaurant page shares on top of its theme: the eyebrow
+ * over a section title, the display sizes, the nav underline, the hero's
+ * first-load entrance and the photo hover. All of it reads `--store-*`, so
+ * each merchant's colours and type carry through.
+ *
+ * Motion follows the same rule as the marketing block above: it only exists
+ * under `prefers-reduced-motion: no-preference`, outside the in-app "Reducir
+ * animaciones" switch and outside a theme with `motion: none`. The base rules
+ * are the finished state, so nothing depends on an animation running.
+ * ------------------------------------------------------------------------- */
+
+/* Small caps line over a section title, led by a short rule. */
+@utility store-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  /* Overridable where the eyebrow sits on a photograph. */
+  color: var(--store-eyebrow-color, var(--store-primary-ink));
+  font-family: var(--store-font-body);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  line-height: 1.4;
+  text-transform: uppercase;
+
+  &::before {
+    content: '';
+    width: 1.75rem;
+    height: 1px;
+    flex-shrink: 0;
+    background-color: currentColor;
+    opacity: 0.7;
+  }
+}
+
+/* Section titles: a step above `text-h2`, set in the display face. */
+@utility store-title {
+  font-size: clamp(2rem, 1.25rem + 2.8vw, 3.5rem);
+  line-height: 1.04;
+  text-wrap: balance;
+}
+
+/* The restaurant's name on the cover. */
+@utility store-display {
+  font-size: clamp(3rem, 1.1rem + 7.4vw, 8rem);
+  line-height: 0.92;
+  text-wrap: balance;
+}
+
+/* Header links: a hairline that grows from the left on hover and stays
+   under the section in view. Transform only, so it never moves the text. */
+@utility store-nav-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: color-mix(in oklch, var(--store-text) 78%, transparent);
+  font-size: var(--text-small);
+  font-weight: 500;
+  transition: color var(--duration-fast) ease;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0.6rem;
+    height: 1px;
+    background-color: var(--store-primary);
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 220ms var(--ease-out-strong);
+  }
+
+  &:hover,
+  &[aria-current='true'] {
+    color: var(--store-text);
+  }
+
+  &:hover::after,
+  &[aria-current='true']::after {
+    transform: scaleX(1);
+  }
+}
+
+/* A hairline in the theme's ink, for editorial dividers. */
+@utility store-rule {
+  border-color: rgb(var(--store-text-rgb) / 0.12);
+}
+
+/* Photo inside a hover target: a slow, small push-in. Tailwind's `hover:`
+   variants only fire on devices that can hover, so a tap never leaves a
+   photo stuck zoomed on a phone. */
+.store-zoom {
+  /* Tailwind's `scale-*` writes the `scale` property, not `transform`. */
+  transition:
+    scale 900ms var(--ease-out-strong),
+    transform 900ms var(--ease-out-strong);
+}
+
+@keyframes store-hero-settle {
+  from {
+    transform: scale(1.06);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes store-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--store-rise-shift, 14px));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  /* The cover photo settles once, on arrival: a page is opened a few times
+     a day at most, and the movement draws the eye to the name. */
+  :root:not([data-motion='reduce'])
+    [data-store-theme][data-store-motion='full']
+    .store-hero-media {
+    animation: store-hero-settle 1600ms var(--ease-out-strong) both;
+  }
+
+  /* Hero copy rises in order — eyebrow, name, slogan, buttons — with short,
+     uneven gaps. Interaction is never blocked: everything is clickable from
+     the first frame. */
+  :root:not([data-motion='reduce'])
+    [data-store-theme]:not([data-store-motion='none'])
+    .store-rise {
+    animation: store-rise 640ms var(--ease-out-strong) both;
+    animation-delay: var(--store-rise-delay, 0ms);
+  }
+
+  :root:not([data-motion='reduce'])
+    [data-store-theme][data-store-motion='subtle']
+    .store-rise {
+    --store-rise-shift: 6px;
+  }
+}
+
+/* `motion: none` also stops the scroll reveals, which are scroll-driven and
+   ignore the duration override above. */
+[data-store-theme][data-store-motion='none'] :is(.reveal, .reveal-line) {
+  animation: none !important;
+}
+
+/* Gallery viewer (components/store/sections/gallery-grid.tsx). Rendered in a
+   portal, outside the storefront wrapper, so it carries its own neutral skin.
+   Opening eases in; closing is quicker, because the visitor already decided. */
+@keyframes store-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes store-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes store-lightbox-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+.store-lightbox-overlay[data-state='open'] {
+  animation: store-fade-in 220ms var(--ease-out-strong);
+}
+
+.store-lightbox-overlay[data-state='closed'] {
+  animation: store-fade-out 160ms ease-out;
+}
+
+.store-lightbox[data-state='open'] {
+  animation: store-lightbox-in 260ms var(--ease-out-strong);
+}
+
+.store-lightbox[data-state='closed'] {
+  animation: store-fade-out 160ms ease-out;
 }

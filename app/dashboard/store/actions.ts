@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { cookies } from 'next/headers'
 import { after } from 'next/server'
+import { resolveUserRole } from '@/lib/auth/resolve-role'
 import { ACTIVE_STORE_COOKIE, isUuid } from '@/lib/dashboard/active-store'
 import { secureCookieFlag } from '@/lib/http/secure-cookie'
 import { storeRegisteredNotification } from '@/lib/notifications/messages'
@@ -16,6 +17,7 @@ import {
   MAX_ASSET_BYTES,
   STORE_ASSET_KINDS,
   assetObjectPath,
+  linkedAssetColumn,
   createStoreSchema,
   storeSettingsSchema,
   type CreateStoreInput,
@@ -102,6 +104,15 @@ export async function createStore(
     data: { user },
   } = await supabase.auth.getUser()
   if (!user) return { ok: false, error: SESSION_EXPIRED }
+  // Only a merchant account (or an admin) opens a store; the insert policy
+  // says the same, this just answers in words instead of a policy error.
+  const role = await resolveUserRole(supabase, user)
+  if (role !== 'merchant' && role !== 'admin') {
+    return {
+      ok: false,
+      error: 'Solo una cuenta de comercio puede crear una tienda.',
+    }
+  }
 
   // A new store starts from the look that fits its category, so the
   // merchant sees a finished storefront before designing anything. It is an
@@ -226,7 +237,11 @@ function isAssetKind(value: unknown): value is StoreAssetKind {
   )
 }
 
-/** Uploads a logo or cover to `store-assets/${storeId}/…` and links it. */
+/**
+ * Uploads a store image to `store-assets/${storeId}/…`. A logo or cover is
+ * also linked to its `stores` column; a section photo is returned for the
+ * theme editor to place.
+ */
 export async function uploadStoreAsset(
   formData: FormData,
 ): Promise<Result<{ url: string }>> {
@@ -277,9 +292,15 @@ export async function uploadStoreAsset(
   }
 
   const url = bucket.getPublicUrl(path).data.publicUrl
+
+  // Section photos are only referenced from the theme, saved by the editor;
+  // the store row has no column for them.
+  const column = linkedAssetColumn(kind)
+  if (!column) return { ok: true, url }
+
   const { error: updateError } = await supabase
     .from('stores')
-    .update(kind === 'logo' ? { logo_url: url } : { cover_url: url })
+    .update(column === 'logo_url' ? { logo_url: url } : { cover_url: url })
     .eq('id', storeId)
     .eq('owner_id', user.id)
   if (updateError) {

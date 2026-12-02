@@ -4,6 +4,8 @@ import {
   etaFromRoute,
   formatClock,
   formatEta,
+  isFreshPosition,
+  ONLINE_POSITION_MAX_AGE_MS,
   shouldPublishPosition,
 } from '@/lib/courier/eta'
 
@@ -103,5 +105,24 @@ describe('formatClock', () => {
   it('returns null for missing or invalid values', () => {
     expect(formatClock(null)).toBeNull()
     expect(formatClock('not a date')).toBeNull()
+  })
+})
+
+describe('isFreshPosition', () => {
+  const now = new Date('2026-12-02T15:00:00Z')
+
+  it('accepts a position published in the last three minutes', () => {
+    expect(isFreshPosition('2026-12-02T14:59:30Z', now)).toBe(true)
+    expect(isFreshPosition('2026-12-02T14:57:00Z', now)).toBe(true)
+  })
+
+  it('refuses an older one, a missing one and a malformed one', () => {
+    expect(isFreshPosition('2026-12-02T14:56:59Z', now)).toBe(false)
+    expect(isFreshPosition(null, now)).toBe(false)
+    expect(isFreshPosition('ayer', now)).toBe(false)
+  })
+
+  it('uses a three minute window', () => {
+    expect(ONLINE_POSITION_MAX_AGE_MS).toBe(180_000)
   })
 })

@@ -78,6 +78,9 @@ server {
     listen 80;
     server_name <tu-dominio> www.<tu-dominio>;
 
+    # Documentos del domiciliario de hasta 5 MB (por defecto nginx corta en 1 MB).
+    client_max_body_size 6m;
+
     location / {
         proxy_pass http://127.0.0.1:3000;
         proxy_http_version 1.1;

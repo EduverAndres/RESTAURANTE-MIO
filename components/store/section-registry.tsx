@@ -1,8 +1,11 @@
 import { HeroSection } from '@/components/store/hero'
 import { MenuSkeleton } from '@/components/store/menu-skeleton'
+import { ExperienceSection } from '@/components/store/sections/experience-section'
 import { FeaturedSection } from '@/components/store/sections/featured-section'
+import { GallerySection } from '@/components/store/sections/gallery-section'
 import { InfoSection } from '@/components/store/sections/info-section'
 import { MenuSection } from '@/components/store/sections/menu-section'
+import { ReservationsSection } from '@/components/store/sections/reservations-section'
 import { ReviewsSection } from '@/components/store/sections/reviews-section'
 import { SocialSection } from '@/components/store/sections/social-section'
 import { StorySection } from '@/components/store/sections/story-section'
@@ -24,8 +27,11 @@ const SECTIONS: Record<ThemeSection, SectionComponent> = {
   featured: FeaturedSection,
   story: StorySection,
   menu: MenuSection,
+  experience: ExperienceSection,
+  gallery: GallerySection,
   info: InfoSection,
   reviews: ReviewsSection,
+  reservations: ReservationsSection,
   social: SocialSection,
 }
 
@@ -75,6 +81,8 @@ export function SectionFallback({
       return <Band className="h-80" />
     case 'reviews':
       return <Band className="h-72" />
+    case 'reservations':
+      return <Band className="h-[36rem]" />
     default:
       return null
   }

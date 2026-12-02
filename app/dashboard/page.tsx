@@ -7,29 +7,47 @@ import {
   startOfLocalDay,
   type BoardOrder,
 } from '@/lib/orders/kanban'
+import { firstNameOnly } from '@/lib/reviews/dish-rating'
 import { createClient } from '@/lib/supabase/server'
 import { throwOnQueryError } from '@/lib/supabase/query-error'
 
 export const metadata: Metadata = { title: 'Pedidos' }
 export const dynamic = 'force-dynamic'
 
+const BOARD_SELECT =
+  'id, short_code, status, type, table_number, total, payment_status, payment_method, notes, created_at, courier_id, customer:profiles!orders_customer_id_fkey(full_name), courier:profiles!orders_courier_id_fkey(full_name), order_items(name_snapshot, quantity)'
+
+/** Today's closed orders shown under the board; active ones are all shown. */
+const HISTORY_LIMIT = 100
+
 async function fetchBoardOrders(storeId: string): Promise<BoardOrder[]> {
   const supabase = await createClient()
   const since = startOfLocalDay(new Date()).toISOString()
   const terminal = TERMINAL_STATUSES.map((status) => `"${status}"`).join(',')
-  const { data, error } = await supabase
-    .from('orders')
-    .select(
-      'id, short_code, status, type, table_number, total, payment_status, payment_method, notes, created_at, customer:profiles!orders_customer_id_fkey(full_name), order_items(name_snapshot, quantity)',
-    )
-    .eq('store_id', storeId)
-    .or(`status.not.in.(${terminal}),created_at.gte.${since}`)
-    .order('created_at', { ascending: true })
-    .limit(200)
+  // Two reads: every active order, however many, and the latest closed ones
+  // of the day. One capped query sorted oldest first used to drop the
+  // newest orders on a busy day.
+  const [active, history] = await Promise.all([
+    supabase
+      .from('orders')
+      .select(BOARD_SELECT)
+      .eq('store_id', storeId)
+      .not('status', 'in', `(${terminal})`)
+      .order('created_at', { ascending: true }),
+    supabase
+      .from('orders')
+      .select(BOARD_SELECT)
+      .eq('store_id', storeId)
+      .in('status', [...TERMINAL_STATUSES])
+      .gte('created_at', since)
+      .order('created_at', { ascending: false })
+      .limit(HISTORY_LIMIT),
+  ])
   // An empty board must mean "no orders", never "the read failed".
-  throwOnQueryError(error, 'merchant order board')
+  throwOnQueryError(active.error, 'merchant order board')
+  throwOnQueryError(history.error, 'merchant order history')
 
-  return (data ?? []).map((order) => ({
+  return [...(active.data ?? []), ...(history.data ?? [])].map((order) => ({
     id: order.id,
     short_code: order.short_code,
     status: order.status,
@@ -41,6 +59,8 @@ async function fetchBoardOrders(storeId: string): Promise<BoardOrder[]> {
     notes: order.notes,
     created_at: order.created_at,
     customer_name: order.customer?.full_name ?? null,
+    courier_id: order.courier_id,
+    courier_name: firstNameOnly(order.courier?.full_name),
     items: order.order_items.map((item) => ({
       name: item.name_snapshot,
       quantity: item.quantity,

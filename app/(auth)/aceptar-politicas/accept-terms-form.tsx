@@ -8,6 +8,7 @@ import { acceptLegalTerms } from '../actions'
 import { ConsentCheckbox } from '@/components/legal/consent-checkbox'
 import { Button } from '@/components/ui/button'
 import { LEGAL_DOCUMENTS } from '@/lib/legal/consent'
+import { SignOutForm } from '@/components/auth/sign-out-form'
 
 export function AcceptTermsForm({
   next,
@@ -96,7 +97,7 @@ export function AcceptTermsForm({
         </Button>
       </form>
 
-      <form action="/auth/sign-out" method="post">
+      <SignOutForm>
         <Button
           type="submit"
           variant="ghost"
@@ -104,7 +105,7 @@ export function AcceptTermsForm({
         >
           No acepto, cerrar sesión
         </Button>
-      </form>
+      </SignOutForm>
     </div>
   )
 }

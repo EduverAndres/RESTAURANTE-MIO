@@ -8,24 +8,41 @@ interface Written {
   value: string
 }
 
-/** Minimal service-role client: records the update chain and returns `error`. */
-function fakeAdmin(error: { message: string } | null = null) {
+/**
+ * Minimal service-role client: records the update and its filters, and
+ * answers `error`, or no row when another writer got there first (`raced`).
+ */
+function fakeAdmin(
+  error: { message: string } | null = null,
+  { raced = false }: { raced?: boolean } = {},
+) {
   const writes: Written[] = []
+  const filters: [string, unknown][] = []
   const admin = {
     from() {
       return {
         update(payload: Record<string, unknown>) {
-          return {
-            eq: async (_column: string, value: string) => {
-              writes.push({ payload, value })
-              return { error }
+          const chain = {
+            eq: (column: string, value: string) => {
+              filters.push([column, value])
+              if (column === 'id') writes.push({ payload, value })
+              return chain
             },
+            select: async () => ({
+              data: error || raced ? [] : [{ id: 'order-1' }],
+              error,
+            }),
           }
+          return chain
         },
       }
     },
   }
-  return { admin: admin as unknown as SupabaseClient<Database>, writes }
+  return {
+    admin: admin as unknown as SupabaseClient<Database>,
+    writes,
+    filters,
+  }
 }
 
 afterEach(() => {
@@ -40,10 +57,52 @@ describe('applyGatewayStatus', () => {
       { id: 'order-1', status: 'pending', payment_status: 'pending' },
       'paid',
     )
-    expect(result).toEqual({ outcome: 'applied', reopened: false })
+    expect(result).toEqual({
+      outcome: 'applied',
+      reopened: false,
+      newlyPaid: true,
+    })
     expect(writes).toEqual([
       { payload: { payment_status: 'paid' }, value: 'order-1' },
     ])
+  })
+
+  it('writes only over the payment status it read', async () => {
+    const { admin, filters } = fakeAdmin()
+    await applyGatewayStatus(
+      admin,
+      { id: 'order-1', status: 'pending', payment_status: 'pending' },
+      'paid',
+    )
+    expect(filters).toEqual([
+      ['id', 'order-1'],
+      ['payment_status', 'pending'],
+    ])
+  })
+
+  it('lets the first of two racing writers win, so the merchant hears once', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {})
+    const { admin } = fakeAdmin(null, { raced: true })
+    const result = await applyGatewayStatus(
+      admin,
+      { id: 'order-1', status: 'pending', payment_status: 'pending' },
+      'paid',
+    )
+    expect(result).toEqual({ outcome: 'skipped' })
+  })
+
+  it('does not announce a payment that was already confirmed', async () => {
+    const { admin } = fakeAdmin()
+    const result = await applyGatewayStatus(
+      admin,
+      { id: 'order-1', status: 'pending', payment_status: 'paid' },
+      'paid',
+    )
+    expect(result).toEqual({
+      outcome: 'applied',
+      reopened: false,
+      newlyPaid: false,
+    })
   })
 
   it('reopens an auto-cancelled order when a late approval arrives', async () => {
@@ -53,7 +112,11 @@ describe('applyGatewayStatus', () => {
       { id: 'order-1', status: 'cancelled', payment_status: 'failed' },
       'paid',
     )
-    expect(result).toEqual({ outcome: 'applied', reopened: true })
+    expect(result).toEqual({
+      outcome: 'applied',
+      reopened: true,
+      newlyPaid: true,
+    })
     expect(writes).toEqual([
       {
         payload: { payment_status: 'paid', status: 'pending' },
@@ -69,7 +132,12 @@ describe('applyGatewayStatus', () => {
       { id: 'order-1', status: 'delivered', payment_status: 'pending' },
       'paid',
     )
-    expect(result).toEqual({ outcome: 'applied', reopened: false })
+    // Not waiting for the restaurant any more: nobody to tell.
+    expect(result).toEqual({
+      outcome: 'applied',
+      reopened: false,
+      newlyPaid: false,
+    })
     expect(writes).toEqual([
       { payload: { payment_status: 'paid' }, value: 'order-1' },
     ])

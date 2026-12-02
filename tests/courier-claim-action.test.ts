@@ -5,9 +5,18 @@ vi.mock('server-only', () => ({}))
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }))
 vi.mock('next/server', () => ({ after: () => {} }))
 vi.mock('@/lib/push/send', () => ({ sendPushToUsers: async () => {} }))
+// A courier who is online: their last fix reached the server a moment ago.
+let position: { updatedAt: string } | null = null
 vi.mock('@/lib/courier/server', () => ({
   fetchAddressesById: async () => new Map(),
-  fetchCourierPosition: async () => null,
+  fetchCourierPosition: async () =>
+    position && {
+      lat: 11,
+      lng: -74.8,
+      heading: null,
+      accuracyM: 10,
+      ...position,
+    },
 }))
 vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => {
@@ -28,7 +37,7 @@ const APPROVED = {
   soat_expires_on: null,
 }
 let courierProfile: Record<string, unknown> | null = APPROVED
-let claimError: { message: string } | null = null
+let claimError: { message: string; code?: string } | null = null
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user: { id: 'user-1' } } }) },
@@ -63,6 +72,7 @@ describe('claimOrder', () => {
     tablesTouched.length = 0
     courierProfile = APPROVED
     claimError = null
+    position = { updatedAt: new Date().toISOString() }
   })
 
   // /courier is open to admins, whose RLS lets them update any order: their
@@ -116,5 +126,34 @@ describe('claimOrder', () => {
     expect(!result.ok && result.error).toMatch(
       /efectivo pendiente por consignar/,
     )
+  })
+
+  // Taking an order means being online: the customer will look for the
+  // courier on the map. No fresh fix, no claim — and the order is untouched.
+  it('asks a courier who is offline to go online first', async () => {
+    role = 'courier'
+    position = null
+    const { claimOrder } = await import('@/app/courier/actions')
+    const result = await claimOrder(ORDER_ID)
+    expect(!result.ok && result.error).toMatch(/En línea/)
+    expect(tablesTouched).toEqual(['courier_profiles'])
+  })
+
+  it('refuses a position older than three minutes', async () => {
+    role = 'courier'
+    position = { updatedAt: new Date(Date.now() - 4 * 60_000).toISOString() }
+    const { claimOrder } = await import('@/app/courier/actions')
+    const result = await claimOrder(ORDER_ID)
+    expect(!result.ok && result.error).toMatch(/En línea/)
+  })
+
+  // guard_order_transition refuses what the pool no longer offers, e.g. an
+  // online payment still unconfirmed.
+  it('explains a claim the database refused', async () => {
+    role = 'courier'
+    claimError = { message: 'Este pedido ya no se puede tomar', code: '42501' }
+    const { claimOrder } = await import('@/app/courier/actions')
+    const result = await claimOrder(ORDER_ID)
+    expect(!result.ok && result.error).toMatch(/ya no está disponible/)
   })
 })

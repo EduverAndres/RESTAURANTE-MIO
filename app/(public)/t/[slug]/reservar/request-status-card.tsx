@@ -33,6 +33,8 @@ interface Props {
   headingRef: RefObject<HTMLHeadingElement | null>
   /** Back to the form, to pick another time once this one no longer stands. */
   onRebook: () => void
+  /** Inside a section that already owns the h2: the title becomes an h3. */
+  nested?: boolean
 }
 
 interface Answer {
@@ -68,7 +70,9 @@ export function RequestStatusCard({
   durationMinutes,
   headingRef,
   onRebook,
+  nested = false,
 }: Props) {
+  const Heading = nested ? 'h3' : 'h2'
   const supabase = useMemo(() => createClient(), [])
   const [answer, setAnswer] = useState<Answer>({
     status: 'pending',
@@ -149,14 +153,14 @@ export function RequestStatusCard({
         <Icon aria-hidden="true" className="size-8" />
       </div>
       <div aria-live="polite" className="space-y-2">
-        <h2
+        <Heading
           id="reserva-lista"
           ref={headingRef}
           tabIndex={-1}
           className="font-display text-2xl font-semibold outline-none"
         >
           {copy.title}
-        </h2>
+        </Heading>
         <p className="text-muted-foreground text-pretty">{copy.body}</p>
         <p className="text-sm">
           Código de reserva:{' '}

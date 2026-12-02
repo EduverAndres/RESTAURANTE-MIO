@@ -10,14 +10,12 @@ import { StoreThemeScope } from '@/components/store/store-theme-scope'
 import { Button } from '@/components/ui/button'
 import { getCurrentUser } from '@/lib/auth'
 import {
+  fetchHoldingLoad,
   fetchReservationSettings,
   isReservable,
   toReservationConfig,
 } from '@/lib/reservations/server'
-import { loadFromRows } from '@/lib/reservations/slots'
-import { HOLDING_STATUSES } from '@/lib/reservations/vocabulary'
 import { fetchStore } from '@/lib/store/data'
-import { createAdminClient } from '@/lib/supabase/admin'
 import { resolveStoreTheme } from '@/lib/theme/resolve'
 import type { Store, StoreTheme } from '@/types/app'
 
@@ -152,20 +150,8 @@ export default async function ReservePage({ params, searchParams }: PageProps) {
 
   const config = toReservationConfig(settings)
   const now = new Date()
-  const horizon = new Date(
-    now.getTime() + (config.maxDaysAhead + 2) * 24 * 60 * 60_000,
-  )
-  // Only aggregates leave the server: start times and party sizes, never
-  // who booked.
-  const [{ data: holding }, current] = await Promise.all([
-    createAdminClient()
-      .from('reservations')
-      .select('starts_at, party_size')
-      .eq('store_id', store.id)
-      .in('status', [...HOLDING_STATUSES])
-      .gte('starts_at', now.toISOString())
-      .lt('starts_at', horizon.toISOString())
-      .limit(5000),
+  const [load, current] = await Promise.all([
+    fetchHoldingLoad(store.id, config, now),
     getCurrentUser(),
   ])
 
@@ -185,7 +171,7 @@ export default async function ReservePage({ params, searchParams }: PageProps) {
             }}
             schedule={store.schedule}
             config={config}
-            load={loadFromRows(holding ?? [])}
+            load={load}
             policy={settings.policy_text}
             nowIso={now.toISOString()}
             userId={current?.user.id ?? null}

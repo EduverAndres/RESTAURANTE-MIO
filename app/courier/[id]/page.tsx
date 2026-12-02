@@ -6,6 +6,7 @@ import { AdvanceOrderButton } from '@/components/courier/advance-order-button'
 import { CourierOrderDetails } from '@/components/courier/courier-order-details'
 import { CourierOrderLive } from '@/components/courier/courier-order-live'
 import { CourierOrderMap } from '@/components/courier/courier-order-map'
+import { OnlineSwitch } from '@/components/courier/online-switch'
 import { OrderStatusBadge } from '@/components/orders/order-status-badge'
 import { requireRole } from '@/lib/auth'
 import { formatEta } from '@/lib/courier/eta'
@@ -59,7 +60,10 @@ export default async function CourierOrderPage({
   params,
 }: CourierOrderPageProps) {
   const { id } = await params
-  const { user } = await requireRole(['courier', 'admin'], `/courier/${id}`)
+  const { user, role } = await requireRole(
+    ['courier', 'admin'],
+    `/courier/${id}`,
+  )
   const order = await fetchAssignedOrder(id, user.id)
   if (!order) notFound()
 
@@ -119,6 +123,10 @@ export default async function CourierOrderPage({
 
       <div className="grid gap-8 lg:grid-cols-[1.1fr_1fr]">
         <div className="space-y-4">
+          {/* The customer follows this ride on a map: the switch is here too,
+              so a courier who opened the delivery offline can fix it without
+              going back. Same state as the board's (courier layout). */}
+          {!finished && role === 'courier' ? <OnlineSwitch /> : null}
           <CourierOrderMap
             courierId={user.id}
             status={order.status}
@@ -144,7 +152,9 @@ export default async function CourierOrderPage({
             storeAddress={order.stores?.address ?? null}
             storeWhatsApp={order.stores?.whatsapp_phone ?? null}
             customerName={order.customer?.full_name ?? null}
-            customerPhone={order.customer?.phone ?? null}
+            // Once the delivery is closed the courier has no reason to keep
+            // calling the customer: the number stays with the open order.
+            customerPhone={finished ? null : (order.customer?.phone ?? null)}
             addressLine={formatAddressLine(address)}
             addressLabel={address?.label ?? null}
             items={order.order_items ?? []}
