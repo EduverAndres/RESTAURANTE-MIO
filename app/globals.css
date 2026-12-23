@@ -731,22 +731,20 @@
 /* ---------------------------------------------------------------------------
  * Storefront light / dark
  *
- * A theme with mode "auto" follows the visitor's system setting, and the
+ * A theme with mode "auto" follows the site's own light or dark, and the
  * header toggle pins a choice on the wrapper. Only the neutrals move: the
  * brand colours a merchant chose stay exactly as they set them. The `*-rgb`
  * companions are restated because `rgb(var(--x) / a)` cannot read a hex.
  * ------------------------------------------------------------------------- */
-@media (prefers-color-scheme: dark) {
-  [data-store-theme][data-store-scheme='auto'] {
-    --store-background: color-mix(in oklch, var(--store-primary) 6%, #0e0d0b);
-    --store-background-rgb: 14 13 11;
-    --store-surface: color-mix(in oklch, var(--store-primary) 8%, #161412);
-    --store-surface-rgb: 22 20 18;
-    --store-text: #f3efe8;
-    --store-text-rgb: 243 239 232;
-    --shadow-hairline: rgba(0, 0, 0, 0.55);
-    --shadow-ambient: rgba(0, 0, 0, 0.45);
-  }
+.dark [data-store-theme][data-store-scheme='auto'] {
+  --store-background: color-mix(in oklch, var(--store-primary) 6%, #0e0d0b);
+  --store-background-rgb: 14 13 11;
+  --store-surface: color-mix(in oklch, var(--store-primary) 8%, #161412);
+  --store-surface-rgb: 22 20 18;
+  --store-text: #f3efe8;
+  --store-text-rgb: 243 239 232;
+  --shadow-hairline: rgba(0, 0, 0, 0.55);
+  --shadow-ambient: rgba(0, 0, 0, 0.45);
 }
 
 [data-store-theme][data-store-scheme='dark'] {

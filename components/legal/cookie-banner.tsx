@@ -194,7 +194,7 @@ export function CookieBanner() {
             'grid gap-2',
             configuring
               ? 'sm:grid-cols-2'
-              : 'grid-cols-2 *:last:col-span-2 sm:grid-cols-3 sm:*:last:col-span-1',
+              : 'grid-cols-2 *:first:col-span-2 sm:grid-cols-3 sm:*:first:col-span-1',
           )}
         >
           {configuring ? (
