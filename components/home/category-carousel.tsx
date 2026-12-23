@@ -1,36 +1,11 @@
 'use client'
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { iconForCategory } from '@/lib/marketplace/category-icons'
 import { cn } from '@/lib/utils'
 
 export interface CategoryChip {
   name: string
   count: number
-}
-
-/**
- * The icon lives in its own tinted medallion rather than sitting inline with
- * the text: at a glance the row reads as a strip of pictures, which is what
- * makes it scannable while scrolling, and the label underneath is what makes
- * it usable when the picture means nothing to you. Decorative: the category
- * name carries the meaning.
- */
-function Glyph({ name, active }: { name: string; active: boolean }) {
-  const Icon = iconForCategory(name)
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        'grid size-8 shrink-0 place-items-center rounded-full',
-        active
-          ? 'bg-background/15 text-background'
-          : 'bg-primary/10 text-primary-on-tint',
-      )}
-    >
-      <Icon className="size-4" strokeWidth={1.75} />
-    </span>
-  )
 }
 
 export function CategoryCarousel({
@@ -69,7 +44,7 @@ export function CategoryCarousel({
           'rounded-pill h-12 px-5 text-sm font-medium transition-colors',
           selected === null
             ? 'bg-foreground text-background'
-            : 'bg-card text-foreground shadow-1 ring-foreground/10 hover:bg-muted ring-1',
+            : 'bg-card text-foreground ring-input hover:bg-muted ring-1',
         )}
       >
         Todo
@@ -83,13 +58,12 @@ export function CategoryCarousel({
             aria-pressed={active}
             onClick={() => select(active ? null : category.name)}
             className={cn(
-              'rounded-pill flex h-12 items-center gap-2 pr-4 pl-2 text-sm font-medium transition-colors',
+              'rounded-pill flex h-12 items-center gap-2 px-4 text-sm font-medium transition-colors',
               active
                 ? 'bg-foreground text-background'
-                : 'bg-card text-foreground shadow-1 ring-foreground/10 hover:bg-muted ring-1',
+                : 'bg-card text-foreground ring-input hover:bg-muted ring-1',
             )}
           >
-            <Glyph name={category.name} active={active} />
             {category.name}
             <span
               className={cn(

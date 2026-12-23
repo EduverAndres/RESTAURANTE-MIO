@@ -12,7 +12,7 @@ import type { ScheduleDay, StoreSchedule, WeekDay } from '@/types/app'
 // Catalogue data
 // ---------------------------------------------------------------------------
 
-/** Curated categories; each has an icon in `lib/marketplace/category-icons.ts`. */
+/** Curated categories. */
 export const STORE_CATEGORIES = [
   'Parrilla',
   'Saludable',

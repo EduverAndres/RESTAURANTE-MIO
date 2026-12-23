@@ -22,7 +22,7 @@ export default function MarketingLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="border-border/60 surface-glass sticky top-0 z-40 border-b">
+      <header className="border-border bg-background sticky top-0 z-40 border-b">
         {/* First stop for a keyboard user: hidden until focused, it jumps
             past the header to the page's own content. */}
         <a

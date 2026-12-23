@@ -62,13 +62,10 @@ export function HowItWorks() {
     <section
       id="como-funciona"
       aria-labelledby="como-funciona-title"
-      className="border-border/60 bg-secondary/40 scroll-mt-24 border-t"
+      className="bg-secondary scroll-mt-16"
     >
       <div className="container-page py-section space-y-8">
-        <div className="reveal max-w-2xl space-y-3">
-          <p className="text-primary-on-tint text-xs font-semibold tracking-wide uppercase">
-            Así de fácil
-          </p>
+        <div className="max-w-2xl">
           <h2
             id="como-funciona-title"
             className="text-h1 font-display font-semibold"

@@ -64,7 +64,7 @@ export default async function OwnerLandingPage() {
       <section
         id="calculadora"
         aria-labelledby="calculadora-title"
-        className="border-border/60 bg-secondary/40 scroll-mt-24 border-t"
+        className="border-border/60 bg-secondary scroll-mt-24 border-t"
       >
         <div className="container-page py-section space-y-8">
           <Reveal className="max-w-2xl space-y-3">
@@ -102,11 +102,11 @@ export default async function OwnerLandingPage() {
               <Reveal
                 as="li"
                 key={step.title}
-                className="rounded-card bg-card shadow-1 p-card space-y-2"
+                className="border-foreground space-y-2 border-t pt-4"
               >
                 <span
                   aria-hidden="true"
-                  className="rounded-control bg-primary/10 font-display text-primary-on-tint flex size-10 items-center justify-center text-lg font-semibold tabular-nums"
+                  className="text-h2 font-display block font-semibold tabular-nums"
                 >
                   {index + 1}
                 </span>
@@ -123,10 +123,7 @@ export default async function OwnerLandingPage() {
         </div>
       </section>
 
-      <section
-        aria-labelledby="probar-title"
-        className="border-border/60 bg-secondary/40 border-t"
-      >
+      <section aria-labelledby="probar-title" className="surface-ink border-t">
         <div className="container-page py-section">
           <Reveal className="mx-auto max-w-2xl space-y-4 text-center">
             <h2

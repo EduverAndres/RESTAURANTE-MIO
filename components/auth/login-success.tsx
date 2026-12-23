@@ -124,16 +124,12 @@ export function WelcomeOverlay({
       data-role={role ?? 'customer'}
       data-scene={scene}
       className={`${leaving ? 'animate-success-out' : 'animate-success-fade'} bg-background fixed inset-0 z-[100] grid place-items-center px-6`}
-      style={{
-        backgroundImage:
-          'radial-gradient(circle at 50% 42%, color-mix(in oklch, var(--primary) 12%, transparent), transparent 60%)',
-      }}
     >
       <div className="flex w-full max-w-sm flex-col items-center gap-5 text-center">
         <Scene />
         <p className="animate-welcome-brand font-display font-display-soft text-foreground text-4xl font-semibold tracking-tight lowercase sm:text-5xl">
           {APP_NAME}
-          <span className="text-primary">.</span>
+          <span className="text-brand">.</span>
         </p>
         <p className="animate-welcome-phrase text-muted-foreground text-lg text-balance sm:text-xl">
           {phrase}

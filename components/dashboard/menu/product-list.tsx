@@ -82,7 +82,7 @@ export function ProductList({
                 !product.is_available && 'opacity-60',
               )}
             >
-              <div className="bg-muted relative size-14 shrink-0 overflow-hidden rounded-[10px]">
+              <div className="bg-muted rounded-control relative size-14 shrink-0 overflow-hidden">
                 {product.image_url ? (
                   <Image
                     src={product.image_url}

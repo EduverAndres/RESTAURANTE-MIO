@@ -18,6 +18,7 @@ import { requireUser } from '@/lib/auth'
 import { pushConfigured } from '@/lib/env.server'
 import { formatCOP } from '@/lib/format'
 import { ORDER_TYPE_LABELS, ROLE_LABELS } from '@/lib/orders/status'
+import { cardSkin } from '@/lib/theme/card-skin'
 import { createClient } from '@/lib/supabase/server'
 import { SignOutForm } from '@/components/auth/sign-out-form'
 
@@ -54,7 +55,7 @@ export default async function AccountPage() {
       supabase
         .from('favorites')
         .select(
-          'stores(id, slug, name, category, cover_url, rating_avg, rating_count, prep_time_min, delivery_fee, is_open)',
+          'stores(id, slug, name, category, cover_url, rating_avg, rating_count, prep_time_min, delivery_fee, is_open, theme)',
         )
         .eq('user_id', user.id),
     ])
@@ -73,6 +74,7 @@ export default async function AccountPage() {
   const favoriteStores = (favorites ?? [])
     .map((row) => row.stores)
     .filter((store): store is NonNullable<typeof store> => store !== null)
+    .map(({ theme, ...store }) => ({ ...store, skin: cardSkin(theme) }))
 
   return (
     <div className="container-page space-y-10 py-10">

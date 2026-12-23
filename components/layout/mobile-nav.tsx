@@ -44,7 +44,7 @@ export function MobileNav() {
   return (
     <nav
       aria-label="Navegación móvil"
-      className="border-border/60 bg-background/90 fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
+      className="border-border bg-background fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       <ul className="grid grid-cols-5">
         {ITEMS.map(({ href, label, icon: Icon, match }) => {

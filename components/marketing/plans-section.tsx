@@ -37,9 +37,6 @@ export async function PlansSection() {
     >
       <div className="container-page py-section space-y-10">
         <div className="max-w-2xl space-y-3">
-          <p className="text-primary-on-tint text-xs font-semibold tracking-wide uppercase">
-            Planes
-          </p>
           <h2 id="planes-title" className="text-h1 font-display font-semibold">
             Empieza gratis. Paga solo cuando vendes.
           </h2>
@@ -49,7 +46,7 @@ export async function PlansSection() {
           </p>
         </div>
 
-        <div className="rounded-card border-border bg-card shadow-1 overflow-x-auto border">
+        <div className="rounded-card border-border bg-card overflow-x-auto border">
           <table className="w-full text-sm">
             <caption className="sr-only">Comisión por pedido</caption>
             <thead>
@@ -88,9 +85,7 @@ export async function PlansSection() {
               key={plan}
               className={cn(
                 'rounded-card bg-card p-card flex flex-col gap-5 border',
-                plan === 'vip'
-                  ? 'border-primary/40 shadow-2'
-                  : 'border-border shadow-1',
+                plan === 'vip' ? 'border-primary' : 'border-border',
               )}
             >
               <div className="space-y-1">
@@ -140,7 +135,7 @@ export async function PlansSection() {
           ))}
         </ul>
 
-        <div className="rounded-card bg-primary/10 flex flex-wrap items-center justify-between gap-4 p-5">
+        <div className="rounded-card bg-secondary flex flex-wrap items-center justify-between gap-4 p-5">
           <p className="max-w-2xl text-sm text-pretty">
             <strong>Negocios fundadores:</strong> los primeros negocios en
             unirse tienen {FOUNDER_DAYS} días de VIP gratis y 0 % de comisión.

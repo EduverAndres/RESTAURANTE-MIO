@@ -70,19 +70,15 @@ function AppFooterNav() {
   const support = supportWhatsAppUrl('Hola, necesito ayuda.')
 
   return (
-    <div className="px-gutter mx-auto grid w-full max-w-6xl grid-cols-2 gap-x-6 gap-y-10 pt-12 pb-8 lg:grid-cols-[1.6fr_repeat(4,minmax(0,1fr))]">
+    <div className="container-page grid grid-cols-2 gap-x-6 gap-y-10 pt-12 pb-8 lg:grid-cols-[1.6fr_repeat(4,minmax(0,1fr))]">
       <div className="col-span-2 space-y-4 lg:col-span-1">
         <div className="space-y-3">
-          <p className="font-display font-display-soft text-2xl font-semibold tracking-tight lowercase">
-            {APP_NAME}
-            <span className="text-primary">.</span>
-          </p>
           <p className="text-muted-foreground max-w-xs text-sm text-pretty">
             Lo bueno queda cerquita. Restaurantes y negocios de Barranquilla,
             cada uno con su propia marca.
           </p>
           <p className="text-muted-foreground inline-flex items-center gap-1.5 text-sm">
-            <MapPinIcon aria-hidden="true" className="text-primary size-4" />
+            <MapPinIcon aria-hidden="true" className="size-4" />
             Barranquilla, Colombia
           </p>
         </div>
@@ -93,7 +89,7 @@ function AppFooterNav() {
               key={label}
               className="text-muted-foreground inline-flex w-full items-center gap-2"
             >
-              <Icon aria-hidden="true" className="text-primary size-4" />
+              <Icon aria-hidden="true" className="size-4" />
               {label}
             </li>
           ))}
@@ -166,18 +162,27 @@ export function SiteFooter({
         'mt-auto border-t',
         isStore
           ? 'border-[color-mix(in_oklch,var(--store-text)_12%,transparent)] bg-[var(--store-surface)] text-[var(--store-text)]'
-          : 'border-border bg-surface text-foreground',
+          : 'surface-ink border-border bg-surface text-foreground',
         className,
       )}
     >
       {isStore ? (lead ?? null) : <AppFooterNav />}
+      {isStore ? null : (
+        <p
+          aria-hidden="true"
+          className="container-page font-display font-display-soft pb-[0.2em] text-[clamp(3.5rem,17vw,13rem)] leading-none font-semibold tracking-tighter lowercase"
+        >
+          {APP_NAME}
+          <span className="text-brand">.</span>
+        </p>
+      )}
       <nav
         aria-label="Legal"
         className={cn(
-          'px-gutter mx-auto flex w-full max-w-6xl flex-wrap items-center justify-center gap-x-4 gap-y-2 pt-6 text-xs sm:justify-start',
+          'flex flex-wrap items-center justify-center gap-x-4 gap-y-2 pt-6 text-xs sm:justify-start',
           isStore
-            ? 'store-muted'
-            : 'text-muted-foreground border-border/60 border-t',
+            ? 'store-muted px-gutter mx-auto w-full max-w-6xl'
+            : 'text-muted-foreground container-page',
         )}
       >
         {LEGAL_LINKS.map((link) => (
@@ -201,7 +206,8 @@ export function SiteFooter({
       </nav>
       <div
         className={cn(
-          'px-gutter mx-auto flex w-full max-w-6xl flex-col items-center gap-2 pt-4 pb-8 text-center sm:flex-row sm:justify-between sm:text-left',
+          'flex flex-col items-center gap-2 pt-4 pb-8 text-center sm:flex-row sm:justify-between sm:text-left',
+          isStore ? 'px-gutter mx-auto w-full max-w-6xl' : 'container-page',
         )}
       >
         <p
@@ -223,7 +229,7 @@ export function SiteFooter({
           <span
             className={cn(
               'font-display font-semibold',
-              isStore ? 'text-[var(--store-primary)]' : 'text-primary',
+              isStore && 'text-[var(--store-primary)]',
             )}
           >
             {VENDOR_NAME}

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import {
+  Archivo,
   DM_Sans,
   Fraunces,
   Geist,
@@ -24,22 +25,33 @@ import { APP_NAME } from '@/lib/env'
 import { siteUrl } from '@/lib/site-url'
 import './globals.css'
 
+// The platform's one typeface. The width axis is what lets a single family go
+// from a condensed food-stall poster to a wide, light dinner menu.
+const archivo = Archivo({
+  variable: '--font-archivo',
+  subsets: ['latin'],
+  display: 'swap',
+  axes: ['wdth'],
+})
+
+// The theme faces are only reached when a merchant picks them, so they are
+// declared but not preloaded: the browser fetches a file only when a
+// storefront actually renders text in that family.
 const fraunces = Fraunces({
   variable: '--font-fraunces',
   subsets: ['latin'],
   display: 'swap',
   axes: ['opsz', 'SOFT'],
+  preload: false,
 })
 
 const inter = Inter({
   variable: '--font-inter',
   subsets: ['latin'],
   display: 'swap',
+  preload: false,
 })
 
-// The remaining theme faces are only reached when a merchant picks them, so
-// they are declared but not preloaded: the browser fetches a file only when a
-// storefront actually renders text in that family.
 const instrumentSerif = Instrument_Serif({
   variable: '--font-instrument-serif',
   subsets: ['latin'],
@@ -120,7 +132,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#FBF8F3' },
+    { media: '(prefers-color-scheme: light)', color: '#FFFFFF' },
     { media: '(prefers-color-scheme: dark)', color: '#0E0D0B' },
   ],
   width: 'device-width',
@@ -135,7 +147,7 @@ export default function RootLayout({
     <html
       lang="es"
       suppressHydrationWarning
-      className={`${THEME_FONT_VARIABLES}`}
+      className={`${THEME_FONT_VARIABLES} ${archivo.variable}`}
     >
       <head>
         {/*

@@ -208,7 +208,7 @@ export function NotificationBell({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
-        className="w-[min(22rem,calc(100vw-2rem))] rounded-2xl p-1.5"
+        className="rounded-card w-[min(22rem,calc(100vw-2rem))] p-1.5"
       >
         <DropdownMenuLabel className="flex items-baseline justify-between gap-2">
           <span className="text-sm font-semibold">Notificaciones</span>

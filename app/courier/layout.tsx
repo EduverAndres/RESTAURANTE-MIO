@@ -41,7 +41,7 @@ export default async function CourierLayout({
     <>
       <BfcacheGuard />
       <div className="flex min-h-dvh flex-col">
-        <header className="border-border/60 bg-background/80 sticky top-0 z-40 border-b backdrop-blur-md">
+        <header className="border-border/60 bg-background sticky top-0 z-40 border-b">
           <div className="container-page flex h-16 items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <Wordmark />

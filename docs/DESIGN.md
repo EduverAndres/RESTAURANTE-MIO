@@ -9,12 +9,35 @@ that stylesheet and measures it, so the palette cannot silently regress.
 1. **One source of truth.** A value that appears twice is a token.
 2. **Fluid, not stepped.** Type and spacing interpolate with the viewport
    (`clamp()`), so there are no layout cliffs between breakpoints.
-3. **Elevation over outlines.** Depth comes from light and shadow, tinted by the
-   active brand color; borders are a last resort.
+3. **A neutral frame.** The platform is white, ink and one typeface. Colour
+   belongs to the businesses, to the plan chosen on the cover and to states.
+   One large field of colour per screen, no glows, no decorative gradients.
 4. **Accessible by construction.** Every text/background pair in the palette is
    measured against WCAG AA (4.5:1) by a test, not by eye.
 5. **Tenant themes are first class.** The `--store-*` contract lets a
    storefront restyle itself without any component knowing about it.
+
+## Platform look
+
+- **Type.** Archivo for everything, through its width axis. `.text-display`,
+  `.text-h1` and `.text-h2` are set at `--heading-stretch` (112%, and 100%
+  inside `[data-store-theme]`, whose faces are the merchant's).
+- **Actions are ink.** `--primary` is `#17110e` (light) / `#f3efe8` (dark).
+  `--brand` keeps the orange for the symbol, the wordmark's dot and the map.
+- **Corners.** `--radius*` are 4px, `--radius-pill` included. A real circle
+  says `rounded-full`.
+- **Cover.** `lib/marketplace/plans-of-day.ts` holds five plans (colours, photo,
+  type voice). The server opens the one that fits the hour; the rest sit on
+  white. Each pair is measured in `tests/home-colours.test.ts`.
+- **Store cards.** `lib/theme/card-skin.ts` reduces a store theme to a few
+  values on the server. The band wears the store's _background_ and text, the
+  brand colour is a slim bar, and an illegible pair falls back to ink on white.
+- **`surface-ink`.** A band of ink that redefines the tokens inside it.
+- **`surface-plan`.** The opening of each audience page and the sign-in panel wear
+  one plan's colour through `planVars(key)`: restaurants orange, companies green,
+  couriers amber, reservations and sign-in wine. White cards sit on top.
+- **Storefronts are untouched.** `[data-store-theme]` pins the colour, corners
+  and font settings the shared components had there.
 
 ## Type scale
 
@@ -53,7 +76,7 @@ spacing utility. `container-page` uses `--space-gutter` for its side padding.
 
 ## Elevation
 
-Shadows are tinted with `--elevation-tint`, which defaults to `var(--primary)`
+Shadows are tinted with `--elevation-tint`, which defaults to neutral ink
 and becomes `var(--store-primary)` inside `[data-store-theme]`. A tinted shadow
 reads as light bouncing off a colored surface, so a card feels part of the brand
 instead of a grey rectangle dropped onto it; a neutral hairline keeps the edge
@@ -111,8 +134,8 @@ Measured with `contrastRatio()` from `lib/color/contrast.ts`.
 | `--surface-elevated`   | `#242019` | —                                                      |
 | `--foreground`         | `#f3efe8` | 16.95 bg · 16.03 surface · 15.11 card · 14.14 elevated |
 | `--muted-foreground`   | `#a89f93` | 7.44 bg · 7.04 surface · 6.64 card · 6.21 elevated     |
-| `--primary`            | `#f97316` | —                                                      |
-| `--primary-foreground` | `#1c1917` | 6.24 on `--primary`                                    |
+| `--primary`            | `#f3efe8` | —                                                      |
+| `--primary-foreground` | `#1c1917` | 15.27 on `--primary`                                   |
 | `--accent`             | `#fbbf24` | —                                                      |
 | `--accent-foreground`  | `#1c1917` | 10.48 on `--accent`                                    |
 | `--destructive`        | `#f87171` | 6.32 with `--destructive-foreground`                   |
@@ -122,9 +145,9 @@ Borders are derived, not hand-picked: `color-mix(in oklch, var(--foreground)
 12%, transparent)` for `--border`, 18% for `--input`. Elevation is expressed by
 luminosity; the border is only a hint.
 
-Light palette for reference: `--foreground` 16.51 on `--background`,
-`--muted-foreground` `#6b6259` 5.64 on `--background` and 5.97 on `--card`,
-`--primary-foreground` 5.18 on `--primary`.
+Light palette for reference: `--foreground` `#17110e` on white,
+`--muted-foreground` `#645c56`; both, and the grey bands, are measured in
+`tests/design-tokens.test.ts`.
 
 ## Store utilities
 

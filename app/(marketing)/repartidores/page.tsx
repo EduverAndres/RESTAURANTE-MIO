@@ -27,6 +27,7 @@ import {
   defaultCourierEstimate,
 } from '@/lib/marketing/courier-earnings'
 import { fetchActiveDeliveryFees } from '@/lib/marketing/public-data'
+import { planVars } from '@/lib/marketplace/plans-of-day'
 
 export const metadata: Metadata = {
   title: 'Trabaja como domiciliario',
@@ -160,17 +161,13 @@ export default async function CourierLandingPage() {
 
   return (
     <>
-      <section className="brand-mesh border-border/60 border-b">
+      <section className="surface-plan" style={planVars('rapido')}>
         <div className="container-page py-section grid items-center gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-14">
           {/* No entrance animation: the headline is this page's largest
               paint and is in the HTML at full opacity. */}
           <div className="space-y-6">
-            <p className="text-primary-on-tint text-xs font-semibold tracking-wide uppercase">
-              Domiciliarios
-            </p>
             <h1 className="text-display font-display font-display-soft font-semibold">
-              Gana dinero entregando{' '}
-              <span className="text-primary">en tu barrio</span>.
+              Gana dinero entregando en tu barrio.
             </h1>
             <p className="text-muted-foreground text-lead max-w-xl">
               Ganas el valor del domicilio y el 100 % de la propina de cada
@@ -196,16 +193,13 @@ export default async function CourierLandingPage() {
                 <Link href="#calculadora">Calcular lo que ganarías</Link>
               </Button>
             </div>
-            <ul className="flex flex-wrap gap-2 pt-1 text-sm">
+            <ul className="flex flex-wrap gap-x-5 gap-y-2 pt-1 text-sm">
               {[
                 { icon: CoinsIcon, label: 'Domicilio + 100 % de la propina' },
                 { icon: ClockIcon, label: 'Sin horario' },
                 { icon: BadgeCheckIcon, label: 'Aprobación con documentos' },
               ].map(({ icon: Icon, label }) => (
-                <li
-                  key={label}
-                  className="rounded-pill bg-card shadow-1 inline-flex items-center gap-2 px-3 py-1.5"
-                >
+                <li key={label} className="inline-flex items-center gap-2">
                   <Icon aria-hidden="true" className="text-primary size-4" />
                   {label}
                 </li>
@@ -216,7 +210,7 @@ export default async function CourierLandingPage() {
           {/* What one delivery is made of, as a receipt. No amounts: the
               fee is each store's and the tip is each customer's. */}
           <div aria-hidden="true" className="mx-auto w-full max-w-sm">
-            <div className="rounded-card bg-card shadow-3 motion-safe:animate-float space-y-5 p-6">
+            <div className="rounded-card bg-card space-y-5 p-6">
               <div className="flex items-center justify-between">
                 <span className="font-display text-xl font-semibold">
                   Tu entrega
@@ -242,7 +236,7 @@ export default async function CourierLandingPage() {
                   <span className="font-semibold">Periódicamente</span>
                 </div>
               </div>
-              <div className="bg-secondary/70 text-muted-foreground flex items-center gap-2 rounded-xl px-3 py-2 text-xs">
+              <div className="bg-secondary text-muted-foreground rounded-control flex items-center gap-2 px-3 py-2 text-xs">
                 <FileCheckIcon className="text-primary-on-tint size-4" />
                 Cada entrega queda en tu cuenta, con su detalle.
               </div>
@@ -258,9 +252,6 @@ export default async function CourierLandingPage() {
       >
         <div className="container-page py-section space-y-10">
           <Reveal className="max-w-2xl space-y-3">
-            <p className="text-primary-on-tint text-xs font-semibold tracking-wide uppercase">
-              Cómo ganas
-            </p>
             <h2
               id="ganancias-title"
               className="text-h1 font-display font-semibold"
@@ -273,11 +264,9 @@ export default async function CourierLandingPage() {
               <Reveal
                 as="li"
                 key={title}
-                className="rounded-card bg-card shadow-1 p-card space-y-3"
+                className="border-foreground space-y-2 border-t pt-4"
               >
-                <span className="rounded-control bg-primary/10 text-primary-on-tint grid size-12 place-items-center">
-                  <Icon aria-hidden="true" className="size-6" />
-                </span>
+                <Icon aria-hidden="true" className="size-6 shrink-0" />
                 <h3 className="font-display text-xl font-semibold">{title}</h3>
                 <p className="text-muted-foreground text-sm text-pretty">
                   {text}
@@ -291,7 +280,7 @@ export default async function CourierLandingPage() {
       <section
         id="calculadora"
         aria-labelledby="calculadora-title"
-        className="border-border/60 bg-secondary/40 scroll-mt-24 border-t"
+        className="border-border/60 bg-secondary scroll-mt-24 border-t"
       >
         <div className="container-page py-section space-y-8">
           <Reveal className="max-w-2xl space-y-3">
@@ -320,9 +309,6 @@ export default async function CourierLandingPage() {
       >
         <div className="container-page py-section space-y-10">
           <Reveal className="max-w-2xl space-y-3">
-            <p className="text-primary-on-tint text-xs font-semibold tracking-wide uppercase">
-              Requisitos
-            </p>
             <h2
               id="requisitos-title"
               className="text-h1 font-display font-semibold"
@@ -343,9 +329,7 @@ export default async function CourierLandingPage() {
           <ul className="gap-card grid sm:grid-cols-2 lg:grid-cols-3">
             {REQUIREMENTS.map(({ icon: Icon, title, text }) => (
               <Reveal as="li" key={title} className="flex gap-4">
-                <span className="rounded-control bg-primary/10 text-primary-on-tint grid size-11 shrink-0 place-items-center">
-                  <Icon aria-hidden="true" className="size-5" />
-                </span>
+                <Icon aria-hidden="true" className="size-6 shrink-0" />
                 <span className="space-y-1">
                   <span className="font-display block text-lg font-semibold">
                     {title}
@@ -367,9 +351,6 @@ export default async function CourierLandingPage() {
       >
         <div className="container-page py-section space-y-10">
           <Reveal className="max-w-2xl space-y-3">
-            <p className="text-primary-on-tint text-xs font-semibold tracking-wide uppercase">
-              Paso a paso
-            </p>
             <h2 id="pasos-title" className="text-h1 font-display font-semibold">
               De la inscripción a tu primera entrega
             </h2>
@@ -379,7 +360,7 @@ export default async function CourierLandingPage() {
               <Reveal as="li" key={step.title} className="space-y-3">
                 <span
                   aria-hidden="true"
-                  className="bg-primary text-primary-foreground font-display grid size-12 place-items-center rounded-full text-xl font-semibold tabular-nums"
+                  className="text-h2 font-display block font-semibold tabular-nums"
                 >
                   {index + 1}
                 </span>
@@ -394,10 +375,8 @@ export default async function CourierLandingPage() {
             ))}
           </ol>
 
-          <Reveal className="rounded-card bg-accent/15 flex flex-col gap-4 p-6 sm:flex-row sm:items-start">
-            <span className="bg-card text-accent-strong rounded-control grid size-11 shrink-0 place-items-center">
-              <BanknoteIcon aria-hidden="true" className="size-5" />
-            </span>
+          <Reveal className="rounded-card bg-secondary flex flex-col gap-4 p-6 sm:flex-row sm:items-start">
+            <BanknoteIcon aria-hidden="true" className="size-6 shrink-0" />
             <div className="space-y-1.5">
               <h3 className="font-display text-xl font-semibold">
                 Pedidos en efectivo
@@ -431,20 +410,17 @@ export default async function CourierLandingPage() {
               Lo que más nos preguntan antes de inscribirse.
             </p>
           </Reveal>
-          <div className="space-y-3">
+          <div>
             {FAQ.map(({ question, answer }) => (
-              <details
-                key={question}
-                className="group rounded-card bg-card shadow-1 open:shadow-2"
-              >
-                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 font-medium [&::-webkit-details-marker]:hidden">
+              <details key={question} className="group border-border border-b">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 py-4 font-medium [&::-webkit-details-marker]:hidden">
                   {question}
                   <ChevronDownIcon
                     aria-hidden="true"
                     className="text-muted-foreground size-5 shrink-0 transition-transform duration-200 group-open:rotate-180"
                   />
                 </summary>
-                <p className="text-muted-foreground px-5 pb-5 text-sm text-pretty">
+                <p className="text-muted-foreground pb-5 text-sm text-pretty">
                   {answer}
                 </p>
               </details>
@@ -453,13 +429,13 @@ export default async function CourierLandingPage() {
         </div>
       </section>
 
-      <section className="border-border/60 bg-foreground text-background dark:bg-card dark:text-foreground border-t">
+      <section className="border-border/60 surface-ink border-t">
         <div className="container-page py-section">
           <Reveal className="mx-auto max-w-2xl space-y-5 text-center">
             <h2 className="text-h1 font-display font-semibold text-balance">
               ¿Arrancamos?
             </h2>
-            <p className="text-background/75 dark:text-muted-foreground text-pretty">
+            <p className="text-muted-foreground text-pretty">
               Regístrate, completa tu perfil y, en cuanto el equipo lo apruebe,
               empieza a tomar entregas en tu barrio.
             </p>

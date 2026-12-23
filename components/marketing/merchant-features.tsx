@@ -117,9 +117,6 @@ export function MerchantFeatures({
     >
       <div className="container-page py-section space-y-10">
         <Reveal className="max-w-2xl space-y-3">
-          <p className="text-primary-on-tint text-xs font-semibold tracking-wide uppercase">
-            Vende más
-          </p>
           <h2
             id="vende-mas-title"
             className="text-h1 font-display font-semibold"
@@ -138,13 +135,11 @@ export function MerchantFeatures({
               as="li"
               key={id}
               id={id}
-              className="rounded-card bg-card shadow-1 p-card flex scroll-mt-24 flex-col gap-4"
+              className="border-foreground flex scroll-mt-24 flex-col gap-4 border-t pt-5"
             >
-              <span className="rounded-control bg-primary/10 text-primary-on-tint grid size-12 place-items-center">
-                <Icon aria-hidden="true" className="size-6" />
-              </span>
+              <Icon aria-hidden="true" className="size-6 shrink-0" />
               <div className="space-y-1.5">
-                <p className="text-primary-on-tint text-xs font-semibold tracking-wide uppercase">
+                <p className="text-muted-foreground text-sm font-medium">
                   {eyebrow}
                 </p>
                 <h3 className="text-h3 font-display font-semibold">{title}</h3>

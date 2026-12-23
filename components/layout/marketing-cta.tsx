@@ -46,7 +46,7 @@ export function MarketingCta({
       <div aria-hidden="true" className="h-20 sm:hidden" />
       <div
         className={cn(
-          'surface-glass fixed inset-x-0 bottom-0 z-40 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] sm:hidden',
+          'bg-background border-border fixed inset-x-0 bottom-0 z-40 border-t px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] sm:hidden',
           className,
         )}
       >

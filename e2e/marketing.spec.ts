@@ -51,24 +51,25 @@ test('the owner landing keeps the merchant role and shows a live store', async (
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 })
 
-test('the home switches audience and every panel has its own way in', async ({
-  page,
-}) => {
+test('the home gives every audience its own way in', async ({ page }) => {
   await page.goto('/')
-  const switcher = page.getByRole('region', {
-    name: 'Una app para pedir, vender y entregar',
-  })
-  await switcher.getByRole('tab', { name: 'Domiciliarios' }).click()
   await expect(
-    switcher.getByRole('tabpanel').getByRole('link', {
-      name: 'Quiero repartir',
-    }),
+    page
+      .getByRole('region', { name: 'Para empresas y domiciliarios' })
+      .getByRole('link', { name: 'Quiero repartir' }),
   ).toHaveAttribute('href', '/repartidores')
 
-  await switcher.getByRole('tab', { name: 'Restaurantes' }).click()
+  const merchants = page.getByRole('region', {
+    name: 'Tu carta, con tu carácter',
+  })
   await expect(
-    switcher.getByRole('tabpanel').getByRole('link', { name: /^Vender con/ }),
-  ).toHaveAttribute('href', '/para-restaurantes')
+    merchants.getByRole('link', { name: 'Crear mi tienda' }),
+  ).toHaveAttribute('href', '/register?role=merchant')
 
-  await expectNoA11yViolations(page, 'marketplace home · audience switcher')
+  await page.getByRole('button', { name: 'Cena especial' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Esta noche se cena bien',
+  )
+
+  await expectNoA11yViolations(page, 'marketplace home · audiences')
 })

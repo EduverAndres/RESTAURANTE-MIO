@@ -40,11 +40,11 @@ export function StoreRail({
       {stores.map((store, index) => (
         <li
           key={store.id}
-          className="w-[78vw] max-w-sm lg:w-auto lg:max-w-none"
+          className="w-[78vw] max-w-sm lg:w-auto lg:max-w-none lg:only:col-span-3"
         >
           <StoreCard
             store={store}
-            variant="rail"
+            variant={stores.length === 1 ? 'lone' : 'rail'}
             priority={priority && index === 0}
           />
         </li>

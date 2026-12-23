@@ -134,7 +134,7 @@ function DishRow({
           <button
             type="button"
             onClick={() => setCommenting(true)}
-            className="text-primary-on-tint text-xs font-medium underline-offset-4 hover:underline"
+            className="text-primary-on-tint text-xs font-medium underline underline-offset-4"
           >
             Agregar comentario sobre {dish.name}
           </button>

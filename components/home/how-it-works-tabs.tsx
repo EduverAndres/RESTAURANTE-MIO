@@ -22,12 +22,8 @@ const ICONS = { pedir: BikeIcon, reservar: CalendarCheckIcon } as const
 /**
  * The two flows a customer has — ordering and booking — as tabs over the
  * same three-step layout. The numbers are information (it is a sequence),
- * so they stay; the rule joining them draws itself as the panel scrolls in
- * (`reveal-line`), and each step fades up (`reveal`), both in CSS and both
- * off with reduced motion.
- *
- * As in AudienceSwitcher, every panel is in the HTML and all of them show
- * until the page has hydrated.
+ * so they stay. Every panel is in the HTML and all of them show until the
+ * page has hydrated.
  */
 export function HowItWorksTabs({
   flows,
@@ -75,40 +71,20 @@ export function HowItWorksTabs({
             {flow.note}
           </p>
 
-          <div className="relative">
-            {/* The thread between the numbers, from the first to the last. */}
-            <div
-              aria-hidden="true"
-              className="absolute top-6 right-[16.66%] left-[16.66%] hidden sm:block"
-            >
-              <div className="reveal-line bg-primary/30 h-0.5 w-full rounded-full" />
-            </div>
-
-            <ol className="gap-card relative grid sm:grid-cols-3">
-              {flow.steps.map((step, index) => (
-                <li
-                  key={step.title}
-                  className="reveal flex gap-4 sm:flex-col sm:items-center sm:text-center"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="bg-primary text-primary-foreground font-display shadow-2 ring-background grid size-12 shrink-0 place-items-center rounded-full text-xl font-semibold tabular-nums ring-4"
-                  >
-                    {index + 1}
-                  </span>
-                  <div className="space-y-1.5">
-                    <h3 className="font-display text-xl font-semibold">
-                      <span className="sr-only">Paso {index + 1}: </span>
-                      {step.title}
-                    </h3>
-                    <p className="text-muted-foreground text-sm text-pretty">
-                      {step.text}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </div>
+          <ol className="grid gap-x-10 gap-y-6 sm:grid-cols-3">
+            {flow.steps.map((step, index) => (
+              <li
+                key={step.title}
+                className="border-foreground space-y-1.5 border-t pt-4"
+              >
+                <h3 className="text-h3 font-display font-semibold">
+                  <span className="sr-only">Paso </span>
+                  {index + 1}. {step.title}
+                </h3>
+                <p className="text-muted-foreground text-pretty">{step.text}</p>
+              </li>
+            ))}
+          </ol>
 
           <Button
             asChild

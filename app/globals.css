@@ -8,20 +8,25 @@
  * Design tokens
  * ------------------------------------------------------------------------- */
 :root {
-  --background: #fbf8f3;
-  --foreground: #1c1917;
+  --background: #ffffff;
+  --foreground: #17110e;
   --surface: #ffffff;
   --surface-elevated: #ffffff;
   --card: #ffffff;
-  --card-foreground: #1c1917;
+  --card-foreground: #17110e;
   --popover: #ffffff;
-  --popover-foreground: #1c1917;
-  --primary: #c2410c;
+  --popover-foreground: #17110e;
+  /* The platform is a neutral frame: its actions are ink, and colour comes
+     from the businesses. `--brand` is the orange of the symbol, the dot of the
+     wordmark and the map; it is not an action colour. */
+  --primary: #17110e;
   --primary-foreground: #ffffff;
-  --secondary: #f3ede4;
-  --secondary-foreground: #1c1917;
-  --muted: #f3ede4;
-  --muted-foreground: #6b6259;
+  --brand: #c2410c;
+  --brand-foreground: #ffffff;
+  --secondary: #f5f3f0;
+  --secondary-foreground: #17110e;
+  --muted: #f5f3f0;
+  --muted-foreground: #645c56;
   --accent: #f59e0b;
   --accent-foreground: #1c1917;
   /* The accent as ink: stars and warning glyphs on a light surface. The
@@ -32,27 +37,33 @@
   --destructive-foreground: #ffffff;
   --success: #15803d;
   --success-foreground: #ffffff;
-  --border: rgba(28, 25, 23, 0.1);
-  --input: rgba(28, 25, 23, 0.14);
-  --ring: #c2410c;
+  --border: rgba(23, 17, 14, 0.14);
+  --input: rgba(23, 17, 14, 0.24);
+  --ring: #17110e;
   --chart-1: #c2410c;
   --chart-2: #f59e0b;
   --chart-3: #15803d;
   --chart-4: #6b6259;
   --chart-5: #1c1917;
   --sidebar: #ffffff;
-  --sidebar-foreground: #1c1917;
-  --sidebar-primary: #c2410c;
+  --sidebar-foreground: #17110e;
+  --sidebar-primary: #17110e;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #f3ede4;
-  --sidebar-accent-foreground: #1c1917;
+  --sidebar-accent: #f5f3f0;
+  --sidebar-accent-foreground: #17110e;
   --sidebar-border: rgba(28, 25, 23, 0.1);
-  --sidebar-ring: #c2410c;
+  --sidebar-ring: #17110e;
 
-  --radius: 12px;
-  --radius-card: 20px;
-  --radius-control: 12px;
-  --radius-pill: 999px;
+  /* Nearly square. What must be a circle (avatars, switches, map pins) says
+     `rounded-full`; `pill` is only the name of the button radius. */
+  --radius: 4px;
+  --radius-card: 4px;
+  --radius-control: 4px;
+  --radius-pill: 4px;
+
+  /* Archivo's width axis: headings are set a little wide. A storefront puts
+     this back to 100%, because its faces are the merchant's. */
+  --heading-stretch: 112%;
 
   /* Fluid type scale: interpolates between a 360px and a 1280px viewport. */
   --text-display: clamp(2rem, 1.0217rem + 4.3478vw, 4.5rem);
@@ -71,22 +82,22 @@
   --space-inline: clamp(1rem, 0.6087rem + 1.7391vw, 2rem);
   --space-gutter: clamp(1rem, 0.4783rem + 2.3188vw, 2rem);
 
-  /* Tinted elevation: shadows carry a hint of the active brand color. */
-  --elevation-tint: var(--primary);
+  /* Neutral elevation: the platform casts plain, short shadows. */
+  --elevation-tint: #17110e;
   --shadow-hairline: rgba(28, 25, 23, 0.06);
   --shadow-ambient: rgba(28, 25, 23, 0.05);
   --shadow-1:
     0 1px 2px var(--shadow-ambient),
-    0 6px 16px -8px color-mix(in oklch, var(--elevation-tint) 8%, transparent),
+    0 4px 12px -8px color-mix(in oklch, var(--elevation-tint) 8%, transparent),
     0 0 0 1px var(--shadow-hairline);
   --shadow-2:
     0 2px 4px var(--shadow-ambient),
-    0 18px 36px -14px
+    0 12px 28px -14px
       color-mix(in oklch, var(--elevation-tint) 12%, transparent),
     0 0 0 1px var(--shadow-hairline);
   --shadow-3:
     0 4px 8px var(--shadow-ambient),
-    0 32px 64px -20px
+    0 24px 48px -20px
       color-mix(in oklch, var(--elevation-tint) 18%, transparent),
     0 0 0 1px var(--shadow-hairline);
   --shadow-soft: var(--shadow-1);
@@ -113,7 +124,7 @@
   --container-page: 1200px;
 
   /* Store theme bridge: store layouts override these per tenant. */
-  --store-primary: var(--primary);
+  --store-primary: #c2410c;
   --store-primary-rgb: 194 65 12;
   --store-on-primary: #ffffff;
   --store-on-primary-rgb: 255 255 255;
@@ -121,14 +132,14 @@
   --store-secondary-rgb: 124 45 18;
   --store-accent: var(--accent);
   --store-accent-rgb: 245 158 11;
-  --store-background: var(--background);
+  --store-background: #fbf8f3;
   --store-background-rgb: 251 248 243;
   --store-surface: var(--surface);
   --store-surface-rgb: 255 255 255;
-  --store-text: var(--foreground);
+  --store-text: #1c1917;
   --store-text-rgb: 28 25 23;
-  --store-radius: var(--radius-card);
-  --store-button-radius: var(--radius-pill);
+  --store-radius: 20px;
+  --store-button-radius: 999px;
   --store-font-display: var(--font-fraunces), ui-serif, Georgia, serif;
   --store-font-body: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --store-banner-overlay: 0.35;
@@ -160,8 +171,10 @@
   --card-foreground: #f3efe8;
   --popover: #1d1a17;
   --popover-foreground: #f3efe8;
-  --primary: #f97316;
+  --primary: #f3efe8;
   --primary-foreground: #1c1917;
+  --brand: #f97316;
+  --brand-foreground: #1c1917;
   --secondary: #242019;
   --secondary-foreground: #f3efe8;
   --muted: #242019;
@@ -173,7 +186,7 @@
   --destructive-foreground: #1c1917;
   --success: #4ade80;
   --success-foreground: #1c1917;
-  --ring: #f97316;
+  --ring: #f3efe8;
   --chart-1: #f97316;
   --chart-2: #fbbf24;
   --chart-3: #4ade80;
@@ -181,11 +194,11 @@
   --chart-5: #f3efe8;
   --sidebar: #161412;
   --sidebar-foreground: #f3efe8;
-  --sidebar-primary: #f97316;
+  --sidebar-primary: #f3efe8;
   --sidebar-primary-foreground: #1c1917;
   --sidebar-accent: #242019;
   --sidebar-accent-foreground: #f3efe8;
-  --sidebar-ring: #f97316;
+  --sidebar-ring: #f3efe8;
 
   /* Surfaces separate by luminosity, so borders stay almost invisible. */
   --border: color-mix(in oklch, var(--foreground) 12%, transparent);
@@ -195,10 +208,13 @@
   --shadow-hairline: rgba(0, 0, 0, 0.55);
   --shadow-ambient: rgba(0, 0, 0, 0.45);
 
+  --store-primary: #f97316;
   --store-primary-rgb: 249 115 22;
   --store-accent-rgb: 251 191 36;
+  --store-background: #0e0d0b;
   --store-background-rgb: 14 13 11;
   --store-surface-rgb: 22 20 18;
+  --store-text: #f3efe8;
   --store-text-rgb: 243 239 232;
   --store-on-primary: #1c1917;
   --store-on-primary-rgb: 28 25 23;
@@ -210,6 +226,26 @@
 [data-store-theme] {
   --elevation-tint: var(--store-primary);
   --ring: var(--store-primary);
+
+  /* The marketplace's neutral look stops at the door: in here the shared
+     tokens keep the storefront's own colour, corners and type settings. */
+  --primary: var(--store-primary);
+  --primary-foreground: var(--store-on-primary);
+  --primary-on-tint: color-mix(
+    in oklch,
+    var(--store-primary) 62%,
+    var(--store-text)
+  );
+  --brand: var(--store-primary);
+  --brand-foreground: var(--store-on-primary);
+  --radius: 12px;
+  --radius-card: 20px;
+  --radius-control: 12px;
+  --radius-pill: 999px;
+  --heading-stretch: 100%;
+  font-feature-settings:
+    'cv11' 1,
+    'ss01' 1;
 
   /* Derived radii, so every theme stays tidy whatever its raw numbers.
      They live here, not on :root, because a custom property that reads
@@ -258,6 +294,7 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-brand: var(--brand);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -294,10 +331,10 @@
   --color-store-surface: var(--store-surface);
   --color-store-text: var(--store-text);
 
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-body: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
-  --font-heading: var(--font-fraunces), ui-serif, Georgia, serif;
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
   --font-store-display: var(--store-font-display);
   --font-store-body: var(--store-font-body);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -363,9 +400,6 @@
     @apply bg-background text-foreground;
     min-height: 100dvh;
     font-size: var(--text-body);
-    font-feature-settings:
-      'cv11' 1,
-      'ss01' 1;
   }
 
   h1,
@@ -438,6 +472,7 @@
 @layer utilities {
   .text-display {
     font-size: var(--text-display);
+    font-stretch: var(--heading-stretch);
     line-height: 1.02;
     letter-spacing: var(--tracking-display);
     text-wrap: balance;
@@ -445,6 +480,7 @@
 
   .text-h1 {
     font-size: var(--text-h1);
+    font-stretch: var(--heading-stretch);
     line-height: 1.08;
     letter-spacing: var(--tracking-display);
     text-wrap: balance;
@@ -452,6 +488,7 @@
 
   .text-h2 {
     font-size: var(--text-h2);
+    font-stretch: var(--heading-stretch);
     line-height: 1.15;
     letter-spacing: var(--tracking-tight);
     text-wrap: balance;
@@ -490,11 +527,49 @@
   text-wrap: balance;
 }
 
-/* Variable font axes: Fraunces gets softer and larger optical size in display. */
+/* The wordmark and the largest headings, set wide. */
 @utility font-display-soft {
-  font-variation-settings:
-    'SOFT' 60,
-    'opsz' 96;
+  font-stretch: var(--heading-stretch);
+}
+
+/* A band of ink with its own tokens, so everything inside it (links, buttons,
+   borders, muted text) stays readable without a class per element. The same
+   ink in the light and the dark scheme. */
+/* A field of one plan's colour (`planVars`) that also re-tints the shared
+   tokens, for the opening of an audience page. The same in both schemes. */
+@utility surface-plan {
+  --background: var(--plan-bg);
+  --foreground: var(--plan-fg);
+  --muted-foreground: var(--plan-fg);
+  --primary: var(--plan-fg);
+  --primary-foreground: var(--plan-bg);
+  --card: #ffffff;
+  --card-foreground: var(--plan-fg);
+  --secondary: color-mix(in oklab, var(--plan-bg) 24%, #ffffff);
+  --muted: var(--secondary);
+  --success: #15803d;
+  --success-on-tint: #126a32;
+  --primary-on-tint: var(--plan-fg);
+  --border: color-mix(in oklab, var(--plan-fg) 24%, transparent);
+  --input: var(--plan-fg);
+  --ring: var(--plan-fg);
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+@utility surface-ink {
+  --background: #17110e;
+  --foreground: #ffffff;
+  --surface: #17110e;
+  --muted: #2b221d;
+  --muted-foreground: #c4bab2;
+  --primary: #ffffff;
+  --primary-foreground: #17110e;
+  --brand: #f97316;
+  --border: rgba(255, 255, 255, 0.2);
+  --ring: #ffffff;
+  background-color: var(--background);
+  color: var(--foreground);
 }
 
 /* Frosted panel for sticky bars and overlays. */
@@ -1076,7 +1151,7 @@ html[data-text-size='xlarge'] {
 /* Route ahead in the brand colour, the travelled part in the quiet ink. The
    path's own stroke attribute is only a fallback. */
 .map-route {
-  stroke: var(--primary);
+  stroke: var(--brand);
 }
 
 .map-route--done {
@@ -1084,8 +1159,8 @@ html[data-text-size='xlarge'] {
 }
 
 .map-accuracy {
-  stroke: var(--primary);
-  fill: var(--primary);
+  stroke: var(--brand);
+  fill: var(--brand);
 }
 
 /* ---------------------------------------------------------------------------
@@ -1143,8 +1218,8 @@ html[data-text-size='xlarge'] {
 
 .tienda-marker--store,
 .tienda-marker--pin {
-  --marker-fill: var(--primary);
-  --marker-ink: var(--primary-foreground);
+  --marker-fill: var(--brand);
+  --marker-ink: var(--brand-foreground);
 }
 
 .tienda-marker--customer {
@@ -1161,7 +1236,7 @@ html[data-text-size='xlarge'] {
   position: absolute;
   inset: 0;
   border-radius: 9999px;
-  background: color-mix(in oklch, var(--primary) 35%, transparent);
+  background: color-mix(in oklch, var(--brand) 35%, transparent);
   opacity: 0;
   transform: scale(0.6);
 }
@@ -1465,66 +1540,126 @@ html[data-text-size='xlarge'] {
 }
 
 /* ---------------------------------------------------------------------------
- * Marketplace home  (Phase 7)
+ * Marketplace home
  *
- * Two pieces of atmosphere for the landing, both built from the existing
- * tokens so the dark ramp and the brand stay in charge. `brand-mesh` is the
- * hero's wash; `animate-float` is the slow drift of the hero's tiles. The
- * global reduced-motion block above collapses the drift to a still frame.
+ * The cover takes the colour, the photo and the type voice of one plan
+ * (lib/marketplace/plans-of-day.ts); everything around it stays neutral. The
+ * values arrive as `--plan-*` on the element, and these rules only say how a
+ * plan is worn.
  * ------------------------------------------------------------------------- */
-@utility brand-mesh {
-  background-color: var(--background);
-  background-image:
-    radial-gradient(
-      ellipse 70% 60% at 10% 0%,
-      color-mix(in oklch, var(--primary) 14%, transparent),
-      transparent 60%
-    ),
-    radial-gradient(
-      ellipse 60% 55% at 95% 30%,
-      color-mix(in oklch, var(--accent) 16%, transparent),
-      transparent 60%
-    ),
-    radial-gradient(
-      ellipse 50% 40% at 50% 100%,
-      color-mix(in oklch, var(--primary) 8%, transparent),
-      transparent 70%
-    );
+.plan-stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-color: var(--plan-bg);
+  color: var(--plan-fg);
 }
 
-/* A hairline grid that fades out toward the edges: texture, not decoration. */
-@utility brand-grid {
-  background-image:
-    linear-gradient(
-      to right,
-      color-mix(in oklch, var(--foreground) 5%, transparent) 1px,
-      transparent 1px
-    ),
-    linear-gradient(
-      to bottom,
-      color-mix(in oklch, var(--foreground) 5%, transparent) 1px,
-      transparent 1px
-    );
-  background-size: 48px 48px;
+.plan-voice {
+  font-stretch: var(--plan-width);
+  font-weight: var(--plan-weight);
+}
+
+/* Photos melt into the ground on the side of the copy. Phone first: a strip
+   above the text; from `lg`, the right two thirds. */
+.plan-shot {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 17rem;
+  opacity: 0;
+  pointer-events: none;
+  mask-image: linear-gradient(transparent, #000 14% 68%, transparent);
+}
+
+.plan-shot[data-active] {
+  opacity: 1;
+}
+
+/* The bowl is photographed from above, so a circle cuts it out cleanly. */
+.plan-shot[data-cut] {
+  inset: -1.75rem auto auto 50%;
+  width: 20rem;
+  height: 20rem;
+  translate: -50%;
   mask-image: radial-gradient(
-    ellipse 70% 60% at 50% 40%,
-    #000 30%,
-    transparent 75%
+    circle closest-side at 49.6% 50.1%,
+    #000 68.6%,
+    transparent 69%
   );
 }
 
-@keyframes float {
-  0%,
-  100% {
-    transform: translateY(0);
+/* Two layers of one photo: `melt` dissolves its backdrop into the ground,
+   `true` keeps the food in its own colours. */
+[data-layer='melt'] {
+  mix-blend-mode: multiply;
+  filter: brightness(1.22) contrast(1.05);
+}
+
+@media (min-width: 64rem) {
+  .plan-shot {
+    inset: 0 0 0 auto;
+    width: 62%;
+    height: auto;
+    mask-image: linear-gradient(90deg, transparent, #000 34%);
   }
-  50% {
-    transform: translateY(-8px);
+
+  .plan-shot[data-cut] {
+    inset: 50% -4% auto auto;
+    width: auto;
+    height: 128%;
+    aspect-ratio: 1;
+    translate: 0 -50%;
   }
 }
 
-@theme inline {
-  --animate-float: float 6s ease-in-out infinite;
+/* Storefront sample: `--k` goes from 0 (popular) to 1 (elegant). */
+.style-sample {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-color: color-mix(
+    in oklab,
+    var(--sample-to) calc(var(--k) * 100%),
+    var(--sample-from)
+  );
+}
+
+.style-sample__name {
+  font-stretch: calc(66% + var(--k) * 59%);
+  font-weight: calc(900 - var(--k) * 620);
+  font-size: calc(var(--sample-size) * (1 - var(--k) * 0.34));
+  line-height: calc(0.9 + var(--k) * 0.16);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.style-sample__photo {
+  position: absolute;
+  inset: 26% 0 0;
+  opacity: calc((0.46 - var(--k)) * 9);
+  mask-image: linear-gradient(transparent, #000 40%);
+}
+
+.style-sample__photo[data-elegant] {
+  opacity: calc((var(--k) - 0.38) * 9);
+}
+
+:is(.plan-shot, .style-sample__photo)[data-layer='true'] {
+  mask-image: radial-gradient(
+    ellipse 35% 42% at 54.5% 54%,
+    #000 52%,
+    transparent
+  );
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='reduce']) .plan-stage {
+    transition: background-color var(--duration-slow) var(--ease-out-soft);
+  }
+
+  :root:not([data-motion='reduce']) .plan-shot {
+    transition: opacity var(--duration-slow) var(--ease-out-soft);
+  }
 }
 
 /* ---------------------------------------------------------------------------

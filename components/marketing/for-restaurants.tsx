@@ -7,6 +7,7 @@ import {
 import Link from 'next/link'
 import { BoardDemo } from '@/components/marketing/board-demo'
 import { Button } from '@/components/ui/button'
+import { planVars } from '@/lib/marketplace/plans-of-day'
 
 /** The owner's sign-up: lands on the register form with the role chosen. */
 export const MERCHANT_REGISTER_HREF = '/register?role=merchant'
@@ -55,9 +56,10 @@ export function ForRestaurants({
       aria-labelledby="para-restaurantes-title"
       className={
         standalone
-          ? 'brand-mesh'
+          ? 'surface-plan'
           : 'border-border/60 bg-card scroll-mt-24 border-t'
       }
+      style={standalone ? planVars('pizza') : undefined}
     >
       <div className="container-page py-section">
         {/* No entrance animation: the headline is this page's largest paint
@@ -65,9 +67,6 @@ export function ForRestaurants({
         <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-14">
           <div className="space-y-8">
             <div className="space-y-3">
-              <p className="text-primary-on-tint text-xs font-semibold tracking-wide uppercase">
-                Para negocios
-              </p>
               <Heading
                 id="para-restaurantes-title"
                 className="text-h1 font-display font-semibold text-balance"
@@ -84,9 +83,7 @@ export function ForRestaurants({
             <ul className="space-y-5">
               {PROMISES.map(({ icon: Icon, title, body }) => (
                 <li key={title} className="flex gap-4">
-                  <span className="rounded-control bg-primary/10 text-primary-on-tint flex size-10 shrink-0 items-center justify-center">
-                    <Icon aria-hidden="true" className="size-5" />
-                  </span>
+                  <Icon aria-hidden="true" className="size-6 shrink-0" />
                   <div className="space-y-1">
                     <h3 className="font-display text-lg font-semibold">
                       {title}
