@@ -17,7 +17,8 @@ GitHub compila; la instancia no. En cada publicación:
    otro puerto y cambia el sitio.
 
 Si cambias un ajuste `NEXT_PUBLIC_*`, vuelve a publicar con _Actions_ → _CI_ →
-_Run workflow_ en `main`: reiniciar el servicio no alcanza.
+_Run workflow_ en `main`: reiniciar el servicio no alcanza. Esas líneas se ven
+en los registros públicos de GitHub, así que no les pongas comentarios privados.
 
 ## Criterios de aceptación
 
@@ -92,6 +93,8 @@ puede comparar y no se publica nada.
   `main`. Si el cambio traía archivos en `supabase/migrations` que ya se
   aplicaron, déjalos: sin ellos no se puede comparar la base y no se publica.
   La base de datos no retrocede sola: ver `supabase/rollbacks/`.
+- **Repetir un envío fallido:** _Re-run failed jobs_ sirve durante un día; después
+  el paquete se borra y hay que usar _Re-run all jobs_.
 - **Si la llave se filtró:** cambiarla no alcanza. Repite "Activarlo" desde el
   paso 1 (la nueva reemplaza a la anterior), cambia todas las claves del
   `.env.local` (Supabase, pagos, correo), borra de `~/.ssh/authorized_keys`
