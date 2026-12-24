@@ -117,7 +117,7 @@ describe('OrderCard: a delivery the restaurant carries itself', () => {
       { courier_id: 'c1' },
     ] as Partial<BoardOrder>[]) {
       card(other)
-      expect(screen.queryByText(/Datos de entrega/)).toBeNull()
+      expect(screen.queryByText(/datos de entrega/i)).toBeNull()
       cleanup()
     }
   })
