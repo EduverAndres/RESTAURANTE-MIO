@@ -396,6 +396,11 @@
     text-rendering: optimizeLegibility;
   }
 
+  /* The panel's sticky header must not cover what an in-page link lands on. */
+  html:has(#dashboard-sidebar) {
+    scroll-padding-top: 5.5rem;
+  }
+
   body {
     @apply bg-background text-foreground;
     min-height: 100dvh;

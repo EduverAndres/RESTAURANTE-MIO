@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { FirstSteps } from '@/components/dashboard/first-steps'
 import { OrderBoard } from '@/components/dashboard/orders/order-board'
 import { StoreStatusBadge } from '@/components/orders/order-status-badge'
 import { requireActiveStore } from '@/lib/dashboard/store-context'
@@ -8,6 +9,7 @@ import {
   type BoardOrder,
 } from '@/lib/orders/kanban'
 import { firstNameOnly } from '@/lib/reviews/dish-rating'
+import { firstSteps, type FirstStep } from '@/lib/store/first-steps'
 import { createClient } from '@/lib/supabase/server'
 import { throwOnQueryError } from '@/lib/supabase/query-error'
 
@@ -68,9 +70,35 @@ async function fetchBoardOrders(storeId: string): Promise<BoardOrder[]> {
   }))
 }
 
+/** A failed read hides the checklist; it never takes the orders down. */
+async function fetchFirstSteps(storeId: string): Promise<FirstStep[] | null> {
+  const supabase = await createClient()
+  const [store, products] = await Promise.all([
+    supabase
+      .from('stores')
+      .select('logo_url, cover_url, schedule, whatsapp_phone, theme')
+      .eq('id', storeId)
+      .maybeSingle(),
+    supabase
+      .from('products')
+      // What customers see: a dish in a hidden category does not count.
+      .select('image_url, menu_categories!inner(is_visible)')
+      .eq('store_id', storeId)
+      .eq('is_available', true)
+      .eq('menu_categories.is_visible', true),
+  ])
+  const error = store.error ?? products.error
+  if (error) console.error('Failed to load the first steps', error)
+  if (!store.data || !products.data) return null
+  return firstSteps({ ...store.data, products: products.data })
+}
+
 export default async function DashboardPage() {
   const { active } = await requireActiveStore('/dashboard')
-  const orders = await fetchBoardOrders(active.id)
+  const [orders, steps] = await Promise.all([
+    fetchBoardOrders(active.id),
+    fetchFirstSteps(active.id),
+  ])
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -88,6 +116,7 @@ export default async function DashboardPage() {
           </span>
         </div>
       </header>
+      {steps ? <FirstSteps steps={steps} status={active.status} /> : null}
       <OrderBoard storeId={active.id} initial={orders} />
     </div>
   )
