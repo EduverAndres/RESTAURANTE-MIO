@@ -57,9 +57,12 @@ responds() {
     -H "X-Forwarded-Proto: ${site_url%%://*}" "http://127.0.0.1:$1$2" || true)" = 200 ]
 }
 
-# Criterios de aceptación: base de datos, inicio e ingreso responden 200.
+# Criterios de aceptación: base de datos, inicio e ingreso responden 200, y
+# quien responde es la versión de la carpeta $2 (un servicio que arranca otra
+# carpeta seguiría sano con la versión vieja).
 healthy() {
-  local path i
+  local path i build
+  build=$(cat "$2/.next/BUILD_ID") || return 1
   for ((i = 0; i < 20; i++)); do
     responds "$1" /api/health && break
     sleep "${RETRY_SECONDS:-3}"
@@ -67,6 +70,7 @@ healthy() {
   for path in /api/health / /login; do
     responds "$1" "$path" || { say "  no respondió bien: $path"; return 1; }
   done
+  responds "$1" "/_next/static/$build/_buildManifest.js" || { say "  responde otra versión: el servicio debe arrancar .next/standalone/server.js"; return 1; }
 }
 
 memory_mb() { awk '/^(MemTotal|SwapTotal)/ {sum += $2} END {print int(sum/1024)}' /proc/meminfo; }
@@ -135,7 +139,7 @@ deploy() {
   PORT="$TRIAL_PORT" HOSTNAME=127.0.0.1 node .next/standalone/server.js 3>&- 9>&- &
   trial=$!
   trap 'kill "$trial" 2> /dev/null || true' EXIT
-  if ! healthy "$TRIAL_PORT" || ! kill -0 "$trial"; then
+  if ! healthy "$TRIAL_PORT" .next/standalone || ! kill -0 "$trial"; then
     fail "la versión nueva no pasó las pruebas. El sitio sigue con la anterior.$db_note"
   fi
   kill "$trial"; wait "$trial" || true
@@ -145,11 +149,11 @@ deploy() {
   rm -rf "${APP:?}/.next/standalone-prev"
   mv "$LIVE" "$PREV"
   mv "$BUILD/.next/standalone" "$LIVE"
-  if ! { restart 3>&- 9>&- && healthy "$PORT"; }; then
+  if ! { restart 3>&- 9>&- && healthy "$PORT" "$LIVE"; }; then
     rm -rf "${APP:?}/.next/standalone"
     mv "$PREV" "$LIVE"
     restart 3>&- 9>&- || true
-    healthy "$PORT" || fail "la versión nueva falló y la anterior tampoco responde. Revisa el servidor YA.$db_note"
+    healthy "$PORT" "$LIVE" || fail "la versión nueva falló y la anterior tampoco responde. Revisa el servidor YA.$db_note"
     fail "la versión nueva falló. El sitio volvió a la anterior.$db_note"
   fi
   git merge --ff-only "$sha"
