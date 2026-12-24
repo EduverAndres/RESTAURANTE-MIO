@@ -4,8 +4,9 @@ Todo cambio en Cerquita se hace en ciclos cortos: un objetivo, criterios de
 aceptación escritos antes de programar y pruebas que demuestran que se
 cumplieron. Un ciclo cabe en un pull request; si no cabe, se divide.
 
-Un arreglo menor (un texto, un color, un error evidente) no necesita las siete
-etapas: basta con decir qué se cambia y cómo se comprobó.
+Un arreglo menor no necesita las siete etapas: basta con decir qué se cambia y
+cómo se comprobó. Es menor solo si no toca dinero, datos, permisos, endpoints ni
+configuración, y no cambia lo que un usuario puede hacer. Ante la duda, no lo es.
 
 ## Las siete etapas
 
@@ -64,9 +65,25 @@ modifica se prueba con:
 - con un recurso de otro usuario o de otra tienda;
 - la misma petición repetida, cuando mueve dinero o crea registros.
 
+### Verificar las pruebas
+
+Que las pruebas pasen no demuestra que sirvan. Antes de entregar se comprueba
+que cada una:
+
+1. **Falla cuando debe:** se rompe a propósito lo que protege y la prueba lo
+   detecta; después se restaura el código.
+2. **Mide el criterio:** el resultado esperado sale del criterio de aceptación,
+   no se copia de lo que hoy devuelve el código.
+3. **Prueba lo real:** no simula justo la parte que debe comprobar.
+4. **Es estable:** da el mismo resultado al repetirla, sola y con las demás.
+
+Quien revisa no es quien escribió las pruebas. Una prueba que no cumple se
+corrige y el ciclo no avanza hasta que cumpla.
+
 ## Cuándo está terminado
 
 - [ ] Cada criterio tiene su evidencia: una prueba, una captura o una medición.
+- [ ] Las pruebas nuevas están verificadas: fallan al romper lo que protegen.
 - [ ] `npm run typecheck`, `npm run lint`, `npm run test` y `npm run build` pasan.
 - [ ] Los flujos afectados pasan en el navegador, en celular y en escritorio, sin
       errores en la consola.
@@ -104,8 +121,8 @@ Solución, fundamento, alternativa descartada, cómo quedaría y marcha atrás.
 
 ## Evidencia
 
-| Criterio | Cómo se comprobó | Resultado |
-| -------- | ---------------- | --------- |
+| Criterio | Cómo se comprobó | Falla al romperlo | Resultado |
+| -------- | ---------------- | ----------------- | --------- |
 
 ## Entrega
 
