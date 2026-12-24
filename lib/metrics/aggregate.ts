@@ -1,6 +1,6 @@
 // Pure aggregations behind /dashboard/metrics. No React, no Supabase.
 import { startOfLocalDay } from '@/lib/dates'
-import type { OrderStatus } from '@/types/app'
+import type { OrderStatus, PaymentStatus } from '@/types/app'
 
 export type MetricsPeriod = 'hoy' | '7d' | '30d'
 
@@ -203,8 +203,11 @@ export function topProducts(
 export interface PlatformOrder {
   store_id: string
   status: OrderStatus
+  payment_status: PaymentStatus
   subtotal: number
   platform_fee: number
+  service_fee: number
+  courier_fee: number
 }
 
 export interface PlatformKpis {
@@ -213,6 +216,9 @@ export interface PlatformKpis {
   gmv: number
   /** Sum of `platform_fee` for delivered orders. */
   commission: number
+  /** Paid by customers (a refund returns it) and couriers on delivered orders. */
+  serviceFees: number
+  courierFees: number
   /** Distinct stores with at least one order in the period. */
   activeStores: number
 }
@@ -225,6 +231,10 @@ export function computePlatformKpis(
     orders: orders.length,
     gmv: delivered.reduce((sum, order) => sum + order.subtotal, 0),
     commission: delivered.reduce((sum, order) => sum + order.platform_fee, 0),
+    serviceFees: delivered
+      .filter((order) => order.payment_status !== 'refunded')
+      .reduce((sum, order) => sum + order.service_fee, 0),
+    courierFees: delivered.reduce((sum, order) => sum + order.courier_fee, 0),
     activeStores: new Set(orders.map((order) => order.store_id)).size,
   }
 }

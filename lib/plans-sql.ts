@@ -18,10 +18,12 @@ import {
   type FeeOrder,
   type FeeStore,
 } from '@/lib/plans'
+import type { OrderType, PaymentMethod } from '@/types/app'
 
 /**
  * Mirror of `platformFeePct`, as it runs inside `compute_order_totals`
- * (migration 20261105000100). `s_commission`, `s_online` and
+ * (migration 20261203000100), once per order: the percentage is frozen at
+ * insert in `orders.platform_fee_pct`. `s_commission`, `s_online` and
  * `s_founder_until` are the store's columns, read into variables first.
  * `at time zone 'America/Bogota'` reads the founder date on the merchant's
  * calendar, like `bogotaDate` does.
@@ -50,6 +52,21 @@ export const FEE_PCT_RULE = {
   },
 }
 
+/**
+ * Mirror of `serviceFeeFor` (lib/pricing.ts), stamped at insert by
+ * `compute_order_totals`. An order without a sale carries none, like an empty
+ * cart in `computeOrderTotals`.
+ */
+export const SERVICE_FEE_RULE = {
+  sql: "(case when new.type = 'table' or new.payment_method = 'corporate' or coalesce(new.subtotal, 0) <= 0 then 0 else coalesce(v_service_fee, 0) end)",
+  matches: (
+    type: OrderType,
+    paymentMethod: PaymentMethod,
+    setting: number,
+  ): number =>
+    type === 'table' || paymentMethod === 'corporate' ? 0 : setting,
+}
+
 function dayNumber(dateOnly: string): number {
   return Math.round(
     new Date(`${dateOnly}T00:00:00.000Z`).getTime() / 86_400_000,
@@ -76,5 +93,5 @@ export const BILLABLE_DAYS_RULE = {
 
 /** Blocks embedded in the plans migration, by `codegen:` marker name. */
 export function planSqlBlocks(): Record<string, string> {
-  return { fee_pct: FEE_PCT_RULE.sql }
+  return { fee_pct: FEE_PCT_RULE.sql, service_fee: SERVICE_FEE_RULE.sql }
 }

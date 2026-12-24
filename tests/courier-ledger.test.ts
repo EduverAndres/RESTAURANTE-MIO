@@ -4,6 +4,7 @@ import {
   cashExposure,
   cashOwedFor,
   courierEntryFor,
+  courierFeeFor,
   courierPayoutNet,
   isCourierEntryEligible,
   isOverCashCap,
@@ -22,6 +23,7 @@ function order(
     payment_status: 'paid',
     delivery_fee: 5000,
     tip: 2000,
+    courier_fee: 0,
     total: 47000,
     ...overrides,
   }
@@ -76,6 +78,23 @@ describe('courierEntryFor', () => {
     // Of which 40.000 is not theirs.
     expect(cashOwedFor(order({ payment_method: 'cash' }))).toBe(40000)
     expect(cashOwedFor(order())).toBe(0)
+  })
+})
+
+describe('the courier fee', () => {
+  it('starts after 20 completed deliveries and never exceeds the delivery fee', () => {
+    expect(courierFeeFor(5000, 0, 500)).toBe(0)
+    expect(courierFeeFor(5000, 19, 500)).toBe(0)
+    expect(courierFeeFor(5000, 20, 500)).toBe(500)
+    expect(courierFeeFor(300, 20, 500)).toBe(300)
+    expect(courierFeeFor(5000, 20, 0)).toBe(0)
+  })
+
+  it('comes out of the earnings, so a cash courier owes it', () => {
+    expect(courierEntryFor(order({ courier_fee: 500 })).earnings).toBe(6500)
+    expect(
+      cashOwedFor(order({ courier_fee: 500, payment_method: 'cash' })),
+    ).toBe(40500)
   })
 })
 

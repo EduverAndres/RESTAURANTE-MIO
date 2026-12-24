@@ -35,7 +35,7 @@ async function fetchCustomers(storeId: string): Promise<CustomerRow[]> {
     supabase
       .from('orders')
       .select(
-        'customer_id, status, total, created_at, customer:profiles!orders_customer_id_fkey(full_name)',
+        'customer_id, status, total, service_fee, created_at, customer:profiles!orders_customer_id_fkey(full_name)',
       )
       .eq('store_id', storeId)
       .order('created_at', { ascending: false })
@@ -46,7 +46,8 @@ async function fetchCustomers(storeId: string): Promise<CustomerRow[]> {
   const orders: CustomerOrder[] = (data ?? []).map((order) => ({
     customer_id: order.customer_id,
     status: order.status,
-    total: Number(order.total),
+    // What the customer paid, minus the platform's service fee.
+    total: Number(order.total) - Number(order.service_fee),
     created_at: order.created_at,
     customer: order.customer,
   }))

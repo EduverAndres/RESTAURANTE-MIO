@@ -32,6 +32,7 @@ function order(overrides: Partial<PayoutOrderInput> = {}): PayoutOrderInput {
     platform_fee: 600,
     merchant_discount: 0,
     platform_discount: 0,
+    service_fee: 0,
     delivery_fee: 0,
     tip: 0,
     delivered_at: '2026-09-15T12:00:00.000Z',

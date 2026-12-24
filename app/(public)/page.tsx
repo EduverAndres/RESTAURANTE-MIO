@@ -36,6 +36,7 @@ import { getCurrentUser } from '@/lib/auth'
 import { etaOf, isFast, isPopular } from '@/lib/marketplace/highlights'
 import { barranquillaHour, planForHour } from '@/lib/marketplace/plans-of-day'
 import { summarizeVerticals } from '@/lib/marketplace/verticals'
+import { fetchPlatformFees } from '@/lib/platform-fees'
 import { createClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
@@ -291,9 +292,12 @@ function SectionsSkeleton() {
 export default async function HomePage({ searchParams }: HomePageProps) {
   const { error, categoria } = await searchParams
   const category = categoria?.trim() || null
-  // A cookie read, so the hero — and its search box — paint immediately while
-  // the store query streams in below.
-  const location = await readVisitorLocation()
+  // A cookie and one settings row, so the hero — and its search box — paint
+  // immediately while the store query streams in below.
+  const [location, fees] = await Promise.all([
+    readVisitorLocation(),
+    createClient().then(fetchPlatformFees),
+  ])
 
   return (
     <>
@@ -317,12 +321,12 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       {/* After the stores, one section per rule of the business
           (docs/PLAN-REDISENO.md): customers first, then who sells and who
           delivers. */}
-      <HowItWorks />
-      <PriceSection />
+      <HowItWorks fees={fees} />
+      <PriceSection fees={fees} />
       <BookingSection />
       <DeliverySection />
       <MerchantSection />
-      <AudienceSection />
+      <AudienceSection fees={fees} />
 
       {/* Only what real data has earned; nothing until then. */}
       <Suspense fallback={null}>

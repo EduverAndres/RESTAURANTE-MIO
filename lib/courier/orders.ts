@@ -11,6 +11,7 @@ export interface CourierOrderRow {
   created_at: string
   delivery_fee: number
   tip: number
+  courier_fee: number
   total: number
   payment_method: PaymentMethod
   estimated_at: string | null
@@ -37,8 +38,10 @@ export interface CourierOrderSummary {
   createdAt: string
   estimatedAt: string | null
   deliveryFee: number
-  /** Delivery fee plus the whole tip: what the courier earns. */
+  /** Delivery fee plus the whole tip, minus the platform's courier fee. */
   earnings: number
+  /** The platform's fee, already taken off `earnings`. */
+  courierFee: number
   /** The tip on its own, so the card can show it apart from the fee. */
   tip: number
   /** What to collect from the customer on a cash order; null when paid online. */
@@ -95,7 +98,9 @@ export function toCourierOrderSummary(
     createdAt: row.created_at,
     estimatedAt: row.estimated_at,
     deliveryFee: Number(row.delivery_fee),
-    earnings: Number(row.delivery_fee) + Number(row.tip),
+    earnings:
+      Number(row.delivery_fee) + Number(row.tip) - Number(row.courier_fee),
+    courierFee: Number(row.courier_fee),
     tip: Number(row.tip),
     cashToCollect: row.payment_method === 'cash' ? Number(row.total) : null,
     corporate: row.payment_method === 'corporate',

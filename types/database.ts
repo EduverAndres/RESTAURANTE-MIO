@@ -1313,6 +1313,7 @@ export type Database = {
           corporate_reference: string | null
           coupon_id: string | null
           courier_id: string | null
+          courier_fee: number
           created_at: string
           credit_id: string | null
           customer_id: string | null
@@ -1331,8 +1332,10 @@ export type Database = {
           picked_up_at: string | null
           platform_discount: number
           platform_fee: number
+          platform_fee_pct: number
           preparing_at: string | null
           ready_at: string | null
+          service_fee: number
           short_code: string
           status: Database["public"]["Enums"]["order_status"]
           store_id: string
@@ -1353,6 +1356,7 @@ export type Database = {
           corporate_reference?: string | null
           coupon_id?: string | null
           courier_id?: string | null
+          courier_fee?: number
           created_at?: string
           credit_id?: string | null
           customer_id?: string | null
@@ -1371,8 +1375,10 @@ export type Database = {
           picked_up_at?: string | null
           platform_discount?: number
           platform_fee?: number
+          platform_fee_pct?: number
           preparing_at?: string | null
           ready_at?: string | null
+          service_fee?: number
           short_code?: string
           status?: Database["public"]["Enums"]["order_status"]
           store_id: string
@@ -1393,6 +1399,7 @@ export type Database = {
           corporate_reference?: string | null
           coupon_id?: string | null
           courier_id?: string | null
+          courier_fee?: number
           created_at?: string
           credit_id?: string | null
           customer_id?: string | null
@@ -1411,8 +1418,10 @@ export type Database = {
           picked_up_at?: string | null
           platform_discount?: number
           platform_fee?: number
+          platform_fee_pct?: number
           preparing_at?: string | null
           ready_at?: string | null
+          service_fee?: number
           short_code?: string
           status?: Database["public"]["Enums"]["order_status"]
           store_id?: string
@@ -1547,6 +1556,7 @@ export type Database = {
           period_end: string
           period_start: string
           plan_fee: number
+          service_fees: number
           status: Database["public"]["Enums"]["payout_status"]
           store_id: string
           updated_at: string
@@ -1568,6 +1578,7 @@ export type Database = {
           period_end: string
           period_start: string
           plan_fee?: number
+          service_fees?: number
           status?: Database["public"]["Enums"]["payout_status"]
           store_id: string
           updated_at?: string
@@ -1589,6 +1600,7 @@ export type Database = {
           period_end?: string
           period_start?: string
           plan_fee?: number
+          service_fees?: number
           status?: Database["public"]["Enums"]["payout_status"]
           store_id?: string
           updated_at?: string
@@ -1640,29 +1652,35 @@ export type Database = {
       platform_settings: {
         Row: {
           courier_cash_debt_cap: number
+          courier_fee: number
           id: boolean
           referral_amount: number
           referral_credit_days: number
           referral_min_order: number
           referral_monthly_budget: number
+          service_fee: number
           updated_at: string
         }
         Insert: {
           courier_cash_debt_cap?: number
+          courier_fee?: number
           id?: boolean
           referral_amount?: number
           referral_credit_days?: number
           referral_min_order?: number
           referral_monthly_budget?: number
+          service_fee?: number
           updated_at?: string
         }
         Update: {
           courier_cash_debt_cap?: number
+          courier_fee?: number
           id?: boolean
           referral_amount?: number
           referral_credit_days?: number
           referral_min_order?: number
           referral_monthly_budget?: number
+          service_fee?: number
           updated_at?: string
         }
         Relationships: []

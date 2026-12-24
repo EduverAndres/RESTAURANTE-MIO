@@ -46,12 +46,12 @@ describe('the settlement amounts', () => {
 
 const SQL_PATH = fileURLToPath(
   new URL(
-    '../supabase/migrations/20261105000300_discounts_loyalty_referrals.sql',
+    '../supabase/migrations/20261203000100_platform_fees.sql',
     import.meta.url,
   ),
 )
 
-describe('20261105000300_discounts_loyalty_referrals.sql', () => {
+describe('20261203000100_platform_fees.sql', () => {
   it('embeds the discount clamp verbatim', () => {
     const sql = readFileSync(SQL_PATH, 'utf8').replace(/\r\n/g, '\n')
     for (const [name, rule] of Object.entries(discountSqlBlocks())) {

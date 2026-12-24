@@ -18,9 +18,21 @@ vi.mock('@/lib/courier/server', () => ({
       ...position,
     },
 }))
+let released: unknown = null
+let releaseError: { message: string } | null = null
 vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => {
-    throw new Error('claimOrder must not need the service role')
+    if (claimedRow === null)
+      throw new Error('claimOrder must not need the service role')
+    const chain = {
+      update: (values: unknown) => {
+        released = values
+        return chain
+      },
+      eq: () => chain,
+      error: releaseError,
+    }
+    return { from: () => chain }
   },
 }))
 
@@ -37,6 +49,7 @@ const APPROVED = {
   soat_expires_on: null,
 }
 let courierProfile: Record<string, unknown> | null = APPROVED
+let claimedRow: Record<string, unknown> | null = null
 let claimError: { message: string; code?: string } | null = null
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
@@ -58,7 +71,10 @@ vi.mock('@/lib/supabase/server', () => ({
         update: () => chain,
         eq: () => chain,
         is: () => chain,
-        select: async () => ({ data: [], error: claimError }),
+        select: async () => ({
+          data: claimedRow ? [claimedRow] : [],
+          error: claimError,
+        }),
       }
       return chain
     },
@@ -72,6 +88,9 @@ describe('claimOrder', () => {
     tablesTouched.length = 0
     courierProfile = APPROVED
     claimError = null
+    claimedRow = null
+    released = null
+    releaseError = null
     position = { updatedAt: new Date().toISOString() }
   })
 
@@ -145,6 +164,33 @@ describe('claimOrder', () => {
     const { claimOrder } = await import('@/app/courier/actions')
     const result = await claimOrder(ORDER_ID)
     expect(!result.ok && result.error).toMatch(/En línea/)
+  })
+
+  // The fee is stamped by the database at the claim: an admin may have raised
+  // it after the card was shown.
+  it('releases the order when the fee is higher than the card said', async () => {
+    role = 'courier'
+    claimedRow = { id: ORDER_ID, courier_fee: 500, stores: null }
+    const { claimOrder } = await import('@/app/courier/actions')
+    const result = await claimOrder(ORDER_ID, 0)
+    expect(!result.ok && result.error).toMatch(/tarifa por entrega cambió/)
+    expect(released).toEqual({ courier_id: null })
+  })
+
+  it('keeps the claim when it cannot be released', async () => {
+    role = 'courier'
+    releaseError = { message: 'timeout' }
+    claimedRow = { id: ORDER_ID, courier_fee: 500, stores: null }
+    const { claimOrder } = await import('@/app/courier/actions')
+    expect(await claimOrder(ORDER_ID, 0)).toEqual({ ok: true })
+  })
+
+  it('keeps the claim when the fee is the one the card said', async () => {
+    role = 'courier'
+    claimedRow = { id: ORDER_ID, courier_fee: 500, stores: null }
+    const { claimOrder } = await import('@/app/courier/actions')
+    expect(await claimOrder(ORDER_ID, 500)).toEqual({ ok: true })
+    expect(released).toBeNull()
   })
 
   // guard_order_transition refuses what the pool no longer offers, e.g. an

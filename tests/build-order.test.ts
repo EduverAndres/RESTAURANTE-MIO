@@ -60,7 +60,12 @@ describe('priceCartItems', () => {
   it('re-prices lines from the catalogue with the chosen options', () => {
     const result = priceCartItems(
       [
-        { productId: 'p1', quantity: 2, optionValueIds: ['v1', 'v3'], notes: '' },
+        {
+          productId: 'p1',
+          quantity: 2,
+          optionValueIds: ['v1', 'v3'],
+          notes: '',
+        },
         { productId: 'p2', quantity: 1, optionValueIds: [], notes: 'fría' },
       ],
       catalogue,
@@ -196,15 +201,17 @@ describe('buildOrderTotals', () => {
       minOrder: 0,
       storeName: 'La Parrilla',
       tipPercent: 10,
+      serviceFee: 1500,
     })
     expect(delivery.ok).toBe(true)
     if (!delivery.ok) return
+    expect(delivery.totals.serviceFee).toBe(1500)
     const expectedTip = computeTip(41800, { kind: 'percent', value: 10 })
     expect(delivery.totals.subtotal).toBe(41800)
     expect(delivery.totals.deliveryFee).toBe(4000)
     expect(delivery.totals.tip).toBe(expectedTip)
     expect(expectedTip).toBeGreaterThan(0)
-    expect(delivery.totals.total).toBe(41800 + 4000 + expectedTip)
+    expect(delivery.totals.total).toBe(41800 + 4000 + expectedTip + 1500)
 
     const table = buildOrderTotals({
       items,
@@ -265,7 +272,9 @@ describe('recordPaymentResult', () => {
             eq: () => ({
               maybeSingle: async () => ({
                 data:
-                  currentStatus === null ? null : { payment_status: currentStatus },
+                  currentStatus === null
+                    ? null
+                    : { payment_status: currentStatus },
                 error: null,
               }),
             }),
@@ -345,10 +354,16 @@ describe('recordPaymentResult', () => {
     const { admin } = fakeAdmin({ error })
 
     await expect(
-      recordPaymentResult(admin, 'order-3', { status: 'paid', reference: 'r1' }),
+      recordPaymentResult(admin, 'order-3', {
+        status: 'paid',
+        reference: 'r1',
+      }),
     ).resolves.toEqual({ failed: false })
     await expect(
-      recordPaymentResult(admin, 'order-3', { status: 'failed', reference: 'r2' }),
+      recordPaymentResult(admin, 'order-3', {
+        status: 'failed',
+        reference: 'r2',
+      }),
     ).resolves.toEqual({ failed: true, message: 'El pago fue rechazado.' })
 
     expect(log).toHaveBeenCalledTimes(2)

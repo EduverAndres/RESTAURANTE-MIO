@@ -4,10 +4,12 @@ import { StyleSample } from '@/components/home/style-sample'
 import { LiveOrderDemo } from '@/components/motion/live-order-demo'
 import { Button } from '@/components/ui/button'
 import { formatCOP } from '@/lib/format'
+import { courierFeeNote } from '@/lib/marketing/courier-earnings'
 import { supportWhatsAppUrl } from '@/lib/marketplace/support'
 import { listPaymentOptions } from '@/lib/payments'
 import { describeHowToPay } from '@/lib/payments/summary'
 import { BASE_COMMISSION_PCT, PLAN_LABELS } from '@/lib/plans'
+import type { PlatformFees } from '@/lib/validations/admin'
 
 // The home below the stores. One section per rule of docs/PRODUCTO.md: every
 // sentence is something the product does, and samples say they are samples.
@@ -16,21 +18,30 @@ const TITLE = 'text-h1 font-display font-semibold'
 
 const EXAMPLE = { dish: 32_000, delivery: 5_000 }
 
-export function PriceSection() {
-  const rows = [
+/** `fees` is null when the settings cannot be read. */
+export function PriceSection({ fees }: { fees: PlatformFees | null }) {
+  const serviceFee = fees?.serviceFee ?? 0
+  const rows: [string, number][] = [
     ['Plato de la carta', EXAMPLE.dish],
     ['Domicilio', EXAMPLE.delivery],
-    ['Pagas', EXAMPLE.dish + EXAMPLE.delivery],
-  ] as const
+    ...(serviceFee > 0
+      ? [['Tarifa de servicio', serviceFee] as [string, number]]
+      : []),
+    ['Pagas', EXAMPLE.dish + EXAMPLE.delivery + serviceFee],
+  ]
   return (
     <section
       aria-labelledby="precio-title"
       className="container-page py-section"
     >
       <h2 id="precio-title" className={`${TITLE} max-w-xl`}>
-        El precio de la carta es el precio
+        {fees?.serviceFee === 0
+          ? 'El precio de la carta es el precio'
+          : 'Ves todo lo que pagas antes de confirmar'}
       </h2>
-      <dl className="mt-10 grid gap-x-10 sm:grid-cols-3">
+      <dl
+        className={`mt-10 grid gap-x-10 ${serviceFee > 0 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'}`}
+      >
         {rows.map(([label, amount], index) => (
           <div
             key={label}
@@ -38,7 +49,7 @@ export function PriceSection() {
           >
             <dt>{label}</dt>
             <dd
-              className={`text-h1 tracking-tight tabular-nums ${index === 2 ? 'font-bold' : ''}`}
+              className={`text-h1 tracking-tight tabular-nums ${index === rows.length - 1 ? 'font-bold' : ''}`}
             >
               {formatCOP(amount)}
             </dd>
@@ -48,6 +59,9 @@ export function PriceSection() {
       <p className="text-muted-foreground mt-4 max-w-2xl">
         Valores de ejemplo. Cada negocio define su carta y su domicilio, y la
         propina la eliges tú.{' '}
+        {fees === null
+          ? 'Si el pedido tiene tarifa de servicio, la ves antes de pagar. '
+          : null}
         {describeHowToPay(listPaymentOptions().map((option) => option.method))}
       </p>
     </section>
@@ -197,7 +211,7 @@ export function MerchantSection() {
   )
 }
 
-const AUDIENCES = [
+const audiences = (fees: PlatformFees | null) => [
   {
     title: 'El almuerzo del equipo, en una sola cuenta',
     text: 'Invitas a tu equipo, defines un tope por persona y por pedido, y pagas un solo estado de cuenta al mes. Cada negocio factura al NIT de tu empresa.',
@@ -206,13 +220,13 @@ const AUDIENCES = [
   },
   {
     title: 'Entrega en tu barrio y gana dinero',
-    text: 'Ganas el valor del domicilio y el 100 % de la propina. Sin horario ni exclusividad: tú eliges qué entregas tomas.',
+    text: `Ganas el valor del domicilio${courierFeeNote(fees)} y el 100 % de la propina. Sin horario ni exclusividad: tú eliges qué entregas tomas.`,
     href: '/repartidores',
     action: 'Quiero repartir',
   },
-] as const
+]
 
-export function AudienceSection() {
+export function AudienceSection({ fees }: { fees: PlatformFees | null }) {
   return (
     <section
       id="para-quien"
@@ -220,7 +234,7 @@ export function AudienceSection() {
       className="surface-ink scroll-mt-16"
     >
       <div className="container-page py-section grid gap-14 lg:grid-cols-2">
-        {AUDIENCES.map(({ title, text, href, action }) => (
+        {audiences(fees).map(({ title, text, href, action }) => (
           <div key={href} className="flex flex-col items-start gap-5">
             <h2 className="text-h2 font-display max-w-md font-semibold">
               {title}

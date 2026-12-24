@@ -13,7 +13,10 @@
 // unpaid debt from an earlier period is carried in, so
 //
 //   net = gross - commission - cash_collected - plan_fee - ads_fee
-//         + delivery_and_tips + carried_in
+//         - service_fees + delivery_and_tips + carried_in
+//
+// The customer's service fee is the platform's. It only shows up here when the
+// merchant took the cash and is holding it (`service_fees`).
 //
 // A negative net is a debt to the platform (see `isDebtToPlatform`): a
 // merchant who sells mostly in cash owes the commission on those sales. It is
@@ -42,6 +45,8 @@ export interface PayoutOrderInput {
   /** What the customer paid for the delivery itself. */
   delivery_fee: number
   tip: number
+  /** Platform income, included in what the customer paid. */
+  service_fee: number
   delivered_at: string | null
   payment_method: PaymentMethod
   payment_status: PaymentStatus
@@ -79,6 +84,8 @@ export interface PayoutSummaryRow {
    * merchant handed over themselves (see `isPassedThroughToMerchant`).
    */
   delivery_and_tips: number
+  /** Service fees the merchant collected in cash for the platform. */
+  service_fees: number
   /** Unpaid debt from earlier periods, carried in. Never positive. */
   carried_in: number
   net: number
@@ -157,6 +164,7 @@ export function payoutNet(parts: {
   plan_fee: number
   ads_fee: number
   delivery_and_tips: number
+  service_fees: number
   carried_in: number
 }): number {
   return (
@@ -164,7 +172,8 @@ export function payoutNet(parts: {
     parts.commission -
     parts.cash_collected -
     parts.plan_fee -
-    parts.ads_fee +
+    parts.ads_fee -
+    parts.service_fees +
     parts.delivery_and_tips +
     parts.carried_in
   )
@@ -239,6 +248,7 @@ export interface PayoutAdjustmentInput {
   commission: number
   cash_collected: number
   delivery_and_tips: number
+  service_fees: number
 }
 
 /** One store's unpaid debt carried in, from `planCarries`. */
@@ -293,6 +303,7 @@ export function summarizePayouts(
     plan_fee: number
     ads_fee: number
     delivery_and_tips: number
+    service_fees: number
     carried_in: number
   }
   const totals = new Map<string, Totals>()
@@ -304,6 +315,7 @@ export function summarizePayouts(
       plan_fee: 0,
       ads_fee: 0,
       delivery_and_tips: 0,
+      service_fees: 0,
       carried_in: 0,
     }
     totals.set(storeId, entry)
@@ -319,8 +331,10 @@ export function summarizePayouts(
     const entry = entryOf(order.store_id)
     entry.gross += settledGross(order)
     entry.commission += order.platform_fee
-    if (isCollectedByMerchant(order))
+    if (isCollectedByMerchant(order)) {
       entry.cash_collected += collectedAmount(order)
+      entry.service_fees += order.service_fee
+    }
     if (isPassedThroughToMerchant(order))
       entry.delivery_and_tips += passthroughAmount(order)
   }
@@ -331,6 +345,7 @@ export function summarizePayouts(
     entry.commission += adjustment.commission
     entry.cash_collected += adjustment.cash_collected
     entry.delivery_and_tips += adjustment.delivery_and_tips
+    entry.service_fees += adjustment.service_fees
   }
 
   // A plan fee alone still produces a row: a store that sold nothing this

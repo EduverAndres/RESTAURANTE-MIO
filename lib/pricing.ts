@@ -1,6 +1,6 @@
 // Pure price arithmetic shared by the cart (client), the checkout action
 // (server) and tests. Amounts are integer Colombian pesos.
-import type { OrderItemOption, OrderType } from '@/types/app'
+import type { OrderItemOption, OrderType, PaymentMethod } from '@/types/app'
 
 export interface PriceableItem {
   unitPrice: number
@@ -29,17 +29,32 @@ export function computeTip(subtotal: number, choice: TipChoice): number {
   return Math.round(raw / 100) * 100
 }
 
+/**
+ * The platform's service fee on one order, given the admin setting: never at
+ * the table nor on a company account. MIRRORED IN SQL (lib/plans-sql.ts).
+ */
+export function serviceFeeFor(
+  type: OrderType,
+  paymentMethod: PaymentMethod | null,
+  setting: number,
+): number {
+  return type === 'table' || paymentMethod === 'corporate' ? 0 : setting
+}
+
 export interface OrderTotalsInput {
   items: PriceableItem[]
   type: OrderType
   deliveryFee: number
   tip: number
+  /** What `serviceFeeFor` answers for this order. */
+  serviceFee?: number
 }
 
 export interface OrderTotals {
   subtotal: number
   deliveryFee: number
   tip: number
+  serviceFee: number
   total: number
 }
 
@@ -48,12 +63,20 @@ export function computeOrderTotals(input: OrderTotalsInput): OrderTotals {
     (sum, item) => sum + computeLineTotal(item),
     0,
   )
-  if (subtotal === 0) return { subtotal: 0, deliveryFee: 0, tip: 0, total: 0 }
+  if (subtotal === 0)
+    return { subtotal: 0, deliveryFee: 0, tip: 0, serviceFee: 0, total: 0 }
 
   const deliveryFee =
     input.type === 'delivery' ? Math.max(0, Math.round(input.deliveryFee)) : 0
   const tip = Math.max(0, Math.round(input.tip))
-  return { subtotal, deliveryFee, tip, total: subtotal + deliveryFee + tip }
+  const serviceFee = input.serviceFee ?? 0
+  return {
+    subtotal,
+    deliveryFee,
+    tip,
+    serviceFee,
+    total: subtotal + deliveryFee + tip + serviceFee,
+  }
 }
 
 export function meetsMinOrder(

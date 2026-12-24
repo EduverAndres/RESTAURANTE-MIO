@@ -14,7 +14,10 @@ import {
   MOTORIZED_VEHICLES,
   VEHICLE_TYPES,
 } from '@/lib/couriers/vocabulary'
-import type { CourierLedgerOrder } from '@/lib/couriers/ledger'
+import {
+  COURIER_FREE_DELIVERIES,
+  type CourierLedgerOrder,
+} from '@/lib/couriers/ledger'
 import { CARRYABLE_RULE } from '@/lib/payouts/sql'
 import { sqlValueList } from '@/lib/refunds/vocabulary'
 
@@ -59,7 +62,8 @@ export function courierSqlBlocks(): Record<string, string> {
 export { isCourierActive }
 
 // ---------------------------------------------------------------------------
-// The courier ledger (supabase/migrations/20261124000300_courier_ledger.sql)
+// The courier ledger (supabase/migrations/20261124000300_courier_ledger.sql
+// and 20261203000100_platform_fees.sql)
 // ---------------------------------------------------------------------------
 
 /** Mirror of `isCourierEntryEligible`, against the updated order `new`. */
@@ -74,14 +78,25 @@ export const COURIER_ENTRY_ELIGIBLE_RULE = {
       order.payment_status === 'refunded'),
 }
 
+/**
+ * Mirror of `courierFeeFor`, stamped by `compute_order_totals` when the order
+ * gets a courier.
+ */
+export const COURIER_FEE_RULE = {
+  sql: `(case when v_completed < ${COURIER_FREE_DELIVERIES} then 0 else least(coalesce(v_courier_fee, 0), coalesce(new.delivery_fee, 0)) end)`,
+  matches: (deliveryFee: number, completed: number, setting: number): number =>
+    completed < COURIER_FREE_DELIVERIES ? 0 : Math.min(setting, deliveryFee),
+}
+
 /** Mirror of `courierEntryFor`'s two amounts. */
-export const COURIER_EARNINGS_SQL = '(new.delivery_fee + new.tip)'
+export const COURIER_EARNINGS_SQL =
+  '(new.delivery_fee + new.tip - new.courier_fee)'
 export const COURIER_CASH_SQL =
   "(case when new.payment_method = 'cash' then new.total else 0 end)"
 
 /** Mirror of `cashOwedFor`, against an order `o` the courier holds. */
 export const COURIER_CASH_OWED_SQL =
-  "greatest(0, (case when o.payment_method = 'cash' then o.total else 0 end) - (o.delivery_fee + o.tip))"
+  "greatest(0, (case when o.payment_method = 'cash' then o.total else 0 end) - (o.delivery_fee + o.tip - o.courier_fee))"
 
 /** Mirror of `courierPayoutNet`, against `totals t` and carried debt `ct`. */
 export const COURIER_PAYOUT_NET_SQL =
@@ -91,6 +106,7 @@ export const COURIER_PAYOUT_NET_SQL =
 export function courierLedgerSqlBlocks(): Record<string, string> {
   return {
     courier_entry_eligible: COURIER_ENTRY_ELIGIBLE_RULE.sql,
+    courier_fee: COURIER_FEE_RULE.sql,
     courier_earnings: COURIER_EARNINGS_SQL,
     courier_cash: COURIER_CASH_SQL,
     courier_cash_owed_in_progress: COURIER_CASH_OWED_SQL,

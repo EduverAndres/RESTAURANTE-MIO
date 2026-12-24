@@ -4,6 +4,7 @@ import { InfoIcon } from 'lucide-react'
 import { useState } from 'react'
 import { RangeSlider as Slider } from '@/components/marketing/range-slider'
 import { CountUp } from '@/components/motion/count-up'
+import { COURIER_FREE_DELIVERIES } from '@/lib/couriers/ledger'
 import { formatCOP } from '@/lib/format'
 import {
   COURIER_ESTIMATE_RANGES,
@@ -125,6 +126,9 @@ export function CourierEarningsCalculator({
               Lo que ganes depende de los pedidos que haya y de los que aceptes.
               No descuenta tus gastos (gasolina, mantenimiento, plan de datos)
               ni tus aportes a seguridad social.
+              {input.courierFee
+                ? ` Ya descuenta la tarifa de ${formatCOP(input.courierFee)} por entrega; las primeras ${COURIER_FREE_DELIVERIES} no la pagan.`
+                : null}
             </p>
           </div>
         </div>

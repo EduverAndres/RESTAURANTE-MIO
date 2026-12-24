@@ -32,7 +32,7 @@ export default async function DashboardPayoutsPage() {
     supabase
       .from('payouts')
       .select(
-        'id, store_id, period_start, period_end, gross, commission, cash_collected, plan_fee, ads_fee, delivery_and_tips, carried_in, carried_into_payout_id, net, status, paid_at',
+        'id, store_id, period_start, period_end, gross, commission, cash_collected, plan_fee, ads_fee, service_fees, delivery_and_tips, carried_in, carried_into_payout_id, net, status, paid_at',
       )
       .eq('store_id', store.id)
       .order('period_start', { ascending: false })
@@ -44,6 +44,9 @@ export default async function DashboardPayoutsPage() {
     openDebtByStore(
       (payouts ?? []).map((payout) => ({ ...payout, net: Number(payout.net) })),
     ).get(store.id) ?? 0
+  const hasServiceFees = (payouts ?? []).some(
+    (payout) => Number(payout.service_fees) !== 0,
+  )
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -55,7 +58,11 @@ export default async function DashboardPayoutsPage() {
           Lo que te transferimos por periodo: tus ventas, menos la comisión,
           menos lo que ya cobraste en efectivo (eso ya está en tu caja), la
           mensualidad de tu plan y los días de publicidad que estuvieron al
-          aire. Si tú mismo entregas o despachas un pedido pagado en línea, el
+          aire.
+          {hasServiceFees
+            ? ' También descuenta la tarifa de servicio que el cliente te pagó en efectivo: es de Cerquita.'
+            : ''}{' '}
+          Si tú mismo entregas o despachas un pedido pagado en línea, el
           domicilio y la propina también son tuyos y te llegan aquí; si lo lleva
           un domiciliario de Cerquita, son para él. Si vendes sobre todo en
           efectivo, el periodo puede salir en negativo: es lo que le debes a la
@@ -85,6 +92,11 @@ export default async function DashboardPayoutsPage() {
                 </TableHead>
                 <TableHead className="text-right">Plan</TableHead>
                 <TableHead className="text-right">Publicidad</TableHead>
+                {hasServiceFees ? (
+                  <TableHead className="text-right">
+                    Tarifas de servicio
+                  </TableHead>
+                ) : null}
                 <TableHead className="text-right">
                   Domicilios y propinas
                 </TableHead>
@@ -120,6 +132,11 @@ export default async function DashboardPayoutsPage() {
                     <TableCell className="text-right tabular-nums">
                       {formatCOP(Number(payout.ads_fee))}
                     </TableCell>
+                    {hasServiceFees ? (
+                      <TableCell className="text-right tabular-nums">
+                        {formatCOP(Number(payout.service_fees))}
+                      </TableCell>
+                    ) : null}
                     <TableCell className="text-right tabular-nums">
                       {formatCOP(Number(payout.delivery_and_tips))}
                     </TableCell>

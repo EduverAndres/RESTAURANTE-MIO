@@ -48,7 +48,7 @@ async function fetchPeriodData(
     fetchAllRows((from, to) =>
       supabase
         .from('orders')
-        .select('id, status, total, created_at')
+        .select('id, status, total, service_fee, created_at')
         .eq('store_id', storeId)
         .gte('created_at', since)
         .order('created_at')
@@ -74,7 +74,8 @@ async function fetchPeriodData(
     orders: (ordersResult.data ?? []).map((order) => ({
       id: order.id,
       status: order.status,
-      total: Number(order.total),
+      // What the customer paid, minus the platform's service fee.
+      total: Number(order.total) - Number(order.service_fee),
       created_at: order.created_at,
     })),
     items: (itemsResult.data ?? []).map((item) => ({

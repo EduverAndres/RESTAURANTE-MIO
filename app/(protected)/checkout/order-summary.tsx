@@ -114,6 +114,12 @@ export function OrderSummary({
           }
         />
         <Row label="Propina" value={formatCOP(totals.tip)} />
+        {totals.serviceFee > 0 ? (
+          <Row
+            label="Tarifa de servicio"
+            value={formatCOP(totals.serviceFee)}
+          />
+        ) : null}
         {discounts.merchantDiscount > 0 ? (
           <Row
             label={

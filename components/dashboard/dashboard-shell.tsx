@@ -8,6 +8,7 @@ import {
   ClipboardListIcon,
   FileSpreadsheetIcon,
   GiftIcon,
+  HandCoinsIcon,
   LandmarkIcon,
   LayoutDashboardIcon,
   LogOutIcon,
@@ -90,6 +91,7 @@ const ADMIN_ITEMS: DashboardNavItem[] = [
     icon: TriangleAlertIcon,
   },
   { label: 'Reseñas de platos', href: '/admin/reviews', icon: StarIcon },
+  { label: 'Tarifas', href: '/admin/tarifas', icon: HandCoinsIcon },
   { label: 'Métricas', href: '/admin/metrics', icon: ClipboardListIcon },
 ]
 

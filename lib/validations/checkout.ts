@@ -57,6 +57,8 @@ export const checkoutSchema = z
     couponCode: z.string().trim().max(30).default(''),
     /** Spend a completed loyalty card on this order. */
     useReward: z.boolean().default(false),
+    /** The service fee the summary showed; a different one is not charged. */
+    serviceFee: z.number().min(0).default(0),
     /** "Motivo o centro de costo" of an order paid with a company account. */
     corporateReference: z
       .string()

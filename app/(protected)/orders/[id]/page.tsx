@@ -381,6 +381,7 @@ export default async function OrderPage({
             subtotal={Number(order.subtotal)}
             deliveryFee={Number(order.delivery_fee)}
             tip={Number(order.tip)}
+            serviceFee={Number(order.service_fee)}
             total={Number(order.total)}
             merchantDiscount={Number(order.merchant_discount ?? 0)}
             platformDiscount={Number(order.platform_discount ?? 0)}
