@@ -54,9 +54,9 @@ pm2 save
    `SERVICE=<nombre> PORT=<puerto> bash scripts/deploy-auto.sh setup`.
 
 2. El script muestra tres variables y una llave. Se copian en GitHub →
-   _Settings_ → _Secrets and variables_ → _Actions_. La llave solo sirve para
-   desplegar commits de `main` y leer los ajustes `NEXT_PUBLIC_*`; no abre una
-   terminal.
+   _Settings_ → _Secrets and variables_ → _Actions_. La llave no abre una
+   terminal, pero quien la tenga puede publicar cualquier cosa en el sitio:
+   solo se guarda como secreto de GitHub.
 3. GitHub → _Actions_ → _CI_ → _Run workflow_ en `main`, para probarlo.
 
 ## La primera publicación después de este cambio
@@ -90,7 +90,10 @@ puede comparar y no se publica nada.
   `main`. Si el cambio traía archivos en `supabase/migrations` que ya se
   aplicaron, déjalos: sin ellos no se puede comparar la base y no se publica.
   La base de datos no retrocede sola: ver `supabase/rollbacks/`.
-- **Volver a compilar en la instancia:** `git revert` de este cambio en `main`
-  y repetir el paso manual de "La primera publicación".
+- **Si la llave se filtró:** repite "Activarlo" desde el paso 1. La llave nueva
+  reemplaza a la anterior.
+- **Volver a compilar en la instancia:** `git revert -m 1` de la unión de
+  `feat/compilar-en-github` en `main` y repetir el paso manual de "La primera
+  publicación".
 - **Apagarlo:** borrar la variable `DEPLOY_HOST` en GitHub.
 - **A mano:** `git pull --ff-only origin main && bash scripts/deploy-lightsail.sh`.

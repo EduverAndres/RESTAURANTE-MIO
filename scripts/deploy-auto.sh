@@ -91,7 +91,7 @@ receive() {
   local sha="$1" new="$2" sum="$3" file="$2.tar.gz"
   mkdir -p "$new"
   # El tope evita que una llave robada llene el disco.
-  head -c 500000000 <&4 > "$file"
+  timeout 600 head -c 500000000 <&4 > "$file" || fail "el paquete no terminó de llegar."
   sha256sum --check --status <<< "$sum  $file" || fail "el paquete que llegó no es el que armó GitHub."
   tar -xzf "$file" -C "$new" || fail "el paquete está dañado."
   rm -f "$file"

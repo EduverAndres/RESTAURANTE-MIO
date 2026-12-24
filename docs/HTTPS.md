@@ -81,6 +81,11 @@ server {
     # Documentos del domiciliario de hasta 5 MB (por defecto nginx corta en 1 MB).
     client_max_body_size 6m;
 
+    # Las cookies de sesión de Supabase no caben en los 4 KB por defecto: sin
+    # esto, entrar o cambiar la contraseña responde 502.
+    proxy_buffer_size 16k;
+    proxy_buffers 8 16k;
+
     location / {
         proxy_pass http://127.0.0.1:3000;
         proxy_http_version 1.1;
