@@ -37,7 +37,6 @@ export default function AuthLayout({
             src="https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?auto=format&fit=crop&w=1600&q=80"
             alt=""
             fill
-            priority
             sizes="(min-width: 1024px) 52vw, 1px"
             className="mask-b-from-40% mask-b-to-90% object-cover mix-blend-lighten"
           />

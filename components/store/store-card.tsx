@@ -241,10 +241,14 @@ export function StoreCard({
           </div>
 
           <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm tabular-nums">
-            <span className="font-semibold">{eta} min</span>
-            <span className="font-semibold">
-              {freeDelivery ? 'Envío gratis' : `Envío ${formatCOP(fee)}`}
-            </span>
+            {store.is_open ? (
+              <>
+                <span className="font-semibold">{eta} min</span>
+                <span className="font-semibold">
+                  {freeDelivery ? 'Envío gratis' : `Envío ${formatCOP(fee)}`}
+                </span>
+              </>
+            ) : null}
             {ratingCount > 0 ? (
               <span className="inline-flex items-center gap-1">
                 <StarIcon
