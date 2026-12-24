@@ -33,7 +33,7 @@ async function fetchAssignedOrder(id: string, courierId: string) {
   const { data, error } = await supabase
     .from('orders')
     .select(
-      'id, short_code, status, type, notes, total, delivery_fee, estimated_at, payment_method, payment_status, address_id, customer_id, stores(name, address, lat, lng, whatsapp_phone), order_items(id, name_snapshot, quantity, options), customer:profiles!orders_customer_id_fkey(full_name, phone)',
+      'id, short_code, status, type, notes, total, delivery_fee, courier_fee, estimated_at, payment_method, payment_status, address_id, customer_id, stores(name, address, lat, lng, whatsapp_phone), order_items(id, name_snapshot, quantity, options), customer:profiles!orders_customer_id_fkey(full_name, phone)',
     )
     .eq('id', id)
     .eq('courier_id', courierId)
@@ -105,7 +105,11 @@ export default async function CourierOrderPage({
             {order.stores?.name ?? 'Entrega'}
           </h1>
           <p className="text-muted-foreground mt-1 text-sm">
-            Ganas {formatCOP(Number(order.delivery_fee))}
+            Ganas{' '}
+            {formatCOP(Number(order.delivery_fee) - Number(order.courier_fee))}
+            {Number(order.courier_fee) > 0
+              ? ` (ya descontada la tarifa de ${formatCOP(Number(order.courier_fee))})`
+              : null}
             {eta && !finished ? (
               <>
                 {' '}

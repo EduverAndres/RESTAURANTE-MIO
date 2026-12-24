@@ -3,6 +3,7 @@ import {
   TIP_PRESETS,
   computeLineTotal,
   computeOrderTotals,
+  serviceFeeFor,
   computeTip,
   meetsMinOrder,
   optionsDelta,
@@ -78,17 +79,47 @@ describe('computeOrderTotals', () => {
         deliveryFee: 4500,
         tip: 2000,
       }),
-    ).toEqual({ subtotal: 48800, deliveryFee: 4500, tip: 2000, total: 55300 })
+    ).toEqual({
+      subtotal: 48800,
+      deliveryFee: 4500,
+      tip: 2000,
+      serviceFee: 0,
+      total: 55300,
+    })
   })
 
   it('drops the delivery fee for pickup and table orders', () => {
     expect(
       computeOrderTotals({ items, type: 'pickup', deliveryFee: 4500, tip: 0 }),
-    ).toEqual({ subtotal: 48800, deliveryFee: 0, tip: 0, total: 48800 })
+    ).toEqual({
+      subtotal: 48800,
+      deliveryFee: 0,
+      tip: 0,
+      serviceFee: 0,
+      total: 48800,
+    })
     expect(
       computeOrderTotals({ items, type: 'table', deliveryFee: 4500, tip: 0 })
         .deliveryFee,
     ).toBe(0)
+  })
+
+  it('adds the service fee to the total and to nothing else', () => {
+    expect(
+      computeOrderTotals({
+        items,
+        type: 'pickup',
+        deliveryFee: 4500,
+        tip: 0,
+        serviceFee: 1500,
+      }),
+    ).toEqual({
+      subtotal: 48800,
+      deliveryFee: 0,
+      tip: 0,
+      serviceFee: 1500,
+      total: 50300,
+    })
   })
 
   it('returns zeros for an empty cart', () => {
@@ -98,8 +129,25 @@ describe('computeOrderTotals', () => {
         type: 'delivery',
         deliveryFee: 4500,
         tip: 0,
+        serviceFee: 1500,
       }),
-    ).toEqual({ subtotal: 0, deliveryFee: 0, tip: 0, total: 0 })
+    ).toEqual({
+      subtotal: 0,
+      deliveryFee: 0,
+      tip: 0,
+      serviceFee: 0,
+      total: 0,
+    })
+  })
+})
+
+describe('serviceFeeFor', () => {
+  it('charges delivery and pickup, never the table or a company account', () => {
+    expect(serviceFeeFor('delivery', 'wompi', 1500)).toBe(1500)
+    expect(serviceFeeFor('pickup', 'cash', 1500)).toBe(1500)
+    expect(serviceFeeFor('table', 'cash', 1500)).toBe(0)
+    expect(serviceFeeFor('delivery', 'corporate', 1500)).toBe(0)
+    expect(serviceFeeFor('delivery', 'cash', 0)).toBe(0)
   })
 })
 

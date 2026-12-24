@@ -72,6 +72,7 @@ function order(
     platform_fee: 600,
     merchant_discount: 0,
     platform_discount: 0,
+    service_fee: 0,
     delivery_fee: 0,
     tip: 0,
     delivered_at: '2026-09-15T12:00:00.000Z',
@@ -183,6 +184,7 @@ describe('the SQL mirror of the payout net', () => {
       cash_collected: 12000,
       plan_fee: 1663,
       ads_fee: 45000,
+      service_fees: 1500,
       delivery_and_tips: 7000,
       carried_in: -2500,
     }
@@ -216,7 +218,7 @@ describe('the SQL mirror of the commission reversal', () => {
 const SQL_PATH = fileURLToPath(
   new URL(
     // The latest migration that defines public.generate_payouts.
-    '../supabase/migrations/20261202000400_settlement_documents_and_hardening.sql',
+    '../supabase/migrations/20261203000100_platform_fees.sql',
     import.meta.url,
   ),
 )
@@ -225,6 +227,17 @@ const SQL_PATH = fileURLToPath(
 function readSql(): string {
   return readFileSync(SQL_PATH, 'utf8').replace(/\r\n/g, '\n')
 }
+
+/** v5: what it backfilled, and the courier payouts, still live there. */
+const V5_SQL = readFileSync(
+  fileURLToPath(
+    new URL(
+      '../supabase/migrations/20261202000400_settlement_documents_and_hardening.sql',
+      import.meta.url,
+    ),
+  ),
+  'utf8',
+).replace(/\r\n/g, '\n')
 
 /**
  * Blocks of other functions (the sponsored rail, the ads billing) still live
@@ -260,7 +273,7 @@ function block(name: string): string {
   return previous ?? ''
 }
 
-describe('20261202000400 (generate_payouts v5)', () => {
+describe('20261203000100 (generate_payouts v6)', () => {
   it('embeds every generated block verbatim', () => {
     for (const [name, sql] of Object.entries(payoutSqlBlocks())) {
       expect(block(name), name).toBe(sql)
@@ -298,17 +311,17 @@ describe('20261202000400 (generate_payouts v5)', () => {
   })
 
   it('backfills the windows of existing payouts with the UTC days they used', () => {
-    expect(readSql()).toContain(
+    expect(V5_SQL).toContain(
       "set window_start = (period_start::timestamp at time zone 'UTC'),",
     )
-    expect(readSql()).toContain(
+    expect(V5_SQL).toContain(
       'add constraint payouts_window_order check (window_end > window_start);',
     )
   })
 
   it('moves the courier payouts to Bogotá days too', () => {
-    const courier = readSql().slice(
-      readSql().indexOf(
+    const courier = V5_SQL.slice(
+      V5_SQL.indexOf(
         'create or replace function public.generate_courier_payouts(',
       ),
     )

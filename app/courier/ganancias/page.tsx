@@ -7,6 +7,8 @@ import { formatCOP } from '@/lib/format'
 import { formatDateCO } from '@/lib/format-date'
 import { payoutDisplayStatus } from '@/lib/payouts/carry'
 import { PAYOUT_STATUS_LABELS, PAYOUT_STATUS_TONES } from '@/lib/payouts/labels'
+import { courierFeeNote } from '@/lib/marketing/courier-earnings'
+import { fetchPlatformFees } from '@/lib/platform-fees'
 import { createClient } from '@/lib/supabase/server'
 import { throwOnQueryError } from '@/lib/supabase/query-error'
 import { cn } from '@/lib/utils'
@@ -26,8 +28,9 @@ const day = (value: string) => formatDateCO(new Date(`${value}T00:00:00`))
 
 /**
  * What a courier has earned and what they owe. Earnings are the delivery fee
- * and the whole tip of every delivery; on a cash order the courier also holds
- * money that is not theirs, which they deposit. Settled per period.
+ * (minus the platform's fee) and the whole tip of every delivery; on a cash
+ * order the courier also holds money that is not theirs, which they deposit.
+ * Settled per period.
  */
 export default async function CourierEarningsPage() {
   const { user } = await requireRole(['courier', 'admin'], '/courier/ganancias')
@@ -37,12 +40,13 @@ export default async function CourierEarningsPage() {
     { data: status, error: statusError },
     { data: entries, error: entriesError },
     { data: payouts, error: payoutsError },
+    fees,
   ] = await Promise.all([
     supabase.rpc('my_courier_cash_status'),
     supabase
       .from('courier_ledger')
       .select(
-        'id, kind, earnings, cash_collected, amount, note, occurred_at, settled_in_payout_id, orders(short_code)',
+        'id, kind, earnings, cash_collected, amount, note, occurred_at, settled_in_payout_id, orders(short_code, courier_fee)',
       )
       .eq('courier_id', user.id)
       .order('occurred_at', { ascending: false })
@@ -55,6 +59,7 @@ export default async function CourierEarningsPage() {
       .eq('courier_id', user.id)
       .order('period_start', { ascending: false })
       .limit(24),
+    fetchPlatformFees(supabase),
   ])
   throwOnQueryError(statusError, 'courier cash status')
   throwOnQueryError(entriesError, 'courier ledger')
@@ -80,9 +85,9 @@ export default async function CourierEarningsPage() {
           Mis ganancias
         </h1>
         <p className="text-muted-foreground text-sm text-pretty">
-          Ganas el valor del domicilio y el 100 % de la propina de cada entrega.
-          En los pedidos en efectivo cobras el total: lo que no es tuyo lo
-          consignas. Cerquita liquida cada periodo.
+          Ganas el valor del domicilio{courierFeeNote(fees)} y el 100 % de la
+          propina de cada entrega. En los pedidos en efectivo cobras el total:
+          lo que no es tuyo lo consignas. Cerquita liquida cada periodo.
         </p>
       </header>
 
@@ -191,6 +196,10 @@ export default async function CourierEarningsPage() {
                         : ''}
                       {Number(entry.earnings) > 0
                         ? ` · ganaste ${formatCOP(Number(entry.earnings))}`
+                        : ''}
+                      {entry.kind === 'delivery' &&
+                      Number(entry.orders?.courier_fee) > 0
+                        ? ` · tarifa de Cerquita ${formatCOP(Number(entry.orders?.courier_fee))}`
                         : ''}
                       {entry.note ? ` · ${entry.note}` : ''}
                       {entry.settled_in_payout_id ? ' · liquidado' : ''}

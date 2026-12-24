@@ -131,6 +131,7 @@ export interface OrderTotalsRequest {
   minOrder: number
   storeName: string
   tipPercent: number
+  serviceFee?: number
 }
 
 /** Subtotal, fee, tip and total; fails when the store minimum is not met. */
@@ -163,6 +164,7 @@ export function buildOrderTotals(
     type: request.type,
     deliveryFee: request.deliveryFee,
     tip,
+    serviceFee: request.serviceFee,
   })
   return { ok: true, totals }
 }
@@ -198,8 +200,7 @@ export const PAYMENT_REJECTED_ERROR = 'El pago fue rechazado.'
 
 /** Outcome of recording a payment; `message` is customer-facing Spanish. */
 export type PaymentRecord =
-  | { failed: true; message: string }
-  | { failed: false }
+  { failed: true; message: string } | { failed: false }
 
 /**
  * Writes the gateway outcome on the order with the service role (RLS only
@@ -232,12 +233,18 @@ export async function recordPaymentResult(
 
   const failed = payment.status === 'failed'
   const patch: OrderUpdate = failed
-    ? { status: 'cancelled', payment_status: 'failed', payment_ref: payment.reference }
+    ? {
+        status: 'cancelled',
+        payment_status: 'failed',
+        payment_ref: payment.reference,
+      }
     : { payment_status: payment.status, payment_ref: payment.reference }
   const { error } = await admin.from('orders').update(patch).eq('id', orderId)
   if (error) {
     console.error(
-      failed ? 'Failed to cancel order after payment failure' : 'Failed to record payment',
+      failed
+        ? 'Failed to cancel order after payment failure'
+        : 'Failed to record payment',
       error,
     )
   }

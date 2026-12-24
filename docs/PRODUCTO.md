@@ -9,6 +9,17 @@ Cerquita es la app de Barranquilla para **pedir y reservar** en los
 restaurantes y negocios favoritos del barrio. Debe sentirse tan fácil como las
 apps grandes, o más, y ser justa con el comercio.
 
+## Misión
+
+Que pedir y reservar en el barrio sea fácil para el cliente, rentable para el
+negocio y digno para quien entrega, con cuentas que cualquiera pueda entender.
+
+## Visión
+
+Ser la app con la que los barrios de Colombia piden y reservan, empezando por
+Barranquilla. Crecer ciudad por ciudad con la misma regla: cada parte gana más
+de lo que paga, y lo ve antes de aceptar.
+
 ## Públicos y promesa
 
 | Público                      | Qué obtiene                                                                                                                                                                          |
@@ -47,6 +58,105 @@ Reglas que protegen el ingreso:
 - Los reembolsos de pedidos en efectivo solo los registra el equipo de
   Cerquita.
 - Las empresas compran a crédito con cupo, plazo y bloqueo automático por mora.
+
+## Modelo de ganancias
+
+Estado en diciembre de 2026:
+
+| Regla                                      | Estado                                                       |
+| ------------------------------------------ | ------------------------------------------------------------ |
+| Comisión, pago en línea, planes y anuncios | En vigor                                                     |
+| Tarifa de servicio de $1.500 al cliente    | Aprobada y programada. **Apagada** (en $0) hasta el arranque |
+| Tarifa de $500 por entrega al domiciliario | Aprobada y programada. **Apagada** (en $0) hasta el arranque |
+| Niveles y recarga del domiciliario         | Diseñados, sin programar. Sus precios se confirman antes     |
+
+Las dos tarifas se encienden en `/admin/tarifas`, después de cumplir las
+condiciones del final de esta sección.
+
+**Principio: poco, muchas veces y a la vista.** Cerquita gana un poco de cada
+parte en cada pedido. Todo cobro se muestra antes de aceptar.
+
+| Quién paga   | Cuánto                                                                    | Qué recibe a cambio                               |
+| ------------ | ------------------------------------------------------------------------- | ------------------------------------------------- |
+| Cliente      | Tarifa de servicio de $1.500 en domicilio y para recoger. $0 en mesa      | Seguimiento en vivo, código de entrega y soporte  |
+| Restaurante  | 6 % (+5 % en línea), sin cambios. Planes y anuncios opcionales            | Canal propio, sin mensualidad para empezar        |
+| Domiciliario | De $500 a $350 por entrega completada según su nivel, nunca de la propina | Pedidos, cobro organizado y liquidación periódica |
+| Empresa      | Sin cambios                                                               | Una sola cuenta mensual                           |
+
+### Cómo funcionan las tarifas
+
+- **Servicio:** la paga el cliente en domicilio y para recoger, y la ve antes
+  de confirmar. No se cobra en mesa ni en pedidos con cuenta de empresa. No es
+  venta del comercio ni entra en su comisión. Si el comercio la recibió en
+  efectivo, se descuenta en su liquidación.
+- **Domiciliario:** se fija al tomar el pedido, nunca supera el valor del
+  domicilio y no se cobra en las primeras 20 entregas completadas. Solo aplica
+  a los domiciliarios de Cerquita, no a los del propio comercio.
+- **Cada pedido conserva los precios con los que nació:** cambiar una comisión
+  o una tarifa no toca los pedidos anteriores.
+- **Reembolsos:** el cliente recupera todo lo que pagó; el domiciliario
+  conserva lo que ganó por la entrega.
+
+### Niveles del domiciliario
+
+Como los planes del comercio: quien más entrega, paga menos por entrega.
+
+| Nivel    | Paga                     | Por entrega | Además                                                        |
+| -------- | ------------------------ | ----------- | ------------------------------------------------------------- |
+| Bronce   | Nada por adelantado      | $500        | Las primeras 20 entregas no pagan                             |
+| Estándar | $20.000 por 50 entregas  | $400        | Soporte prioritario                                           |
+| VIP      | $35.000 por 100 entregas | $350        | Soporte prioritario y ve los pedidos nuevos 10 segundos antes |
+
+- **El paquete solo se gasta con entregas completadas y no vence.** Lo que no
+  se use se devuelve.
+- Se paga por QR o descontado de la liquidación. **Nadie recarga para poder
+  trabajar:** Bronce siempre está disponible.
+- Ve lo que recibirá, ya descontado, **antes** de tomar el pedido.
+- La propina es suya al 100 % en todos los niveles.
+- Para VIP: 30 entregas completadas y ninguna deuda vencida.
+- Los pedidos mejor pagados **no** se reservan para VIP: dejaría pedidos sin
+  tomar y al cliente esperando. La ventaja de 10 segundos se informa a todos.
+- El tope de efectivo sube por buen historial, no por pagar un nivel.
+- La recarga por QR también sirve para pagar la deuda de efectivo.
+
+### Cuentas de un pedido
+
+Ejemplo: $40.000 de comida, $5.000 de domicilio y $2.000 de propina, con un
+domiciliario de Cerquita. Pasarela a 2,65 % + $700 + IVA, por confirmar con el
+contrato. Antes de impuestos y gastos.
+
+| Queda para Cerquita | Hoy    | Con tarifa de servicio | Con tarifa y domiciliario |
+| ------------------- | ------ | ---------------------- | ------------------------- |
+| En efectivo         | $2.400 | $3.900                 | $4.400                    |
+| En línea            | $2.085 | $3.538                 | $4.038                    |
+
+El domiciliario en Bronce recibe $6.500 en lugar de $7.000; en VIP, $6.650. El
+cliente paga $48.500 en lugar de $47.000.
+
+### Orden de trabajo
+
+1. **Bases:** cada pedido guarda la tarifa con la que nació (listo). Faltan los
+   pagos reales en producción y las contraseñas nuevas de las cuentas de
+   prueba.
+2. **Tarifas:** servicio y domiciliario, editables por el administrador
+   (listo, apagado).
+3. **Niveles y recarga** del domiciliario.
+4. **Escala:** devoluciones desde la pasarela, facturación electrónica propia
+   y una segunda ciudad.
+
+### Condiciones antes de cobrar de verdad
+
+- Comercios: aviso de 30 días para cualquier cambio de sus tarifas, y sumar a
+  sus términos que la tarifa de servicio recibida en efectivo se descuenta en
+  la liquidación.
+- Clientes: aceptación de los Términos nuevos (subir `LEGAL_VERSION`).
+- Domiciliarios: aviso previo y aceptación, porque hoy se les promete el valor
+  completo del domicilio.
+- **Seguridad social (Ley 2466 y Decreto 991 de 2026):** queda en espera
+  mientras no haya domiciliarios reales. Antes del primero, un abogado define
+  la modalidad y se suma el costo a estas cuentas: la plataforma asume el 60 %
+  de salud y pensión y toda la ARL.
+- Un contador define el IVA de las tarifas y de la comisión.
 
 ## Hoja de ruta (Cerquita 2.0)
 

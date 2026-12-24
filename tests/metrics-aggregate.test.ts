@@ -149,8 +149,11 @@ describe('computePlatformKpis', () => {
     return {
       store_id: 'store-1',
       status: 'delivered',
+      payment_status: 'paid',
       subtotal: 10_000,
       platform_fee: 600,
+      service_fee: 0,
+      courier_fee: 0,
       ...overrides,
     }
   }
@@ -164,6 +167,19 @@ describe('computePlatformKpis', () => {
     expect(kpis.orders).toBe(3)
     expect(kpis.gmv).toBe(30_000)
     expect(kpis.commission).toBe(1_800)
+  })
+
+  it('counts both platform fees of delivered orders', () => {
+    const kpis = computePlatformKpis([
+      platformOrder({ service_fee: 1_500, courier_fee: 500 }),
+      platformOrder({ service_fee: 1_500 }),
+      platformOrder({ status: 'cancelled', service_fee: 1_500 }),
+      platformOrder({ payment_status: 'refunded', service_fee: 1_500 }),
+    ])
+    expect(kpis.serviceFees).toBe(3_000)
+    expect(kpis.courierFees).toBe(500)
+    expect(kpis.commission).toBe(1_800)
+    expect(kpis.gmv).toBe(30_000)
   })
 
   it('counts distinct stores across every order, not just delivered ones', () => {
@@ -180,6 +196,8 @@ describe('computePlatformKpis', () => {
       orders: 0,
       gmv: 0,
       commission: 0,
+      serviceFees: 0,
+      courierFees: 0,
       activeStores: 0,
     })
   })

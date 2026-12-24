@@ -1,8 +1,11 @@
 import {
   BanknoteIcon,
+  BikeIcon,
+  HandCoinsIcon,
   ReceiptTextIcon,
   StoreIcon,
   TrendingUpIcon,
+  WalletIcon,
 } from 'lucide-react'
 import type { Metadata } from 'next'
 import { BarChart } from '@/components/dashboard/metrics/bar-chart'
@@ -49,7 +52,9 @@ export default async function AdminMetricsPage({
     fetchAllRows((from, to) =>
       supabase
         .from('orders')
-        .select('store_id, status, subtotal, platform_fee, created_at')
+        .select(
+          'store_id, status, payment_status, subtotal, platform_fee, service_fee, courier_fee, created_at',
+        )
         .gte('created_at', bounds.start.toISOString())
         .order('created_at')
         .order('id')
@@ -66,8 +71,11 @@ export default async function AdminMetricsPage({
   const platformOrders: PlatformOrder[] = (orders ?? []).map((order) => ({
     store_id: order.store_id,
     status: order.status,
+    payment_status: order.payment_status,
     subtotal: Number(order.subtotal),
     platform_fee: Number(order.platform_fee),
+    service_fee: Number(order.service_fee),
+    courier_fee: Number(order.courier_fee),
   }))
   const kpis = computePlatformKpis(platformOrders)
 
@@ -115,6 +123,32 @@ export default async function AdminMetricsPage({
           value={formatCOP(kpis.commission)}
           icon={BanknoteIcon}
         />
+        {kpis.serviceFees > 0 ? (
+          <KpiTile
+            label="Tarifa de servicio"
+            value={formatCOP(kpis.serviceFees)}
+            icon={HandCoinsIcon}
+            hint="Pagada por los clientes"
+          />
+        ) : null}
+        {kpis.courierFees > 0 ? (
+          <KpiTile
+            label="Tarifa por entrega"
+            value={formatCOP(kpis.courierFees)}
+            icon={BikeIcon}
+            hint="Pagada por los domiciliarios"
+          />
+        ) : null}
+        {kpis.serviceFees + kpis.courierFees > 0 ? (
+          <KpiTile
+            label="Comisión más tarifas"
+            value={formatCOP(
+              kpis.commission + kpis.serviceFees + kpis.courierFees,
+            )}
+            icon={WalletIcon}
+            hint="Antes de créditos por referidos"
+          />
+        ) : null}
         <KpiTile
           label="Tiendas activas"
           value={String(activeStoresTotal ?? 0)}

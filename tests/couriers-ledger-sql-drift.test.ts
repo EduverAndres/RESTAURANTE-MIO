@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import {
   cashOwedFor,
   courierEntryFor,
+  courierFeeFor,
   courierPayoutNet,
   isCourierEntryEligible,
   type CourierLedgerOrder,
@@ -14,6 +15,7 @@ import {
   COURIER_CASH_SQL,
   COURIER_EARNINGS_SQL,
   COURIER_ENTRY_ELIGIBLE_RULE,
+  COURIER_FEE_RULE,
   COURIER_PAYOUT_NET_SQL,
   courierLedgerSqlBlocks,
 } from '@/lib/couriers/sql'
@@ -60,6 +62,7 @@ const order = (overrides: Partial<CourierLedgerOrder>): CourierLedgerOrder => ({
   payment_status: 'pending',
   delivery_fee: 5000,
   tip: 2000,
+  courier_fee: 500,
   total: 47000,
   ...overrides,
 })
@@ -114,6 +117,18 @@ describe('the SQL mirror of the delivery trigger', () => {
   })
 })
 
+describe('the SQL mirror of courierFeeFor', () => {
+  it('agrees around the free deliveries and the delivery fee', () => {
+    for (const deliveryFee of [0, 300, 500, 5000])
+      for (const completed of [0, 19, 20, 21])
+        for (const setting of [0, 500])
+          expect(
+            COURIER_FEE_RULE.matches(deliveryFee, completed, setting),
+            `${deliveryFee}/${completed}/${setting}`,
+          ).toBe(courierFeeFor(deliveryFee, completed, setting))
+  })
+})
+
 describe('the SQL mirror of the courier payout net', () => {
   it('adds and subtracts the same columns courierPayoutNet does', () => {
     const parts = {
@@ -132,17 +147,22 @@ describe('the SQL mirror of the courier payout net', () => {
   })
 })
 
-const SQL = readFileSync(
-  fileURLToPath(
-    new URL(
-      '../supabase/migrations/20261124000300_courier_ledger.sql',
-      import.meta.url,
-    ),
-  ),
-  'utf8',
-).replace(/\r\n/g, '\n')
+function readMigration(file: string): string {
+  return readFileSync(
+    fileURLToPath(new URL(`../supabase/migrations/${file}`, import.meta.url)),
+    'utf8',
+  ).replace(/\r\n/g, '\n')
+}
 
+const LEDGER_SQL = readMigration('20261124000300_courier_ledger.sql')
+/** The latest definition of the delivery trigger, the cash cap and the fee. */
+const FEES_SQL = readMigration('20261203000100_platform_fees.sql')
+
+/** The block as the newest migration that carries it has it. */
 function block(name: string): string {
+  const SQL = FEES_SQL.includes(`-- codegen:begin(${name})`)
+    ? FEES_SQL
+    : LEDGER_SQL
   const begin = `-- codegen:begin(${name})`
   const end = `-- codegen:end(${name})`
   const from = SQL.indexOf(begin)
@@ -153,16 +173,25 @@ function block(name: string): string {
   return SQL.slice(from + begin.length, to).trim()
 }
 
-describe('20261124000300_courier_ledger.sql', () => {
+describe('the courier ledger migrations', () => {
+  const SQL = LEDGER_SQL
+
   it('embeds every generated block verbatim', () => {
     for (const [name, sql] of Object.entries(courierLedgerSqlBlocks())) {
       expect(block(name), name).toBe(sql)
     }
+    for (const name of [
+      'courier_fee',
+      'courier_earnings',
+      'courier_cash_owed_in_progress',
+      'courier_cash_owed_new',
+    ])
+      expect(FEES_SQL, name).toContain(`-- codegen:begin(${name})`)
   })
 
   it('serialises a courier’s claims before checking the cap', () => {
-    const guard = SQL.slice(
-      SQL.indexOf('function public.guard_courier_cash_cap'),
+    const guard = FEES_SQL.slice(
+      FEES_SQL.indexOf('function public.guard_courier_cash_cap'),
     )
     expect(guard.indexOf('for update')).toBeGreaterThan(-1)
     expect(guard.indexOf('for update')).toBeLessThan(

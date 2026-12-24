@@ -3,6 +3,7 @@ import {
   type HowItWorksFlow,
 } from '@/components/home/how-it-works-tabs'
 import { listPaymentOptions } from '@/lib/payments'
+import type { PlatformFees } from '@/lib/validations/admin'
 import { describeHowToPay } from '@/lib/payments/summary'
 
 /**
@@ -14,7 +15,7 @@ import { describeHowToPay } from '@/lib/payments/summary'
  * The booking flow is the one the product implements: the restaurant
  * confirms, and nothing is paid up front.
  */
-export function HowItWorks() {
+export function HowItWorks({ fees }: { fees: PlatformFees | null }) {
   const flows: HowItWorksFlow[] = [
     {
       value: 'pedir',
@@ -27,7 +28,7 @@ export function HowItWorks() {
         },
         {
           title: 'Pide y paga como prefieras',
-          text: `${describeHowToPay(listPaymentOptions().map((option) => option.method))} El precio es el de la carta.`,
+          text: `${describeHowToPay(listPaymentOptions().map((option) => option.method))} ${fees?.serviceFee === 0 ? 'El precio es el de la carta.' : 'Los platos cuestan lo mismo que en la carta y ves el total antes de confirmar.'}`,
         },
         {
           title: 'Síguelo en vivo',

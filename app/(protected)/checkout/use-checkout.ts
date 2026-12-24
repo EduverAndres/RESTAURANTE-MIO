@@ -38,6 +38,7 @@ import {
   computeOrderTotals,
   computeTip,
   meetsMinOrder,
+  serviceFeeFor,
 } from '@/lib/pricing'
 import type { CheckoutInput } from '@/lib/validations/checkout'
 import { useCartStore } from '@/stores/cart.store'
@@ -183,6 +184,11 @@ export function useCheckout({
     type,
     deliveryFee: resolvedStore ? resolvedStore.deliveryFee : 0,
     tip,
+    serviceFee: serviceFeeFor(
+      type,
+      paymentMethod,
+      resolvedStore?.serviceFee ?? 0,
+    ),
   })
   const minimumOk = resolvedStore
     ? meetsMinOrder(subtotal, resolvedStore.minOrder)
@@ -300,6 +306,7 @@ export function useCheckout({
       notes,
       couponCode: couponCheck?.ok ? (coupon?.code ?? '') : '',
       useReward: useReward && rewardAvailable,
+      serviceFee: totals.serviceFee,
       corporateReference: corporate ? corporateReference : '',
       items: cart.items.map((item) => ({
         productId: item.productId,
@@ -314,6 +321,9 @@ export function useCheckout({
         toast.error(result.error)
         if (result.field === 'addressId') setStep('entrega')
         if (result.field === 'paymentMethod') setStep('pago')
+        // Bring the new fee into the summary the customer confirms again.
+        if (result.field === 'serviceFee')
+          setStore(await getCheckoutStore(resolvedStore.id))
         return
       }
       preferences.setPaymentMethod(paymentMethod)

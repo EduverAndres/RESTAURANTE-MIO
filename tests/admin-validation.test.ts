@@ -1,5 +1,32 @@
 import { describe, expect, it } from 'vitest'
-import { periodDateSchema, storePlanSchema } from '@/lib/validations/admin'
+import {
+  periodDateSchema,
+  platformFeesSchema,
+  storePlanSchema,
+} from '@/lib/validations/admin'
+
+describe('platformFeesSchema', () => {
+  it('accepts whole pesos up to the limit of each fee', () => {
+    for (const values of [
+      { serviceFee: 0, courierFee: 0 },
+      { serviceFee: 1500, courierFee: 500 },
+      { serviceFee: 10000, courierFee: 5000 },
+    ])
+      expect(platformFeesSchema.safeParse(values).success).toBe(true)
+  })
+
+  it('rejects negatives, fractions, text and anything above the limit', () => {
+    for (const values of [
+      { serviceFee: -1, courierFee: 0 },
+      { serviceFee: 1500.5, courierFee: 0 },
+      { serviceFee: 10001, courierFee: 0 },
+      { serviceFee: 0, courierFee: 5001 },
+      { serviceFee: '1500', courierFee: 0 },
+      { serviceFee: Number.NaN, courierFee: 0 },
+    ])
+      expect(platformFeesSchema.safeParse(values).success).toBe(false)
+  })
+})
 
 describe('storePlanSchema', () => {
   // The regex once lost its backslashes (`^d{4}-d{2}-d{2}$`) and only

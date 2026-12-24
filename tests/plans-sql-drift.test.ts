@@ -8,8 +8,10 @@ import { billableDays, platformFeePct } from '@/lib/plans'
 import {
   BILLABLE_DAYS_RULE,
   FEE_PCT_RULE,
+  SERVICE_FEE_RULE,
   planSqlBlocks,
 } from '@/lib/plans-sql'
+import { serviceFeeFor } from '@/lib/pricing'
 import type { OrderType, PaymentMethod } from '@/types/app'
 
 // The commission and the plan-fee proration run inside the database. These
@@ -55,6 +57,18 @@ describe('the SQL mirror of platformFeePct', () => {
   })
 })
 
+describe('the SQL mirror of serviceFeeFor', () => {
+  it('agrees on every type, method and setting', () => {
+    for (const type of TYPES)
+      for (const method of METHODS)
+        for (const setting of [0, 1500])
+          expect(
+            SERVICE_FEE_RULE.matches(type, method, setting),
+            `${type}/${method}/${setting}`,
+          ).toBe(serviceFeeFor(type, method, setting))
+  })
+})
+
 describe('the SQL mirror of billableDays', () => {
   it('agrees for founder dates before, inside and after the period', () => {
     const period = { periodStart: '2026-11-02', periodEnd: '2026-11-08' }
@@ -74,12 +88,12 @@ describe('the SQL mirror of billableDays', () => {
 const PLANS_SQL = fileURLToPath(
   new URL(
     // The latest migration that defines public.compute_order_totals.
-    '../supabase/migrations/20261105000300_discounts_loyalty_referrals.sql',
+    '../supabase/migrations/20261203000100_platform_fees.sql',
     import.meta.url,
   ),
 )
 
-describe('compute_order_totals (20261105000300)', () => {
+describe('compute_order_totals (20261203000100)', () => {
   it('embeds the fee rule verbatim', () => {
     const sql = readFileSync(PLANS_SQL, 'utf8').replace(/\r\n/g, '\n')
     for (const [name, rule] of Object.entries(planSqlBlocks())) {

@@ -167,7 +167,7 @@ export const CARRYABLE_RULE = {
  * `totals t` and the carried debt `ct` of `generate_payouts`.
  */
 export const PAYOUT_NET_SQL =
-  't.gross - t.commission - t.cash_collected - t.plan_fee - t.ads_fee + t.delivery_and_tips + coalesce(ct.carried_in, 0)'
+  't.gross - t.commission - t.cash_collected - t.plan_fee - t.ads_fee - t.service_fees + t.delivery_and_tips + coalesce(ct.carried_in, 0)'
 
 // ---------------------------------------------------------------------------
 // Paid placements (supabase/migrations/20261124000900_ad_campaigns.sql)
@@ -269,8 +269,8 @@ export const COLLECTED_AMOUNT_SQL =
 
 /**
  * The blocks the settlement migration embeds, by `codegen:` marker name.
- * `merchant_collected` appears twice in `generate_payouts` (the sale and
- * its reversal), so it is emitted under two marker names.
+ * `merchant_collected` appears four times in `generate_payouts` (the sale and
+ * its service fee, and the reversal of both), one marker name each.
  */
 export function payoutSqlBlocks(): Record<string, string> {
   return {
@@ -279,6 +279,8 @@ export function payoutSqlBlocks(): Record<string, string> {
     reversal_commission: reversalCommissionSql(),
     merchant_collected: MERCHANT_COLLECTED_RULE.sql,
     reversal_merchant_collected: MERCHANT_COLLECTED_RULE.sql,
+    merchant_collected_fee: MERCHANT_COLLECTED_RULE.sql,
+    reversal_merchant_collected_fee: MERCHANT_COLLECTED_RULE.sql,
     billable_days: BILLABLE_DAYS_RULE.sql,
     settled_gross: SETTLED_GROSS_SQL,
     reversal_settled_gross: SETTLED_GROSS_SQL,

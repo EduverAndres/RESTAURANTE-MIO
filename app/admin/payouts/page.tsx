@@ -30,7 +30,7 @@ export default async function AdminPayoutsPage() {
   const { data: payouts, error } = await supabase
     .from('payouts')
     .select(
-      'id, store_id, period_start, period_end, gross, commission, cash_collected, plan_fee, ads_fee, delivery_and_tips, carried_in, carried_into_payout_id, net, status, paid_at, stores(name, slug)',
+      'id, store_id, period_start, period_end, gross, commission, cash_collected, plan_fee, ads_fee, service_fees, delivery_and_tips, carried_in, carried_into_payout_id, net, status, paid_at, stores(name, slug)',
     )
     .order('period_start', { ascending: false })
     .limit(200)
@@ -40,6 +40,9 @@ export default async function AdminPayoutsPage() {
       (payouts ?? []).map((payout) => ({ ...payout, net: Number(payout.net) })),
     ).values(),
   ].reduce((sum, debt) => sum + debt, 0)
+  const hasServiceFees = (payouts ?? []).some(
+    (payout) => Number(payout.service_fees) !== 0,
+  )
   // Where a carried debt went, read from the rows already loaded.
   const periodStartById = new Map(
     (payouts ?? []).map((payout) => [payout.id, payout.period_start]),
@@ -54,13 +57,16 @@ export default async function AdminPayoutsPage() {
         <p className="text-muted-foreground text-sm">
           Genera las liquidaciones del periodo y marca como pagadas las que ya
           se transfirieron. A transferir = ventas − comisión − efectivo que el
-          negocio ya cobró − mensualidad del plan + domicilios y propinas que el
-          negocio entregó y se pagaron en línea + saldo anterior. En negativo,
-          la tienda le debe a la plataforma, y esa deuda se descuenta sola de su
-          siguiente liquidación (queda «Arrastrada»). Los reembolsos registrados
-          después de generar un periodo se descuentan como ajuste del siguiente.
-          No generes periodos que se crucen: un pedido o una mensualidad se
-          cobrarían dos veces.
+          negocio ya cobró − mensualidad del plan
+          {hasServiceFees
+            ? ' − tarifas de servicio que cobró en efectivo'
+            : ''}{' '}
+          + domicilios y propinas que el negocio entregó y se pagaron en línea +
+          saldo anterior. En negativo, la tienda le debe a la plataforma, y esa
+          deuda se descuenta sola de su siguiente liquidación (queda
+          «Arrastrada»). Los reembolsos registrados después de generar un
+          periodo se descuentan como ajuste del siguiente. No generes periodos
+          que se crucen: un pedido o una mensualidad se cobrarían dos veces.
         </p>
         {openDebt > 0 ? (
           <p className="text-destructive text-sm font-medium">
@@ -86,6 +92,11 @@ export default async function AdminPayoutsPage() {
                 </TableHead>
                 <TableHead className="text-right">Plan</TableHead>
                 <TableHead className="text-right">Publicidad</TableHead>
+                {hasServiceFees ? (
+                  <TableHead className="text-right">
+                    Tarifas de servicio
+                  </TableHead>
+                ) : null}
                 <TableHead className="text-right">
                   Domicilios y propinas
                 </TableHead>
@@ -125,6 +136,11 @@ export default async function AdminPayoutsPage() {
                     <TableCell className="text-right tabular-nums">
                       {formatCOP(Number(payout.ads_fee))}
                     </TableCell>
+                    {hasServiceFees ? (
+                      <TableCell className="text-right tabular-nums">
+                        {formatCOP(Number(payout.service_fees))}
+                      </TableCell>
+                    ) : null}
                     <TableCell className="text-right tabular-nums">
                       {formatCOP(Number(payout.delivery_and_tips))}
                     </TableCell>

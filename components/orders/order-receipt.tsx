@@ -22,6 +22,8 @@ interface OrderReceiptProps {
   subtotal: number
   deliveryFee: number
   tip: number
+  /** The platform's fee; 0 at the table and on company accounts. */
+  serviceFee?: number
   total: number
   /** Coupon or loyalty reward, paid by the store. */
   merchantDiscount?: number
@@ -38,6 +40,7 @@ export function OrderReceipt({
   subtotal,
   deliveryFee,
   tip,
+  serviceFee = 0,
   total,
   merchantDiscount = 0,
   platformDiscount = 0,
@@ -84,6 +87,12 @@ export function OrderReceipt({
           <div className="flex justify-between">
             <dt className="text-muted-foreground">Propina</dt>
             <dd className="tabular-nums">{formatCOP(tip)}</dd>
+          </div>
+        ) : null}
+        {serviceFee > 0 ? (
+          <div className="flex justify-between">
+            <dt className="text-muted-foreground">Tarifa de servicio</dt>
+            <dd className="tabular-nums">{formatCOP(serviceFee)}</dd>
           </div>
         ) : null}
         {merchantDiscount > 0 ? (

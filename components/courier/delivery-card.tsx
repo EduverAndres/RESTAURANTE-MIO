@@ -49,7 +49,7 @@ export function DeliveryCard({ order, compact = false }: DeliveryCardProps) {
         <div className="flex items-center gap-2">
           <OrderStatusBadge status={order.status} />
           <span className="text-sm font-semibold tabular-nums">
-            {formatCOP(order.deliveryFee)}
+            {formatCOP(order.deliveryFee - order.courierFee)}
           </span>
         </div>
       </header>

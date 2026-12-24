@@ -23,6 +23,22 @@ describe('estimateCourierEarnings', () => {
     expect(result.total).toBe(960_000)
   })
 
+  it('takes the courier fee from the delivery fee, never from the tip', () => {
+    const input = {
+      deliveriesPerDay: 2,
+      averageFee: 5_000,
+      averageTip: 1_000,
+      days: 1,
+    }
+    expect(
+      estimateCourierEarnings({ ...input, courierFee: 500 }),
+    ).toMatchObject({ perDelivery: 5_500, fromFees: 9_000, fromTips: 2_000 })
+    expect(
+      estimateCourierEarnings({ ...input, averageFee: 300, courierFee: 500 })
+        .perDelivery,
+    ).toBe(1_000)
+  })
+
   it('always adds up: total is fees plus tips', () => {
     const result = estimateCourierEarnings({
       deliveriesPerDay: 3,

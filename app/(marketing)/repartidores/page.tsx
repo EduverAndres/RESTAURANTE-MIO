@@ -22,16 +22,23 @@ import { CourierEarningsCalculator } from '@/components/marketing/courier-earnin
 import { Reveal } from '@/components/motion/reveal'
 import { Button } from '@/components/ui/button'
 import { APP_NAME } from '@/lib/env'
+import { formatCOP } from '@/lib/format'
 import {
   averageDeliveryFee,
+  courierFeeNote,
   defaultCourierEstimate,
 } from '@/lib/marketing/courier-earnings'
 import { fetchActiveDeliveryFees } from '@/lib/marketing/public-data'
 import { planVars } from '@/lib/marketplace/plans-of-day'
+import { fetchPlatformFees } from '@/lib/platform-fees'
+import { createClient } from '@/lib/supabase/server'
 
-export const metadata: Metadata = {
-  title: 'Trabaja como domiciliario',
-  description: `Gana dinero entregando en tu barrio con ${APP_NAME}: el valor del domicilio más el 100 % de la propina, sin horario y con liquidación periódica.`,
+export async function generateMetadata(): Promise<Metadata> {
+  const fees = await fetchPlatformFees(await createClient())
+  return {
+    title: 'Trabaja como domiciliario',
+    description: `Gana dinero entregando en tu barrio con ${APP_NAME}: el valor del domicilio${courierFeeNote(fees)} más el 100 % de la propina, sin horario y con liquidación periódica.`,
+  }
 }
 
 const REGISTER_HREF = '/register?role=courier'
@@ -40,8 +47,8 @@ const REGISTER_HREF = '/register?role=courier'
  * The page addressed to couriers.
  *
  * What it promises is the product's rule (docs/PRODUCTO.md): the delivery fee
- * plus 100 % of the tip, settled periodically, after an approval with
- * documents. It never states an income. The only figure is the one the
+ * plus 100 % of the tip (minus the platform's fee when it is on), settled
+ * periodically, after an approval with documents. It never states an income. The only figure is the one the
  * courier builds in the calculator, labelled on the spot as an estimate and
  * not a guarantee, and its starting fee is the real average of the stores
  * that are live (or a labelled example when there is none).
@@ -51,11 +58,11 @@ const REGISTER_HREF = '/register?role=courier'
  * ask for less than the contract does.
  */
 
-const EARNINGS = [
+const earnings = (feeNote: string) => [
   {
     icon: BanknoteIcon,
     title: 'El valor del domicilio',
-    text: 'En cada entrega ganas el domicilio que paga el cliente. Lo fija cada negocio.',
+    text: `En cada entrega ganas el domicilio que paga el cliente${feeNote}. Lo fija cada negocio.`,
   },
   {
     icon: HandCoinsIcon,
@@ -67,7 +74,7 @@ const EARNINGS = [
     title: 'Liquidación periódica',
     text: 'Cada liquidación muestra tus entregas, propinas, el efectivo que cobraste y lo que consignaste.',
   },
-] as const
+]
 
 const REQUIREMENTS = [
   {
@@ -121,11 +128,10 @@ const STEPS = [
   },
 ] as const
 
-const FAQ = [
+const faq = (feeNote: string) => [
   {
     question: '¿Cuánto gano por entrega?',
-    answer:
-      'El valor del domicilio de ese pedido, que fija cada negocio, más el 100 % de la propina que deje el cliente. La calculadora te ayuda a estimarlo, pero no es una garantía: depende de los pedidos que haya y de los que tomes.',
+    answer: `El valor del domicilio de ese pedido, que fija cada negocio${feeNote}, más el 100 % de la propina que deje el cliente. La calculadora te ayuda a estimarlo, pero no es una garantía: depende de los pedidos que haya y de los que tomes.`,
   },
   {
     question: '¿Tengo horario o exclusividad?',
@@ -152,12 +158,17 @@ const FAQ = [
     answer:
       'Que tu perfil esté completo y tus documentos al día, con sus fechas de vencimiento. Si un documento vence, no puedes tomar entregas hasta que lo actualices.',
   },
-] as const
+]
 
 export default async function CourierLandingPage() {
-  const fees = await fetchActiveDeliveryFees()
-  const realAverage = averageDeliveryFee(fees)
-  const initial = defaultCourierEstimate(realAverage)
+  const [deliveryFees, fees] = await Promise.all([
+    fetchActiveDeliveryFees(),
+    createClient().then(fetchPlatformFees),
+  ])
+  const realAverage = averageDeliveryFee(deliveryFees)
+  const courierFee = fees?.courierFee ?? 0
+  const initial = { ...defaultCourierEstimate(realAverage), courierFee }
+  const feeNote = courierFeeNote(fees)
 
   return (
     <>
@@ -170,8 +181,8 @@ export default async function CourierLandingPage() {
               Gana dinero entregando en tu barrio.
             </h1>
             <p className="text-muted-foreground text-lead max-w-xl">
-              Ganas el valor del domicilio y el 100 % de la propina de cada
-              entrega. Tú decides cuándo te conectas y qué pedidos tomas.
+              Ganas el valor del domicilio{feeNote} y el 100 % de la propina de
+              cada entrega. Tú decides cuándo te conectas y qué pedidos tomas.
             </p>
             <div className="flex flex-col gap-3 sm:flex-row">
               <Button
@@ -195,7 +206,12 @@ export default async function CourierLandingPage() {
             </div>
             <ul className="flex flex-wrap gap-x-5 gap-y-2 pt-1 text-sm">
               {[
-                { icon: CoinsIcon, label: 'Domicilio + 100 % de la propina' },
+                {
+                  icon: CoinsIcon,
+                  label: feeNote
+                    ? 'El 100 % de la propina es tuyo'
+                    : 'Domicilio + 100 % de la propina',
+                },
                 { icon: ClockIcon, label: 'Sin horario' },
                 { icon: BadgeCheckIcon, label: 'Aprobación con documentos' },
               ].map(({ icon: Icon, label }) => (
@@ -226,6 +242,16 @@ export default async function CourierLandingPage() {
                   </span>
                   <span className="font-semibold">Para ti</span>
                 </div>
+                {courierFee > 0 ? (
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-muted-foreground">
+                      Tarifa de {APP_NAME}
+                    </span>
+                    <span className="font-semibold">
+                      −{formatCOP(courierFee)}
+                    </span>
+                  </div>
+                ) : null}
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-muted-foreground">Propina</span>
                   <span className="font-semibold">100 % para ti</span>
@@ -260,7 +286,7 @@ export default async function CourierLandingPage() {
             </h2>
           </Reveal>
           <ul className="gap-card grid md:grid-cols-3">
-            {EARNINGS.map(({ icon: Icon, title, text }) => (
+            {earnings(feeNote).map(({ icon: Icon, title, text }) => (
               <Reveal
                 as="li"
                 key={title}
@@ -411,7 +437,7 @@ export default async function CourierLandingPage() {
             </p>
           </Reveal>
           <div>
-            {FAQ.map(({ question, answer }) => (
+            {faq(feeNote).map(({ question, answer }) => (
               <details key={question} className="group border-border border-b">
                 <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 py-4 font-medium [&::-webkit-details-marker]:hidden">
                   {question}

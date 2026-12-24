@@ -23,6 +23,7 @@ function refunded(
     platform_fee: 600,
     merchant_discount: 0,
     platform_discount: 0,
+    service_fee: 0,
     delivery_fee: 0,
     tip: 0,
     payment_method: 'wompi',
@@ -55,6 +56,7 @@ function order(overrides: Partial<PayoutOrderInput> = {}): PayoutOrderInput {
     platform_fee: 600,
     merchant_discount: 0,
     platform_discount: 0,
+    service_fee: 0,
     delivery_fee: 0,
     tip: 0,
     delivered_at: '2026-09-15T12:00:00.000Z',
@@ -77,8 +79,27 @@ describe('reverseRefundedOrder', () => {
       commission: -600,
       cash_collected: 0,
       delivery_and_tips: 0,
+      service_fees: 0,
       net: -9400,
     })
+  })
+
+  it('gives the merchant back the service fee they returned in cash', () => {
+    const cash = refunded({
+      service_fee: 1500,
+      payment_method: 'cash',
+      type: 'pickup',
+      courier_id: null,
+    })
+    // Commission and service fee: all the platform had charged on the sale.
+    expect(reverseRefundedOrder(cash)).toMatchObject({
+      service_fees: -1500,
+      net: 600 + 1500,
+    })
+    // Online the platform held it, so the merchant has nothing to give back.
+    expect(
+      reverseRefundedOrder(refunded({ service_fee: 1500 })).service_fees,
+    ).toBe(0)
   })
 
   it('reverses exactly what the merchant was paid', () => {
@@ -283,6 +304,7 @@ describe('summarizePayouts with adjustments', () => {
         plan_fee: 0,
         ads_fee: 0,
         delivery_and_tips: 0,
+        service_fees: 0,
         carried_in: 0,
         net: 10000 - 4000 - (600 - 240),
       },
@@ -304,6 +326,7 @@ describe('summarizePayouts with adjustments', () => {
         plan_fee: 0,
         ads_fee: 0,
         delivery_and_tips: 0,
+        service_fees: 0,
         carried_in: 0,
         net: -9400,
       },

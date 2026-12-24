@@ -116,6 +116,8 @@ function revalidateOrder(orderId: string) {
  */
 export async function claimOrder(
   orderId: string,
+  /** The platform fee the card showed. */
+  shownFee = 0,
 ): Promise<CourierActionResult> {
   if (!isUuid(orderId)) return { ok: false, error: INVALID_ORDER }
 
@@ -171,7 +173,7 @@ export async function claimOrder(
     .eq('status', 'ready')
     .eq('type', 'delivery')
     .select(
-      'id, address_id, short_code, customer_id, store_id, stores(lat, lng)',
+      'id, address_id, short_code, customer_id, store_id, courier_fee, stores(lat, lng)',
     )
   if (error) {
     // `guard_courier_cash_cap` refuses a cash order that would put the
@@ -194,6 +196,27 @@ export async function claimOrder(
   const claimed = data?.[0]
   if (!claimed) {
     return { ok: false, error: 'Otro domiciliario tomó este pedido.' }
+  }
+
+  // The database stamps the fee: when it is higher than the one the card
+  // showed, the courier decides again. Only the server can release an order.
+  if (Number(claimed.courier_fee) > shownFee) {
+    const { error: releaseError } = await createAdminClient()
+      .from('orders')
+      .update({ courier_id: null })
+      .eq('id', orderId)
+      .eq('courier_id', user.id)
+      .eq('status', 'ready')
+    if (releaseError) {
+      // Still theirs: carry on, so the customer and the store know.
+      console.error('Failed to release a claim with a new fee', releaseError)
+    } else {
+      return {
+        ok: false,
+        error:
+          'La tarifa por entrega cambió. Revisa lo que ganas y vuelve a tomar el pedido.',
+      }
+    }
   }
 
   // The customer learns who is coming, the restaurant who to hand it to.

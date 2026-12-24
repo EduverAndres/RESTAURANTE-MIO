@@ -575,12 +575,12 @@ on conflict (courier_id) do nothing;
 -- ---------------------------------------------------------------------------
 -- Payouts
 -- ---------------------------------------------------------------------------
-insert into public.payouts (id, store_id, period_start, period_end, gross, commission, net, status, paid_at)
+insert into public.payouts (id, store_id, period_start, period_end, window_start, window_end, gross, commission, net, status, paid_at)
 values
-  ('c0000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', current_date - 14, current_date - 8, 1250000, 100000, 1150000, 'paid', now() - interval '6 days'),
-  ('c0000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000002', current_date - 14, current_date - 8, 640000, 38400, 601600, 'paid', now() - interval '6 days'),
-  ('c0000000-0000-4000-8000-000000000003', '20000000-0000-4000-8000-000000000001', current_date - 7, current_date - 1, 980000, 78400, 901600, 'pending', null),
-  ('c0000000-0000-4000-8000-000000000004', '20000000-0000-4000-8000-000000000005', current_date - 7, current_date - 1, 720000, 43200, 676800, 'pending', null)
+  ('c0000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', current_date - 14, current_date - 8, (current_date - 14)::timestamp at time zone 'America/Bogota', (current_date - 7)::timestamp at time zone 'America/Bogota', 1250000, 100000, 1150000, 'paid', now() - interval '6 days'),
+  ('c0000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000002', current_date - 14, current_date - 8, (current_date - 14)::timestamp at time zone 'America/Bogota', (current_date - 7)::timestamp at time zone 'America/Bogota', 640000, 38400, 601600, 'paid', now() - interval '6 days'),
+  ('c0000000-0000-4000-8000-000000000003', '20000000-0000-4000-8000-000000000001', current_date - 7, current_date - 1, (current_date - 7)::timestamp at time zone 'America/Bogota', current_date::timestamp at time zone 'America/Bogota', 980000, 78400, 901600, 'pending', null),
+  ('c0000000-0000-4000-8000-000000000004', '20000000-0000-4000-8000-000000000005', current_date - 7, current_date - 1, (current_date - 7)::timestamp at time zone 'America/Bogota', current_date::timestamp at time zone 'America/Bogota', 720000, 43200, 676800, 'pending', null)
 on conflict (id) do nothing;
 
 -- ---------------------------------------------------------------------------

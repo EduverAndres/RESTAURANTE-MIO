@@ -109,7 +109,7 @@ export default async function AdminCourierPage({
     admin
       .from('orders')
       .select(
-        'id, short_code, delivered_at, delivery_fee, tip, total, payment_method, stores(name)',
+        'id, short_code, delivered_at, delivery_fee, tip, courier_fee, total, payment_method, stores(name)',
       )
       .eq('courier_id', id)
       .eq('status', 'delivered')
@@ -408,6 +408,11 @@ export default async function AdminCourierPage({
                       {formatCOP(
                         Number(order.delivery_fee) + Number(order.tip),
                       )}
+                      {Number(order.courier_fee) > 0 ? (
+                        <span className="text-muted-foreground block text-xs">
+                          Tarifa: −{formatCOP(Number(order.courier_fee))}
+                        </span>
+                      ) : null}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
                       {formatCOP(Number(order.total))}

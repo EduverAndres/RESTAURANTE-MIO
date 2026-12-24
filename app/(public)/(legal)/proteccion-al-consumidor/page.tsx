@@ -174,9 +174,10 @@ export default function ConsumerProtectionPage() {
           content: (
             <p>
               Antes de confirmar un pedido verás el precio total en pesos
-              colombianos, el costo de envío, la propina (siempre voluntaria),
-              el tiempo estimado y el medio de pago. Recibirás la confirmación
-              del pedido y podrás seguir su estado en la Plataforma.
+              colombianos, el costo de envío, la tarifa de servicio, si aplica,
+              la propina (siempre voluntaria), el tiempo estimado y el medio de
+              pago. Recibirás la confirmación del pedido y podrás seguir su
+              estado en la Plataforma.
             </p>
           ),
         },

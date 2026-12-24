@@ -16,6 +16,7 @@ function order(overrides: Partial<PayoutOrderInput>): PayoutOrderInput {
     platform_fee: 600,
     merchant_discount: 0,
     platform_discount: 0,
+    service_fee: 0,
     delivery_fee: 0,
     tip: 0,
     delivered_at: '2026-09-08T12:00:00.000Z',
@@ -72,6 +73,7 @@ describe('summarizePayouts', () => {
         plan_fee: 0,
         ads_fee: 0,
         delivery_and_tips: 0,
+        service_fees: 0,
         carried_in: 0,
         net: 28200,
       },
@@ -85,6 +87,7 @@ describe('summarizePayouts', () => {
         plan_fee: 0,
         ads_fee: 0,
         delivery_and_tips: 0,
+        service_fees: 0,
         carried_in: 0,
         net: 4700,
       },
@@ -130,6 +133,7 @@ describe('summarizePayouts', () => {
         plan_fee: 0,
         ads_fee: 0,
         delivery_and_tips: 0,
+        service_fees: 0,
         carried_in: 0,
         net: 7520,
       },
@@ -302,6 +306,7 @@ describe('plan fees', () => {
         plan_fee: 30310,
         ads_fee: 0,
         delivery_and_tips: 0,
+        service_fees: 0,
         carried_in: 0,
         net: -30310,
       },
@@ -413,6 +418,7 @@ describe('delivery fees and tips the merchant earned', () => {
     )
     expect(row).toMatchObject({
       delivery_and_tips: 7000,
+      service_fees: 0,
       net: 10000 - 600 + 7000,
     })
   })

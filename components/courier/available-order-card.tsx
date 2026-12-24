@@ -42,7 +42,7 @@ export function AvailableOrderCard({
 
   function claim() {
     startTransition(async () => {
-      const result = await claimOrder(order.id)
+      const result = await claimOrder(order.id, order.courierFee)
       if (!result.ok) {
         toast.error(result.error)
         router.refresh()
@@ -164,6 +164,11 @@ export function AvailableOrderCard({
           {order.tip > 0 ? (
             <span className="text-success-on-tint block text-xs font-medium tabular-nums">
               incluye {formatCOP(order.tip)} de propina
+            </span>
+          ) : null}
+          {order.courierFee > 0 ? (
+            <span className="text-muted-foreground block text-xs tabular-nums">
+              ya descontada la tarifa de {formatCOP(order.courierFee)}
             </span>
           ) : null}
         </p>

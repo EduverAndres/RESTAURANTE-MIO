@@ -13,6 +13,7 @@ const row: CourierOrderRow = {
   created_at: '2026-01-01T12:00:00.000Z',
   delivery_fee: 4500,
   tip: 1000,
+  courier_fee: 0,
   total: 30500,
   payment_method: 'wompi',
   estimated_at: null,
@@ -76,6 +77,13 @@ describe('what the courier sees about money', () => {
     const summary = toCourierOrderSummary(row, null)
     expect(summary.earnings).toBe(5500)
     expect(summary.cashToCollect).toBeNull()
+  })
+
+  it('takes the courier fee off the earnings and shows it apart', () => {
+    const summary = toCourierOrderSummary({ ...row, courier_fee: 500 }, null)
+    expect(summary.earnings).toBe(5000)
+    expect(summary.courierFee).toBe(500)
+    expect(summary.deliveryFee).toBe(4500)
   })
 
   it('tells them how much cash to collect on a cash order', () => {

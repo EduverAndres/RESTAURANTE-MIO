@@ -26,6 +26,8 @@ import {
 } from '@/lib/orders/discounts-server'
 import type { CouponRule, CouponUsage } from '@/lib/discounts'
 import { getPaymentProvider } from '@/lib/payments'
+import { fetchPlatformFees } from '@/lib/platform-fees'
+import { serviceFeeFor } from '@/lib/pricing'
 import { paymentSettled } from '@/lib/orders/transitions'
 import { newOrderMessage } from '@/lib/push/messages'
 import { sendPushToStoreOwner } from '@/lib/push/send'
@@ -50,6 +52,8 @@ export interface CheckoutStore {
   isOpen: boolean
   minOrder: number
   deliveryFee: number
+  /** The platform's setting; `serviceFeeFor` says whether an order pays it. */
+  serviceFee: number
   deliveryRadiusKm: number
   prepTimeMin: number
   lat: number | null
@@ -61,14 +65,17 @@ export async function getCheckoutStore(
   storeId: string,
 ): Promise<CheckoutStore | null> {
   const supabase = await createClient()
-  const { data } = await supabase
-    .from('stores')
-    .select(
-      'id, slug, name, is_open, min_order, delivery_fee, delivery_radius_km, prep_time_min, lat, lng, whatsapp_phone',
-    )
-    .eq('id', storeId)
-    .eq('status', 'active')
-    .maybeSingle()
+  const [{ data }, fees] = await Promise.all([
+    supabase
+      .from('stores')
+      .select(
+        'id, slug, name, is_open, min_order, delivery_fee, delivery_radius_km, prep_time_min, lat, lng, whatsapp_phone',
+      )
+      .eq('id', storeId)
+      .eq('status', 'active')
+      .maybeSingle(),
+    fetchPlatformFees(supabase),
+  ])
   if (!data) return null
   return {
     id: data.id,
@@ -77,6 +84,7 @@ export async function getCheckoutStore(
     isOpen: Boolean(data.is_open),
     minOrder: Number(data.min_order ?? 0),
     deliveryFee: Number(data.delivery_fee ?? 0),
+    serviceFee: fees?.serviceFee ?? 0,
     deliveryRadiusKm: Number(data.delivery_radius_km ?? 5),
     prepTimeMin: data.prep_time_min ?? 20,
     lat: data.lat,
@@ -177,6 +185,13 @@ export async function checkCoupon(
 export type PlaceOrderResult =
   | { ok: true; orderId: string; redirectUrl?: string }
   | { ok: false; error: string; field?: string }
+
+const SERVICE_FEE_CHANGED: PlaceOrderResult = {
+  ok: false,
+  error:
+    'La tarifa de servicio cambió. Revisa el nuevo total y confirma otra vez.',
+  field: 'serviceFee',
+}
 
 /**
  * Creates an order from the client's cart. Prices, fees and availability are
@@ -294,9 +309,15 @@ export async function placeOrder(
     minOrder: store.minOrder,
     storeName: store.name,
     tipPercent: values.tipPercent,
+    serviceFee: serviceFeeFor(
+      values.type,
+      values.paymentMethod,
+      store.serviceFee,
+    ),
   })
   if (!built.ok) return built
   const { totals } = built
+  if (totals.serviceFee !== values.serviceFee) return SERVICE_FEE_CHANGED
 
   // Submitting is the same oracle as the preview, so a code spends the same
   // budget here.
@@ -378,7 +399,7 @@ export async function placeOrder(
           }
         : {}),
     })
-    .select('id, short_code')
+    .select('id, short_code, service_fee')
     .single()
 
   if (orderError || !order) {
@@ -387,6 +408,19 @@ export async function placeOrder(
       ok: false,
       error: 'No pudimos crear el pedido. Inténtalo de nuevo.',
     }
+  }
+
+  // The database stamps the fee: an admin may have changed it since the check
+  // above, and nobody is charged a total they did not see.
+  if (Number(order.service_fee) !== totals.serviceFee) {
+    const { error: cleanupError } = await admin
+      .from('orders')
+      .delete()
+      .eq('id', order.id)
+    if (cleanupError) {
+      console.error('Failed to remove order with a new fee', cleanupError)
+    }
+    return SERVICE_FEE_CHANGED
   }
 
   const { error: itemsError } = await admin

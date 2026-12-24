@@ -34,9 +34,11 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import {
   commissionPctSchema,
   periodDateSchema,
+  platformFeesSchema,
   storePlanSchema,
   storeStatusSchema,
   userRoleSchema,
+  type PlatformFees,
   type StorePlanInput,
 } from '@/lib/validations/admin'
 import {
@@ -86,6 +88,41 @@ function notifyPayout(
       owes: net < 0,
     }),
   )
+}
+
+// ---------------------------------------------------------------------------
+// Platform fees
+// ---------------------------------------------------------------------------
+
+/** Applies to new orders and new claims: orders keep the fee they have. */
+export async function setPlatformFees(
+  input: PlatformFees,
+): Promise<AdminActionResult> {
+  const parsed = platformFeesSchema.safeParse(input)
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? 'Datos inválidos.',
+    }
+  }
+  const { user } = await requireRole(['admin'])
+  const { serviceFee, courierFee } = parsed.data
+  const { data, error } = await createAdminClient()
+    .from('platform_settings')
+    .update({ service_fee: serviceFee, courier_fee: courierFee })
+    .eq('id', true)
+    .select('id')
+  if (error || !data?.length) {
+    logger.error('admin.platform_fees.update_failed', undefined, error)
+    return { ok: false, error: GENERIC_ERROR }
+  }
+  logger.info('admin.platform_fees.updated', {
+    adminId: user.id,
+    serviceFee,
+    courierFee,
+  })
+  revalidatePath('/', 'layout')
+  return { ok: true }
 }
 
 // ---------------------------------------------------------------------------
