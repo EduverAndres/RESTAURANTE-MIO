@@ -33,6 +33,7 @@ import {
   courierSubmittedNotification,
 } from '@/lib/notifications/messages'
 import { notify } from '@/lib/notifications/send'
+import { scheduledTime } from '@/lib/orders/schedule'
 import { canCourierTransition } from '@/lib/orders/status'
 import {
   announceClaim,
@@ -171,7 +172,7 @@ export async function claimOrder(
     .eq('status', 'ready')
     .eq('type', 'delivery')
     .select(
-      'id, address_id, short_code, customer_id, store_id, stores(lat, lng)',
+      'id, type, estimated_at, address_id, short_code, customer_id, store_id, stores(lat, lng)',
     )
   if (error) {
     // `guard_courier_cash_cap` refuses a cash order that would put the
@@ -207,11 +208,14 @@ export async function claimOrder(
     }),
   )
 
-  // The ETA is best-effort: the claim already succeeded.
-  const estimatedAt = await estimatedArrival(
-    latLngOf(claimed.stores),
-    await destinationOf(claimed.address_id),
-  )
+  // The ETA is best-effort: the claim already succeeded. A time the customer
+  // chose stays: it is still what the kitchen and the courier work towards.
+  const estimatedAt = scheduledTime(claimed)
+    ? null
+    : await estimatedArrival(
+        latLngOf(claimed.stores),
+        await destinationOf(claimed.address_id),
+      )
   if (estimatedAt) {
     const { error: etaError } = await supabase
       .from('orders')

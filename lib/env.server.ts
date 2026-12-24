@@ -2,6 +2,7 @@ import 'server-only'
 
 import {
   corporateAccountsEnabledFrom,
+  onlinePaymentsEnabledFrom,
   parseServerEnv,
   pushConfiguredFrom,
   sentryConfiguredFrom,
@@ -29,6 +30,7 @@ const parsed = parseServerEnv({
   SENTRY_DSN: process.env.SENTRY_DSN,
   SENTRY_ENVIRONMENT: process.env.SENTRY_ENVIRONMENT,
   CORPORATE_ACCOUNTS_ENABLED: process.env.CORPORATE_ACCOUNTS_ENABLED,
+  ONLINE_PAYMENTS_ENABLED: process.env.ONLINE_PAYMENTS_ENABLED,
 })
 
 if (!parsed.success) {
@@ -63,4 +65,9 @@ export function mercadopagoConfigured(): boolean {
 /** Whether "Cuenta de empresa" may be offered and charged. Off by default. */
 export function corporateAccountsEnabled(): boolean {
   return corporateAccountsEnabledFrom(serverEnv)
+}
+
+/** Whether customers may pay their orders online. Off by default. */
+export function onlinePaymentsEnabled(): boolean {
+  return onlinePaymentsEnabledFrom(serverEnv)
 }

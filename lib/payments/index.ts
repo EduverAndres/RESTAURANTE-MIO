@@ -1,3 +1,4 @@
+import { onlinePaymentsEnabled } from '@/lib/env.server'
 import {
   cashProvider,
   corporateProvider,
@@ -25,11 +26,21 @@ const PROVIDERS: Partial<Record<PaymentMethod, PaymentProvider>> = {
  */
 const CONTEXTUAL: readonly PaymentMethod[] = ['corporate']
 
+/** Gateways that charge real money online, behind ONLINE_PAYMENTS_ENABLED. */
+const ONLINE: readonly PaymentMethod[] = ['wompi', 'mercadopago']
+
+function isOffered(provider: PaymentProvider): boolean {
+  return (
+    provider.isAvailable() &&
+    (!ONLINE.includes(provider.method) || onlinePaymentsEnabled())
+  )
+}
+
 export function getPaymentProvider(
   method: PaymentMethod,
 ): PaymentProvider | null {
   const provider = PROVIDERS[method]
-  return provider && provider.isAvailable() ? provider : null
+  return provider && isOffered(provider) ? provider : null
 }
 
 export interface PaymentOption {
@@ -42,9 +53,8 @@ export interface PaymentOption {
 export function listPaymentOptions(): PaymentOption[] {
   return Object.values(PROVIDERS)
     .filter(
-      (provider): provider is PaymentProvider =>
-        Boolean(provider?.isAvailable()) &&
-        !CONTEXTUAL.includes(provider!.method),
+      (provider) =>
+        isOffered(provider) && !CONTEXTUAL.includes(provider.method),
     )
     .map(({ method, label, description }) => ({ method, label, description }))
 }

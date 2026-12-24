@@ -7,7 +7,7 @@ import { fetchMenu } from '@/lib/store/data'
 export const MENU_SECTION_ID = 'menu'
 
 export async function MenuSection({ context }: StoreSectionProps) {
-  const { store, theme, table } = context
+  const { store, theme, table, hours } = context
   const categories = await fetchMenu(store.id)
 
   return (
@@ -22,7 +22,8 @@ export async function MenuSection({ context }: StoreSectionProps) {
           id: store.id,
           slug: store.slug,
           name: store.name,
-          isOpen: Boolean(store.is_open),
+          // Outside its hours an order can still be scheduled, not at a table.
+          isOpen: table ? hours.open : Boolean(store.is_open),
           minOrder: store.min_order === null ? null : Number(store.min_order),
         }}
         theme={theme}

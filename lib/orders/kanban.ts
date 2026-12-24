@@ -12,8 +12,18 @@ export type ActiveOrderStatus =
   'pending' | 'accepted' | 'preparing' | 'ready' | 'picked_up'
 
 export interface BoardOrderItem {
+  /** The line's own note is folded into it (see `orderItemRows`). */
   name: string
   quantity: number
+  /** "Bebida: Limonada", one per choice. */
+  options: string[]
+}
+
+/** Who a store delivers to when no Cerquita courier carries the order. */
+export interface DeliveryContact {
+  phone: string | null
+  /** Street plus apartment, tower or landmark. */
+  address: string | null
 }
 
 /** Flat order shape used by the board; built by the page from the query. */
@@ -28,7 +38,10 @@ export interface BoardOrder {
   payment_method: PaymentMethod
   notes: string | null
   created_at: string
+  estimated_at: string | null
   customer_name: string | null
+  /** Only on deliveries without a courier, see `fetchDeliveryContacts`. */
+  contact: DeliveryContact | null
   /** The platform courier who claimed it, if any. */
   courier_id: string | null
   /** Their first name, for the card; null until the server read fills it. */
@@ -180,6 +193,7 @@ export function isCorporateOrder(
 
 const SUMMARY_LIMIT = 3
 
+/** One line for the closed orders of the day; the card lists everything. */
 export function itemsSummary(items: readonly BoardOrderItem[]): string {
   if (items.length === 0) return 'Sin productos'
   const shown = items

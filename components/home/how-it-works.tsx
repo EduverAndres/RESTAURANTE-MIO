@@ -31,7 +31,7 @@ export function HowItWorks() {
         },
         {
           title: 'Síguelo en vivo',
-          text: 'Ves cada paso, del fogón a tu puerta, y lo recibes con un código que solo tú tienes.',
+          text: 'Ves cada paso, del fogón a tu puerta. Si lo lleva un domiciliario de Cerquita, le das tu código al recibirlo.',
         },
       ],
       action: { href: '/#restaurantes', label: 'Pedir ahora' },

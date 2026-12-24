@@ -3,6 +3,7 @@
 import { OrderCard } from '@/components/dashboard/orders/order-card'
 import { orderElapsedTone } from '@/lib/orders/elapsed-tone'
 import type { BoardOrder, KanbanColumn } from '@/lib/orders/kanban'
+import { boardClockStart } from '@/lib/orders/schedule'
 import { cn } from '@/lib/utils'
 import type { OrderStatus } from '@/types/app'
 
@@ -23,7 +24,8 @@ export function BoardColumn({
 }: BoardColumnProps) {
   const headingId = `column-${column.status}`
   const late = orders.filter(
-    (order) => orderElapsedTone(order.status, order.created_at, now) === 'late',
+    (order) =>
+      orderElapsedTone(order.status, boardClockStart(order), now) === 'late',
   ).length
 
   return (

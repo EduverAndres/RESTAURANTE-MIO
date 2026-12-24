@@ -23,6 +23,10 @@ import { canApplyPaymentStatus } from '@/lib/payments/transitions'
 import type { RefundMethod, RefundReason } from '@/lib/refunds/vocabulary'
 import type { OrderStatus, PaymentMethod, PaymentStatus } from '@/types/app'
 
+/** What a customer is told about cancelling a paid order, wherever they read it. */
+export const CANCELLED_REFUND_NOTICE =
+  'Si ya pagaste en línea, el equipo de Cerquita te devuelve el valor completo por el mismo medio de pago. La devolución no es automática: la hace una persona.'
+
 /** The order fields that decide whether a refund is even offered. */
 export interface RefundableOrder {
   status: OrderStatus

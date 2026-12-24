@@ -96,21 +96,27 @@ const PROMISES = [
 
 export function DeliverySection() {
   const support = supportWhatsAppUrl('Hola, necesito ayuda con un pedido.')
+  const online = listPaymentOptions().some(
+    ({ method }) => method === 'wompi' || method === 'mercadopago',
+  )
+  const promises = PROMISES.filter(
+    ([title]) => online || title !== 'Pagos protegidos',
+  )
   return (
     <section aria-labelledby="entrega-title" className="bg-secondary">
       <div className="container-page py-section grid items-center gap-12 lg:grid-cols-2">
         <div className="space-y-8">
           <div className="space-y-4">
             <h2 id="entrega-title" className={TITLE}>
-              Sin tu código no hay entrega
+              El domiciliario de Cerquita te pide tu código
             </h2>
             <p className="text-lead max-w-md">
-              Sigues el pedido en vivo. Al recibirlo, le dices al domiciliario
-              un código que solo tú tienes.
+              Sin ese código no puede marcar el pedido como entregado. Si lo
+              lleva el propio negocio, no hay código.
             </p>
           </div>
           <dl className="space-y-4">
-            {PROMISES.map(([title, text]) => (
+            {promises.map(([title, text]) => (
               <div key={title}>
                 <dt className="font-semibold">{title}</dt>
                 <dd className="text-muted-foreground">{text}</dd>

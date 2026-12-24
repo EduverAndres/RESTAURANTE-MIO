@@ -9,7 +9,7 @@ import { fetchMenu } from '@/lib/store/data'
  * dropped it — this guard only covers a theme pointing at deleted products.
  */
 export async function FeaturedSection({ context }: StoreSectionProps) {
-  const { store, theme, table } = context
+  const { store, theme, table, hours } = context
   const categories = await fetchMenu(store.id)
   const byId = new Map(
     categories.flatMap((category) =>
@@ -37,7 +37,7 @@ export async function FeaturedSection({ context }: StoreSectionProps) {
         products={products}
         theme={theme}
         storeRef={{ storeId: store.id, storeSlug: store.slug, table }}
-        storeOpen={Boolean(store.is_open)}
+        storeOpen={table ? hours.open : Boolean(store.is_open)}
       />
     </SectionShell>
   )

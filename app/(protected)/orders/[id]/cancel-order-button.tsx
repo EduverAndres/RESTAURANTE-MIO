@@ -15,6 +15,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
+import { CANCELLED_REFUND_NOTICE } from '@/lib/refunds/plan'
 
 export function CancelOrderButton({ orderId }: { orderId: string }) {
   const router = useRouter()
@@ -48,8 +49,8 @@ export function CancelOrderButton({ orderId }: { orderId: string }) {
             ¿Cancelar el pedido?
           </DialogTitle>
           <DialogDescription>
-            Solo es posible mientras el restaurante no lo haya aceptado. Si ya
-            pagaste, el reembolso se gestiona con el restaurante.
+            Solo es posible mientras el restaurante no lo haya aceptado.{' '}
+            {CANCELLED_REFUND_NOTICE}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="gap-2">

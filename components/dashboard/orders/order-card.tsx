@@ -2,8 +2,11 @@
 
 import {
   BikeIcon,
+  CalendarClockIcon,
   ClockIcon,
   HourglassIcon,
+  MapPinIcon,
+  PhoneIcon,
   StickyNoteIcon,
   UserRoundIcon,
 } from 'lucide-react'
@@ -40,16 +43,21 @@ import {
   deliveryStageOf,
   elapsedLabel,
   isCorporateOrder,
-  itemsSummary,
   type BoardOrder,
   type DeliveryStageInfo,
 } from '@/lib/orders/kanban'
+import {
+  boardClockStart,
+  scheduledLabel,
+  scheduledTime,
+} from '@/lib/orders/schedule'
 import {
   ORDER_TYPE_LABELS,
   nextMerchantActions,
   type MerchantAction,
 } from '@/lib/orders/status'
 import { paymentSettled } from '@/lib/orders/transitions'
+import { normalizePhone } from '@/lib/orders/whatsapp'
 import { cn } from '@/lib/utils'
 import type { OrderStatus } from '@/types/app'
 
@@ -116,7 +124,11 @@ export function OrderCard({
     paymentSettled: paymentSettled(order),
   })
   const delivery = deliveryStageOf(order)
-  const tone = orderElapsedTone(order.status, order.created_at, now)
+  const scheduled = scheduledTime(order)
+  const tone = orderElapsedTone(order.status, boardClockStart(order), now)
+  // A claim arrives by realtime before the server drops the contact.
+  const contact = order.courier_id === null ? order.contact : null
+  const tel = normalizePhone(contact?.phone)
 
   /** Destructive moves always ask first, whatever triggered them. */
   function run(action: MerchantAction) {
@@ -220,12 +232,66 @@ export function OrderCard({
         </div>
       </header>
 
-      <div className="space-y-1.5 text-sm">
-        <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
-          <UserRoundIcon aria-hidden="true" className="size-3.5 shrink-0" />
-          <span className="truncate">{order.customer_name ?? 'Cliente'}</span>
+      {scheduled ? (
+        <p className="bg-primary/10 text-primary-on-tint flex items-start gap-2 rounded-[var(--radius-sm)] px-3 py-2 text-lg leading-tight font-semibold">
+          <CalendarClockIcon
+            aria-hidden="true"
+            className="mt-0.5 size-5 shrink-0"
+          />
+          <span className="min-w-0">{scheduledLabel(scheduled, now)}</span>
         </p>
-        <p className="line-clamp-2">{itemsSummary(order.items)}</p>
+      ) : null}
+
+      <div className="space-y-1.5 text-sm break-words">
+        <p className="text-muted-foreground flex items-start gap-1.5 text-xs">
+          <UserRoundIcon
+            aria-hidden="true"
+            className="mt-px size-3.5 shrink-0"
+          />
+          <span className="min-w-0">{order.customer_name ?? 'Cliente'}</span>
+        </p>
+        {contact ? (
+          <div className="space-y-1">
+            <p className="flex items-start gap-1.5">
+              <MapPinIcon
+                aria-hidden="true"
+                className="mt-0.5 size-3.5 shrink-0"
+              />
+              <span className="min-w-0">
+                {contact.address ?? 'Dirección no disponible'}
+              </span>
+            </p>
+            {tel ? (
+              <a
+                href={`tel:+${tel}`}
+                className="text-primary-on-tint inline-flex min-h-11 items-center gap-1.5 font-medium underline underline-offset-2"
+              >
+                <PhoneIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                Llamar al {contact.phone}
+              </a>
+            ) : (
+              <p className="text-muted-foreground text-xs">
+                El cliente no tiene un teléfono registrado.
+              </p>
+            )}
+          </div>
+        ) : null}
+        <ul className="space-y-1.5">
+          {order.items.map((item, index) => (
+            <li key={index}>
+              <p className="font-medium">
+                {item.quantity}× {item.name}
+              </p>
+              {item.options.length > 0 ? (
+                <ul className="text-muted-foreground pl-4">
+                  {item.options.map((option, choice) => (
+                    <li key={choice}>{option}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </li>
+          ))}
+        </ul>
         {delivery ? (
           <p
             className={cn(
@@ -242,12 +308,12 @@ export function OrderCard({
           </p>
         ) : null}
         {order.notes ? (
-          <p className="text-muted-foreground flex items-start gap-1.5 text-xs">
+          <p className="flex items-start gap-1.5">
             <StickyNoteIcon
               aria-hidden="true"
               className="mt-0.5 size-3.5 shrink-0"
             />
-            <span className="line-clamp-2">{order.notes}</span>
+            <span className="min-w-0">{order.notes}</span>
           </p>
         ) : null}
         <p

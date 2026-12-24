@@ -38,7 +38,8 @@ interface TableCheckoutStore {
   id: string
   slug: string
   name: string
-  isOpen: boolean
+  /** Why it takes no orders right now; null while it does. */
+  closedReason: string | null
   minOrder: number
   prepTimeMin: number
 }
@@ -321,9 +322,9 @@ export function TableCheckoutForm({
             El pedido mínimo de {store.name} es {formatCOP(store.minOrder)}.
           </p>
         ) : null}
-        {!store.isOpen ? (
+        {store.closedReason ? (
           <p role="alert" className="text-destructive text-xs">
-            El restaurante está cerrado en este momento.
+            {store.closedReason}
           </p>
         ) : null}
         <ConsentCheckbox
@@ -338,7 +339,7 @@ export function TableCheckoutForm({
         <Button
           type="button"
           onClick={submit}
-          disabled={pending || !minimumOk || !store.isOpen}
+          disabled={pending || !minimumOk || store.closedReason !== null}
           data-table-primary=""
           className="rounded-pill h-12 w-full text-base"
         >

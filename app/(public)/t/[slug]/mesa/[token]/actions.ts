@@ -29,6 +29,7 @@ import { sendPushToStoreOwner } from '@/lib/push/send'
 import { checkTableOrderRateLimit } from '@/lib/rate-limit/table-orders'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
+import { orderTimeIssue } from '@/lib/store/hours'
 import { tableOrderPath } from '@/lib/tables/qr'
 import { fetchTableByToken } from '@/lib/tables/server'
 import {
@@ -117,8 +118,12 @@ export async function placeTableOrder(
   if (!resolved)
     return { ok: false, error: 'Este código QR ya no es válido.' }
   const { store, table } = resolved
-  if (!store.is_open)
-    return { ok: false, error: 'El restaurante está cerrado en este momento.' }
+  const timeIssue = orderTimeIssue({
+    schedule: store.schedule,
+    isOpen: store.is_open,
+    now: new Date(),
+  })
+  if (timeIssue) return { ok: false, error: timeIssue }
 
   const supabase = await createClient()
   const {

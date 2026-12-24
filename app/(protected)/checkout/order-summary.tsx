@@ -150,7 +150,10 @@ export function OrderSummary({
         type="button"
         onClick={checkout.submit}
         disabled={
-          checkout.pending || !checkout.minimumOk || checkout.outOfRange
+          checkout.pending ||
+          !checkout.minimumOk ||
+          checkout.outOfRange ||
+          checkout.timeIssue !== null
         }
         className="rounded-pill h-14 w-full text-base"
       >

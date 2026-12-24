@@ -321,3 +321,26 @@ export function isWithinOpeningHours(schedule: unknown, at: Date): boolean {
     minutes + MINUTES_IN_DAY < yesterday.end
   )
 }
+
+/**
+ * Why the store cannot take this order, or null when it can. One rule for the
+ * server and the checkout. An immediate order is judged by `now`, a scheduled
+ * one by the time it is for; the master switch stops both. As on the
+ * storefront, a store with no usable schedule has only its switch.
+ */
+export function orderTimeIssue(
+  { schedule, isOpen, now }: StoreHoursInput,
+  scheduledAt: Date | null = null,
+): string | null {
+  if (!isOpen) return 'El restaurante está cerrado en este momento.'
+  const at = scheduledAt ?? now
+  if (Number.isNaN(at.getTime())) return 'Elige el día y la hora.'
+  const days = parseSchedule(schedule)
+  if (Object.keys(days).length === 0 || isWithinOpeningHours(schedule, at))
+    return null
+  const hours = days[bogotaClock(at).day]
+  const when = hours ? `atiende de ${hours.open} a ${hours.close}` : 'no abre'
+  return scheduledAt
+    ? `El restaurante no atiende a la hora que elegiste. Ese día ${when}.`
+    : `El restaurante está cerrado a esta hora. Hoy ${when}.`
+}

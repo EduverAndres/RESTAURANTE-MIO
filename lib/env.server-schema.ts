@@ -31,6 +31,9 @@ export const serverEnvSchema = z.object({
   // only offers company credit once the migrations and the legal review are
   // in place.
   CORPORATE_ACCOUNTS_ENABLED: z.enum(['true', 'false']).optional(),
+  // Wompi and Mercado Pago for customer orders: off unless exactly "true",
+  // even with every gateway key set. Webhooks do not look at it.
+  ONLINE_PAYMENTS_ENABLED: z.enum(['true', 'false']).optional(),
 })
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>
@@ -101,4 +104,9 @@ export function mercadopagoConfiguredFrom(source: ServerEnvSource): boolean {
 /** True only when company accounts were switched on explicitly. */
 export function corporateAccountsEnabledFrom(source: ServerEnvSource): boolean {
   return source.CORPORATE_ACCOUNTS_ENABLED?.trim() === 'true'
+}
+
+/** True only when customers may pay their orders online. */
+export function onlinePaymentsEnabledFrom(source: ServerEnvSource): boolean {
+  return source.ONLINE_PAYMENTS_ENABLED?.trim() === 'true'
 }

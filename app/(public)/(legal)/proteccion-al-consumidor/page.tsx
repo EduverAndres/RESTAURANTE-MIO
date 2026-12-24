@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { LegalDocument } from '@/components/legal/legal-document'
 import { COMPANY } from '@/lib/legal/company'
+import { CANCELLED_REFUND_NOTICE } from '@/lib/refunds/plan'
 
 export const metadata: Metadata = {
   title: 'Protección al Consumidor',
@@ -46,8 +47,8 @@ export default function ConsumerProtectionPage() {
           content: (
             <p>
               Puedes cancelar tu pedido sin costo mientras el Comercio no lo
-              haya aceptado, desde el detalle del pedido. Si ya pagaste, te
-              devolvemos el valor completo por el mismo medio de pago.
+              haya aceptado, desde el detalle del pedido.{' '}
+              {CANCELLED_REFUND_NOTICE}
             </p>
           ),
         },

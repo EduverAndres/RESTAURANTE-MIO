@@ -197,6 +197,11 @@ export function DeliveryStep({
             </div>
           </div>
         ) : null}
+        {checkout.timeIssue ? (
+          <p role="alert" className="text-destructive text-xs">
+            {checkout.timeIssue}
+          </p>
+        ) : null}
       </div>
 
       <div className="flex justify-end md:hidden">
