@@ -268,7 +268,7 @@ export function DashboardShell({
         >
           <Link
             href="/"
-            className="font-display font-display-soft text-2xl font-semibold tracking-tight"
+            className="font-display font-display-soft text-2xl font-semibold tracking-tight lowercase"
           >
             {collapsed ? (
               <>
@@ -278,7 +278,7 @@ export function DashboardShell({
             ) : (
               appName
             )}
-            <span className="text-primary">.</span>
+            <span className="text-brand">.</span>
           </Link>
         </div>
         {collapsed ? null : (
@@ -321,7 +321,7 @@ export function DashboardShell({
       {/* min-w-0: a wide table scrolls inside its card instead of pushing
           the whole column past the viewport. */}
       <div className="flex min-h-dvh min-w-0 flex-col">
-        <header className="border-border/60 bg-background/80 sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b px-4 backdrop-blur-md sm:px-6 print:hidden">
+        <header className="border-border/60 bg-background sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b px-4 sm:px-6 print:hidden">
           <div className="flex min-w-0 items-center gap-2">
             <Sheet open={open} onOpenChange={setOpen}>
               <SheetTrigger asChild>
@@ -336,9 +336,9 @@ export function DashboardShell({
               </SheetTrigger>
               <SheetContent side="left" className="w-80 p-0">
                 <SheetHeader className="border-border/60 border-b px-5 py-4 text-left">
-                  <SheetTitle className="font-display text-xl">
+                  <SheetTitle className="font-display text-xl lowercase">
                     {appName}
-                    <span className="text-primary">.</span>
+                    <span className="text-brand">.</span>
                   </SheetTitle>
                   <SheetDescription>{title}</SheetDescription>
                 </SheetHeader>
@@ -359,7 +359,13 @@ export function DashboardShell({
                 </div>
               </SheetContent>
             </Sheet>
-            <span className="font-display min-w-0 truncate text-lg font-semibold lg:hidden">
+            <span
+              className={cn(
+                'font-display min-w-0 truncate text-lg font-semibold lg:hidden',
+                // On a phone the store's name needs the room.
+                switcher && 'max-sm:hidden',
+              )}
+            >
               {title}
             </span>
           </div>

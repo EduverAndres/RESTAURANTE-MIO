@@ -94,8 +94,8 @@ export function DesktopNav() {
                 className={cn(
                   LINK_CLASS,
                   current
-                    ? 'bg-primary/10 text-primary-on-tint'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                    ? 'underline decoration-2 underline-offset-8'
+                    : 'hover:bg-muted',
                 )}
               >
                 {link.label}
@@ -108,13 +108,16 @@ export function DesktopNav() {
             <DropdownMenuTrigger
               className={cn(
                 LINK_CLASS,
-                'text-muted-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground',
+                'hover:bg-muted aria-expanded:bg-muted',
               )}
             >
               Únete
               <ChevronDownIcon aria-hidden="true" className="size-4" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-64 rounded-2xl p-1.5">
+            <DropdownMenuContent
+              align="end"
+              className="rounded-card w-64 p-1.5"
+            >
               {JOIN.map(({ href, label, description, icon: Icon }) => (
                 <DropdownMenuItem
                   key={href}
@@ -122,9 +125,7 @@ export function DesktopNav() {
                   className="gap-3 rounded-xl p-2.5"
                 >
                   <Link href={href}>
-                    <span className="bg-primary/10 text-primary-on-tint rounded-control grid size-9 shrink-0 place-items-center">
-                      <Icon aria-hidden="true" className="size-4" />
-                    </span>
+                    <Icon aria-hidden="true" className="size-5" />
                     <span className="min-w-0">
                       <span className="block text-sm font-medium">{label}</span>
                       <span className="text-muted-foreground block text-xs">
@@ -155,10 +156,7 @@ function SheetLinkList({
 }) {
   return (
     <div className="space-y-1">
-      <p
-        id={id}
-        className="text-muted-foreground px-3 text-xs font-semibold tracking-wide uppercase"
-      >
+      <p id={id} className="text-muted-foreground px-3 text-sm">
         {title}
       </p>
       <ul aria-labelledby={id}>

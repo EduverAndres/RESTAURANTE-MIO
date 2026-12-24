@@ -18,9 +18,10 @@ import {
   type VisitorLocation,
 } from '@/lib/location'
 import { createClient } from '@/lib/supabase/server'
+import { cardSkin } from '@/lib/theme/card-skin'
 
 export const STORE_CARD_COLUMNS =
-  'id, slug, name, category, logo_url, cover_url, rating_avg, rating_count, prep_time_min, delivery_fee, min_order, is_open'
+  'id, slug, name, category, logo_url, cover_url, rating_avg, rating_count, prep_time_min, delivery_fee, min_order, is_open, theme'
 
 const NEARBY_RADIUS_KM = 15
 
@@ -101,6 +102,7 @@ export async function fetchStores(
           prepTimeMin: store.prep_time_min ?? 20,
         }),
         is_favorite: favorites.has(store.id),
+        skin: cardSkin(store.theme),
       }))
     }
   }
@@ -116,8 +118,10 @@ export async function fetchStores(
     console.error('Failed to load stores', error)
     return []
   }
-  return (data ?? []).map((store) => ({
+  // The saved theme stays on the server; the card gets its few resolved values.
+  return (data ?? []).map(({ theme, ...store }) => ({
     ...store,
+    skin: cardSkin(theme),
     is_favorite: favorites.has(store.id),
   }))
 }
@@ -161,8 +165,9 @@ export async function withSponsoredStores(
     if (error || !data) return stores
     return [
       ...stores,
-      ...data.map((store) => ({
+      ...data.map(({ theme, ...store }) => ({
         ...store,
+        skin: cardSkin(theme),
         is_favorite: favorites.has(store.id),
       })),
     ]
@@ -222,7 +227,7 @@ export function StoreGrid({
         }
         action={
           category ? (
-            <Button asChild variant="outline" className="rounded-pill">
+            <Button asChild variant="outline">
               <Link href="/#restaurantes">Ver todos</Link>
             </Button>
           ) : undefined

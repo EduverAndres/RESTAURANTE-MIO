@@ -1,39 +1,9 @@
 import { CheckIcon } from 'lucide-react'
+import Image from 'next/image'
 import { Wordmark } from '@/components/layout/site-header'
 import { ThemeToggle } from '@/components/theme/theme-toggle'
 import { APP_NAME } from '@/lib/env'
-
-function DecorativePattern() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 400 400"
-      className="text-primary/15 pointer-events-none absolute inset-0 size-full"
-      preserveAspectRatio="xMidYMid slice"
-    >
-      <defs>
-        <pattern
-          id="auth-dots"
-          width="28"
-          height="28"
-          patternUnits="userSpaceOnUse"
-        >
-          <circle cx="2" cy="2" r="1.5" fill="currentColor" />
-        </pattern>
-      </defs>
-      <rect width="400" height="400" fill="url(#auth-dots)" />
-      <circle cx="320" cy="90" r="120" fill="var(--primary)" opacity="0.08" />
-      <circle cx="70" cy="330" r="90" fill="var(--accent)" opacity="0.12" />
-      <path
-        d="M40 200c60-80 160-80 220 0s160 80 220 0"
-        stroke="var(--primary)"
-        strokeWidth="2"
-        fill="none"
-        opacity="0.25"
-      />
-    </svg>
-  )
-}
+import { planVars } from '@/lib/marketplace/plans-of-day'
 
 const PROOF = [
   'Pagas y sigues el pedido en la misma pantalla.',
@@ -55,16 +25,27 @@ export default function AuthLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
-      <aside className="from-secondary/70 via-secondary/40 to-background relative hidden overflow-hidden bg-gradient-to-br lg:flex lg:flex-col lg:justify-between lg:p-12">
-        <DecorativePattern />
-        <div className="relative">
-          <Wordmark className="text-3xl" />
+      <aside
+        className="surface-plan relative isolate hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:justify-between lg:gap-8 lg:overflow-hidden lg:p-12"
+        style={planVars('fino')}
+      >
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 -z-10 h-1/2"
+        >
+          <Image
+            src="https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?auto=format&fit=crop&w=1600&q=80"
+            alt=""
+            fill
+            sizes="(min-width: 1024px) 52vw, 1px"
+            className="mask-b-from-40% mask-b-to-90% object-cover mix-blend-lighten"
+          />
         </div>
-        <div className="relative max-w-lg space-y-6">
+        <Wordmark className="self-start text-3xl" />
+        <div className="max-w-lg space-y-6">
           <h2 className="text-display font-display font-display-soft font-semibold">
             Tu comida favorita,
-            <br />
-            <span className="text-primary">a dos toques</span>
+            <br />a dos toques
           </h2>
           <p className="text-muted-foreground text-lead">
             Guarda tu dirección y tu método de pago una vez. Después, pedir en{' '}
@@ -73,20 +54,15 @@ export default function AuthLayout({
           <ul className="space-y-2.5">
             {PROOF.map((line) => (
               <li key={line} className="flex items-start gap-3 text-sm">
-                <span
+                <CheckIcon
                   aria-hidden="true"
-                  className="bg-primary/12 text-primary-on-tint mt-0.5 grid size-6 shrink-0 place-items-center rounded-full"
-                >
-                  <CheckIcon className="size-3.5" />
-                </span>
+                  className="mt-0.5 size-4 shrink-0"
+                />
                 <span className="text-muted-foreground">{line}</span>
               </li>
             ))}
           </ul>
         </div>
-        <p className="text-muted-foreground relative text-sm">
-          Restaurantes independientes, con identidad propia.
-        </p>
       </aside>
 
       <div className="flex flex-col">

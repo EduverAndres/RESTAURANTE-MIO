@@ -165,7 +165,7 @@ export default async function MetricsPage({ searchParams }: MetricsPageProps) {
             por día y tus productos más vendidos. Hoy ves los números del día.{' '}
             <Link
               href="/dashboard/payouts"
-              className="text-primary-on-tint font-medium underline-offset-4 hover:underline"
+              className="text-primary-on-tint font-medium underline underline-offset-4"
             >
               Ver tu plan
             </Link>

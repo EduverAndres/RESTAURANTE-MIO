@@ -17,7 +17,7 @@ export function Wordmark({ className }: { className?: string }) {
       aria-label={`${APP_NAME}, ir al inicio`}
     >
       {APP_NAME}
-      <span className="text-primary">.</span>
+      <span className="text-brand">.</span>
     </Link>
   )
 }
@@ -33,7 +33,7 @@ export async function SiteHeader() {
   return (
     <header
       data-site-header
-      className="border-border/60 bg-background/80 sticky top-0 z-40 border-b backdrop-blur-md"
+      className="border-border bg-background sticky top-0 z-40 border-b"
     >
       {/*
         First stop for a keyboard user on every page: it is visually hidden
@@ -46,9 +46,10 @@ export async function SiteHeader() {
         Saltar al contenido
       </a>
       <div className="container-page flex h-16 items-center justify-between gap-4">
-        <Wordmark />
-
-        <DesktopNav />
+        <div className="flex items-center gap-8">
+          <Wordmark />
+          <DesktopNav />
+        </div>
 
         {/* Below `md` the theme and accessibility controls live in the menu
             sheet (and the accessibility menu in the bottom bar too), so the

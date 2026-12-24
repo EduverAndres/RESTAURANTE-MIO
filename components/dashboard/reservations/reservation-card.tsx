@@ -177,7 +177,7 @@ export function ReservationCard({
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           <a
             href={`tel:${reservation.contact_phone}`}
-            className="text-primary-on-tint inline-flex items-center gap-1 underline-offset-2 hover:underline"
+            className="text-primary-on-tint inline-flex items-center gap-1 underline underline-offset-2"
           >
             <PhoneIcon aria-hidden="true" className="size-3.5" />
             {reservation.contact_phone}
@@ -187,7 +187,7 @@ export function ReservationCard({
               href={whatsapp}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-primary-on-tint inline-flex items-center gap-1 underline-offset-2 hover:underline"
+              className="text-primary-on-tint inline-flex items-center gap-1 underline underline-offset-2"
             >
               <MessageCircleIcon aria-hidden="true" className="size-3.5" />
               WhatsApp

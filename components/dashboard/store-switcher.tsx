@@ -87,7 +87,10 @@ export function StoreSwitcher({
           size="sm"
           disabled={pending}
           aria-label={`Tienda activa: ${active.name}. Cambiar de tienda`}
-          className={cn('rounded-pill max-w-56 gap-2', className)}
+          className={cn(
+            'rounded-pill max-w-56 min-w-0 shrink gap-2',
+            className,
+          )}
         >
           <StoreIcon aria-hidden="true" className="text-primary" />
           <span className="truncate">{active.name}</span>

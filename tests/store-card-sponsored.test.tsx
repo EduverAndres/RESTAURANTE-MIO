@@ -66,5 +66,7 @@ describe('StoreCard', () => {
     )
     expect(screen.getByText('Patrocinado')).toBeInTheDocument()
     expect(screen.getByText('Cerrado ahora')).toBeInTheDocument()
+    // A closed store must not read as if an order would arrive.
+    expect(screen.queryByText(/ min$/)).not.toBeInTheDocument()
   })
 })

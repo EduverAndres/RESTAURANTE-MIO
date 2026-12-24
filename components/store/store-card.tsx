@@ -1,30 +1,20 @@
 'use client'
 
-import { motion, useReducedMotion } from 'framer-motion'
-import {
-  BadgeCheckIcon,
-  BikeIcon,
-  ClockIcon,
-  FlameIcon,
-  MegaphoneIcon,
-  NavigationIcon,
-  SparklesIcon,
-  StarIcon,
-  ZapIcon,
-} from 'lucide-react'
+import { BadgeCheckIcon, MegaphoneIcon, StarIcon } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { FavoriteButton } from '@/components/store/favorite-button'
 import { MediaChip } from '@/components/ui/media-chip'
 import { sponsoredHref, sponsoredLinkLabel } from '@/lib/ads/placement'
 import { SPONSORED_LABEL } from '@/lib/ads/vocabulary'
-import { formatCOP, initialsOf } from '@/lib/format'
+import { formatCOP } from '@/lib/format'
 import { formatDistance } from '@/lib/geo'
 import {
   etaOf,
   hasFreeDelivery,
   primaryHighlight,
 } from '@/lib/marketplace/highlights'
+import type { CardSkin } from '@/lib/theme/card-skin'
 import { cn } from '@/lib/utils'
 import type { Store } from '@/types/app'
 
@@ -49,6 +39,8 @@ export type StoreCardData = Pick<
   distance_km?: number | null
   eta_min?: number | null
   is_favorite?: boolean
+  /** The store's own colours and face (lib/theme/card-skin.ts). */
+  skin?: CardSkin
   /**
    * Set when a campaign pays for this card's place (lib/ads/placement.ts).
    * The card then says so, visibly, and links through the click counter.
@@ -64,13 +56,15 @@ interface StoreCardProps {
    * `rail` drops the card's own width so a horizontal carousel can size it,
    * and uses a narrower `sizes` because the card is smaller there.
    */
-  variant?: 'grid' | 'rail'
+  variant?: 'grid' | 'rail' | 'lone'
   className?: string
 }
 
 const SIZES = {
   grid: '(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw',
   rail: '(min-width: 1024px) 33vw, 78vw',
+  /** The only card of a rail: lies on its side from `lg`. */
+  lone: '(min-width: 1024px) 60vw, 78vw',
 } as const
 
 /**
@@ -83,32 +77,34 @@ function CardLink({
   href,
   sponsored,
   label,
+  className,
   children,
 }: {
   href: string
   sponsored: boolean
   label: string
+  className?: string
   children: React.ReactNode
 }) {
-  const className = 'block focus-visible:outline-none'
+  const classes = cn('block focus-visible:outline-none', className)
   if (sponsored) {
     return (
-      <a href={href} rel="sponsored" className={className} aria-label={label}>
+      <a href={href} rel="sponsored" className={classes} aria-label={label}>
         {children}
       </a>
     )
   }
   return (
-    <Link href={href} className={className} aria-label={label}>
+    <Link href={href} className={classes} aria-label={label}>
       {children}
     </Link>
   )
 }
 
 const HIGHLIGHTS = {
-  popular: { icon: FlameIcon, label: 'Popular' },
-  fast: { icon: ZapIcon, label: 'Entrega rápida' },
-  new: { icon: SparklesIcon, label: 'Nuevo' },
+  popular: 'Popular',
+  fast: 'Entrega rápida',
+  new: 'Nuevo',
 } as const
 
 export function StoreCard({
@@ -118,7 +114,6 @@ export function StoreCard({
   variant = 'grid',
   className,
 }: StoreCardProps) {
-  const reduceMotion = useReducedMotion()
   const eta = etaOf(store)
   const fee = Number(store.delivery_fee ?? 0)
   const freeDelivery = hasFreeDelivery(store)
@@ -126,26 +121,36 @@ export function StoreCard({
   const ratingCount = store.rating_count ?? 0
   const minOrder = Number(store.min_order ?? 0)
   const highlight = primaryHighlight(store)
-  const Highlight = highlight ? HIGHLIGHTS[highlight] : null
   const sponsored = store.sponsoredCampaignId
+  const lone = variant === 'lone'
+  const { skin } = store
+  const nameStyle = skin && {
+    fontFamily: skin.font,
+    fontWeight: skin.weight,
+    textTransform: skin.uppercase ? ('uppercase' as const) : undefined,
+  }
 
   return (
-    <motion.article
-      whileHover={reduceMotion ? undefined : { y: -4 }}
-      transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+    <article
       className={cn(
-        'group rounded-card bg-card shadow-1 hover:shadow-3 ring-foreground/5 relative isolate overflow-hidden ring-1 transition-shadow duration-300',
+        'group rounded-card bg-card ring-border relative isolate h-full overflow-hidden ring-1',
         className,
       )}
+      style={skin && { backgroundColor: skin.bg, color: skin.fg }}
     >
       <CardLink
         href={sponsored ? sponsoredHref(sponsored) : `/t/${store.slug}`}
         sponsored={Boolean(sponsored)}
         label={sponsored ? sponsoredLinkLabel(store.name) : `Ver ${store.name}`}
+        className={cn(lone && 'lg:flex')}
       >
-        {/* Edge to edge: the photograph is the card, not an illustration
-            inside it. Everything else floats on top of it. */}
-        <div className="bg-muted relative aspect-[4/3] w-full overflow-hidden">
+        <div
+          className={cn(
+            'bg-muted relative aspect-[3/2] w-full overflow-hidden',
+            lone && 'lg:aspect-[2/1] lg:w-3/5',
+          )}
+          style={skin && { backgroundColor: skin.brand, color: skin.onBrand }}
+        >
           {store.cover_url ? (
             <Image
               src={store.cover_url}
@@ -153,28 +158,21 @@ export function StoreCard({
               fill
               priority={priority}
               sizes={SIZES[variant]}
-              className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04]"
+              className={cn(
+                'object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]',
+                !store.is_open && 'opacity-60 grayscale',
+              )}
             />
           ) : (
+            // No photo: the name is the picture.
             <span
               aria-hidden="true"
-              className="from-secondary via-muted to-card text-foreground/10 font-display absolute inset-0 flex items-center justify-center bg-gradient-to-br text-7xl font-semibold"
+              className="font-display absolute inset-0 flex items-end p-4 text-5xl leading-none font-semibold break-words sm:text-6xl"
+              style={nameStyle}
             >
-              {initialsOf(store.name)}
+              {store.name}
             </span>
           )}
-
-          {/* Two stops, not three: the name sits in the deepest part and the
-              chips at the top stay over clean photo. A closed shop gets one
-              extra wash on the photo — never over the name, because "which
-              restaurant is this?" is still the first question. */}
-          <div
-            aria-hidden="true"
-            className={cn(
-              'absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent',
-              !store.is_open && 'from-black/85 via-black/55 to-black/45',
-            )}
-          />
 
           {/* Clear of the favourite button on the right. */}
           <div className="absolute top-3 right-14 left-3 flex flex-wrap items-center gap-1.5">
@@ -182,111 +180,94 @@ export function StoreCard({
                 can read (Ley 1480), not only in the link's accessible name. */}
             {sponsored ? (
               <MediaChip
-                tone="dark"
                 icon={<MegaphoneIcon aria-hidden="true" className="size-3.5" />}
               >
                 {SPONSORED_LABEL}
               </MediaChip>
             ) : null}
-            {store.is_open ? (
-              <>
-                <MediaChip
-                  icon={<ClockIcon aria-hidden="true" className="size-3.5" />}
-                >
-                  {eta} min
-                </MediaChip>
-                <MediaChip
-                  icon={<BikeIcon aria-hidden="true" className="size-3.5" />}
-                  className={
-                    freeDelivery
-                      ? 'bg-success text-success-foreground'
-                      : undefined
-                  }
-                >
-                  {freeDelivery ? 'Envío gratis' : formatCOP(fee)}
-                </MediaChip>
-              </>
-            ) : (
-              <MediaChip>Cerrado ahora</MediaChip>
-            )}
+            {store.is_open ? null : <MediaChip>Cerrado ahora</MediaChip>}
           </div>
+        </div>
 
-          <div className="absolute inset-x-4 bottom-3 flex items-end gap-3">
-            {/* The merchant's mark, overlaid on their own photo. A logo is
-                how a regular recognises the place before reading the name. */}
-            <span className="bg-card shadow-2 relative size-12 shrink-0 overflow-hidden rounded-2xl ring-1 ring-white/25">
-              {store.logo_url ? (
-                <Image
-                  src={store.logo_url}
-                  alt=""
-                  fill
-                  sizes="48px"
-                  className="object-cover"
-                />
-              ) : (
-                <span
-                  aria-hidden="true"
-                  className="bg-primary/12 text-primary-on-tint font-display absolute inset-0 grid place-items-center text-base font-semibold"
-                >
-                  {initialsOf(store.name)}
-                </span>
-              )}
-            </span>
-            <span className="min-w-0 flex-1">
-              <h3 className="font-display flex items-center gap-1.5 text-xl leading-tight font-semibold text-white drop-shadow-sm sm:text-2xl">
+        <span
+          aria-hidden="true"
+          className={cn('bg-primary block h-1.5', lone && 'lg:h-auto lg:w-1.5')}
+          style={skin && { backgroundColor: skin.brand }}
+        />
+
+        <div
+          className={cn(
+            'space-y-3 p-4',
+            lone && 'lg:min-w-0 lg:flex-1 lg:self-center lg:p-8',
+          )}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h3
+                className="font-display flex items-center gap-1.5 text-2xl leading-tight font-semibold"
+                style={nameStyle}
+              >
                 <span className="min-w-0 truncate">{store.name}</span>
                 {/* Every listed store passed the admin review that turns
                     `pending` into `active`, so the mark is always earned. */}
                 <BadgeCheckIcon
                   aria-hidden="true"
-                  className="size-4 shrink-0 text-white/90 sm:size-5"
+                  className="size-4 shrink-0"
                 />
                 <span className="sr-only">, comercio verificado</span>
               </h3>
-              {store.category ? (
-                <p className="truncate text-sm text-white/85">
-                  {store.category}
-                </p>
-              ) : null}
-            </span>
-          </div>
-        </div>
-
-        <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
-          {ratingCount > 0 ? (
-            <span className="inline-flex items-center gap-1.5">
-              <StarIcon
-                aria-hidden="true"
-                className="fill-accent text-accent-strong size-4"
-              />
-              <span className="text-foreground font-medium">
-                {rating.toFixed(1)}
+              <p className="truncate text-sm">
+                {[
+                  store.category,
+                  typeof store.distance_km === 'number' &&
+                    `a ${formatDistance(store.distance_km)}`,
+                  highlight && HIGHLIGHTS[highlight],
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            </div>
+            {store.logo_url ? (
+              <span className="relative size-11 shrink-0 overflow-hidden rounded-full bg-white">
+                <Image
+                  src={store.logo_url}
+                  alt=""
+                  fill
+                  sizes="44px"
+                  className="object-cover"
+                />
               </span>
-              <span className="sr-only">de 5,</span>
-              <span>({ratingCount})</span>
-            </span>
-          ) : null}
-          {Highlight ? (
-            <span className="rounded-pill bg-primary/10 text-primary-on-tint inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium">
-              <Highlight.icon aria-hidden="true" className="size-3.5" />
-              {Highlight.label}
-            </span>
-          ) : null}
-          <span className="ml-auto inline-flex items-center gap-3">
+            ) : null}
+          </div>
+
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm tabular-nums">
+            {store.is_open ? (
+              <>
+                <span className="font-semibold">{eta} min</span>
+                <span className="font-semibold">
+                  {freeDelivery ? 'Envío gratis' : `Envío ${formatCOP(fee)}`}
+                </span>
+              </>
+            ) : null}
+            {ratingCount > 0 ? (
+              <span className="inline-flex items-center gap-1">
+                <StarIcon
+                  aria-hidden="true"
+                  className="size-3.5 fill-current"
+                />
+                {rating.toFixed(1)}
+                <span className="sr-only">de 5,</span>
+                <span>({ratingCount})</span>
+              </span>
+            ) : null}
             {minOrder > 0 ? (
-              <span className="tabular-nums">
+              <span>
                 <span className="sr-only">Pedido mínimo </span>
                 <span aria-hidden="true">Mín. </span>
                 {formatCOP(minOrder)}
               </span>
             ) : null}
-            {typeof store.distance_km === 'number' ? (
-              <span className="inline-flex items-center gap-1.5">
-                <NavigationIcon aria-hidden="true" className="size-3.5" />
-                {formatDistance(store.distance_km)}
-              </span>
-            ) : null}
-          </span>
+          </p>
         </div>
       </CardLink>
 
@@ -298,6 +279,6 @@ export function StoreCard({
           className="absolute top-3 right-3"
         />
       ) : null}
-    </motion.article>
+    </article>
   )
 }

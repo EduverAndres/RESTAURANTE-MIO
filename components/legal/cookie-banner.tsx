@@ -93,11 +93,17 @@ export function CookieBanner() {
     <section
       role="region"
       aria-labelledby={titleId}
-      className="animate-fade-up fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-50 mx-auto max-w-xl md:inset-x-auto md:right-6 md:bottom-6 md:left-6"
+      className="animate-fade-up fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-50 mx-auto max-w-xl md:inset-x-6 md:bottom-4 md:max-w-4xl"
     >
-      <div className="rounded-card bg-popover text-popover-foreground shadow-3 ring-foreground/10 space-y-4 p-5 ring-1">
-        <div className="flex items-start gap-3">
-          <span className="rounded-control bg-primary/10 text-primary-on-tint grid size-10 shrink-0 place-items-center">
+      <div
+        className={cn(
+          'rounded-card bg-popover text-popover-foreground shadow-3 ring-foreground/10 space-y-4 p-4 ring-1',
+          // One low bar on a wide screen, so it never covers a form.
+          !configuring && 'md:flex md:items-center md:gap-6 md:space-y-0',
+        )}
+      >
+        <div className="flex flex-1 items-start gap-3">
+          <span className="rounded-control bg-primary/10 text-primary-on-tint hidden size-10 shrink-0 place-items-center lg:grid">
             <CookieIcon aria-hidden="true" className="size-5" />
           </span>
           <div className="min-w-0 flex-1 space-y-1">
@@ -186,7 +192,9 @@ export function CookieBanner() {
         <div
           className={cn(
             'grid gap-2',
-            configuring ? 'sm:grid-cols-2' : 'sm:grid-cols-3',
+            configuring
+              ? 'sm:grid-cols-2'
+              : 'grid-cols-2 *:first:col-span-2 sm:grid-cols-3 sm:*:first:col-span-1',
           )}
         >
           {configuring ? (

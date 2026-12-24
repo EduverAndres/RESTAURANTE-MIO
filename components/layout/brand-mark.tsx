@@ -25,12 +25,12 @@ export function BrandMark({
       aria-hidden={title ? undefined : true}
       aria-label={title}
     >
-      <rect width="64" height="64" rx="15" fill="var(--primary)" />
+      <rect width="64" height="64" rx="15" fill="var(--brand)" />
       <path
         d="M11 15 H53 V26 a7 7 0 0 1 -14 0 a7 7 0 0 1 -14 0 a7 7 0 0 1 -14 0 Z"
-        fill="var(--primary-foreground)"
+        fill="var(--brand-foreground)"
       />
-      <circle cx="32" cy="44" r="6" fill="var(--primary-foreground)" />
+      <circle cx="32" cy="44" r="6" fill="var(--brand-foreground)" />
     </svg>
   )
 }

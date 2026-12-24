@@ -21,7 +21,7 @@ export default function ForgotPasswordPage() {
       <p className="text-muted-foreground text-center text-sm">
         <Link
           href="/login"
-          className="text-primary font-medium underline-offset-4 hover:underline"
+          className="text-primary font-medium underline underline-offset-4"
         >
           Volver a iniciar sesión
         </Link>

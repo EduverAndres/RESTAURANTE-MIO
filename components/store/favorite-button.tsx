@@ -62,7 +62,7 @@ export function FavoriteButton({
           : `Guardar ${storeName} en favoritos`
       }
       className={cn(
-        'rounded-pill inline-flex size-9 items-center justify-center bg-black/45 text-white backdrop-blur-sm transition-transform hover:scale-105 active:scale-95',
+        'inline-flex size-9 items-center justify-center rounded-full bg-black/60 text-white transition-transform hover:scale-105 active:scale-95',
         className,
       )}
     >

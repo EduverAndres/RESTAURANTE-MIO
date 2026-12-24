@@ -53,7 +53,7 @@ export default async function RegisterPage({
           href={
             safeNext ? `/login?next=${encodeURIComponent(safeNext)}` : '/login'
           }
-          className="text-primary font-medium underline-offset-4 hover:underline"
+          className="text-primary font-medium underline underline-offset-4"
         >
           Inicia sesión
         </Link>

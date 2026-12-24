@@ -46,7 +46,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
               ? `/register?next=${encodeURIComponent(safeNext)}`
               : '/register'
           }
-          className="text-primary font-medium underline-offset-4 hover:underline"
+          className="text-primary font-medium underline underline-offset-4"
         >
           Regístrate
         </Link>

@@ -9,8 +9,8 @@ export default function manifest(): MetadataRoute.Manifest {
       'Pide a los restaurantes y negocios de Barranquilla: a domicilio, para recoger o desde la mesa.',
     start_url: '/',
     display: 'standalone',
-    background_color: '#FBF8F3',
-    theme_color: '#C2410C',
+    background_color: '#FFFFFF',
+    theme_color: '#17110E',
     lang: 'es-CO',
     icons: [
       {

@@ -4,16 +4,12 @@ export function StoreCardSkeleton() {
   return (
     <div
       aria-hidden="true"
-      className="rounded-card bg-card shadow-1 overflow-hidden"
+      className="rounded-card bg-card ring-border overflow-hidden ring-1"
     >
-      <div className="relative">
-        <Skeleton className="aspect-[4/3] w-full rounded-none" />
-        {/* The logo medallion, so the card does not jump when it loads. */}
-        <Skeleton className="absolute bottom-3 left-4 size-12 rounded-2xl" />
-      </div>
-      <div className="flex items-center justify-between px-4 py-3">
-        <Skeleton className="h-4 w-20" />
-        <Skeleton className="h-4 w-14" />
+      <Skeleton className="aspect-[3/2] w-full rounded-none" />
+      <div className="space-y-3 px-4 pt-5.5 pb-4">
+        <Skeleton className="h-12 w-3/5" />
+        <Skeleton className="h-5 w-4/5" />
       </div>
     </div>
   )

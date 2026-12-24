@@ -161,7 +161,7 @@ export function PlanCard({
             href={prioritySupportUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-primary-on-tint font-medium underline-offset-4 hover:underline"
+            className="text-primary-on-tint font-medium underline underline-offset-4"
           >
             escríbenos por WhatsApp
           </a>
@@ -178,7 +178,7 @@ export function PlanCard({
               href={upgradeUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-primary-on-tint font-medium underline-offset-4 hover:underline"
+              className="text-primary-on-tint font-medium underline underline-offset-4"
             >
               Escríbenos por WhatsApp para cambiarte
             </a>

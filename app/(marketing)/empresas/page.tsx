@@ -17,6 +17,7 @@ import { CompanyBudgetCalculator } from '@/components/marketing/company-budget-c
 import { Reveal } from '@/components/motion/reveal'
 import { Button } from '@/components/ui/button'
 import { APP_NAME } from '@/lib/env'
+import { planVars } from '@/lib/marketplace/plans-of-day'
 
 export const metadata: Metadata = {
   title: 'Cuenta de empresa',
@@ -127,17 +128,13 @@ const FAQ = [
 export default function CompaniesLandingPage() {
   return (
     <>
-      <section className="brand-mesh border-border/60 border-b">
+      <section className="surface-plan" style={planVars('fresco')}>
         <div className="container-page py-section grid items-center gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-14">
           {/* No entrance animation: the headline is this page's largest
               paint and is in the HTML at full opacity. */}
           <div className="space-y-6">
-            <p className="text-primary-on-tint text-xs font-semibold tracking-wide uppercase">
-              Empresas
-            </p>
             <h1 className="text-display font-display font-display-soft font-semibold">
-              La comida de tu equipo,{' '}
-              <span className="text-primary">en una sola cuenta</span>.
+              La comida de tu equipo, en una sola cuenta.
             </h1>
             <p className="text-muted-foreground text-lead max-w-xl">
               Tu equipo pide a los restaurantes del barrio y la empresa paga con
@@ -164,16 +161,13 @@ export default function CompaniesLandingPage() {
                 <Link href="#calculadora">Calcular el presupuesto</Link>
               </Button>
             </div>
-            <ul className="flex flex-wrap gap-2 pt-1 text-sm">
+            <ul className="flex flex-wrap gap-x-5 gap-y-2 pt-1 text-sm">
               {[
                 { icon: UsersIcon, label: 'Presupuesto por persona' },
                 { icon: CalendarClockIcon, label: 'Crédito mensual' },
                 { icon: BadgeCheckIcon, label: 'Facturas a tu NIT' },
               ].map(({ icon: Icon, label }) => (
-                <li
-                  key={label}
-                  className="rounded-pill bg-card shadow-1 inline-flex items-center gap-2 px-3 py-1.5"
-                >
+                <li key={label} className="inline-flex items-center gap-2">
                   <Icon aria-hidden="true" className="text-primary size-4" />
                   {label}
                 </li>
@@ -184,7 +178,7 @@ export default function CompaniesLandingPage() {
           {/* A statement, drawn. No amounts and no company names: it shows
               the shape of what arrives each month, not a promise. */}
           <div aria-hidden="true" className="mx-auto w-full max-w-sm">
-            <div className="rounded-card bg-card shadow-3 motion-safe:animate-float space-y-5 p-6">
+            <div className="rounded-card bg-card space-y-5 p-6">
               <div className="flex items-center justify-between">
                 <span className="font-display text-xl font-semibold">
                   Estado de cuenta
@@ -216,7 +210,7 @@ export default function CompaniesLandingPage() {
                   <span className="font-semibold">En el plazo acordado</span>
                 </div>
               </div>
-              <div className="bg-secondary/70 text-muted-foreground flex items-center gap-2 rounded-xl px-3 py-2 text-xs">
+              <div className="bg-secondary text-muted-foreground rounded-control flex items-center gap-2 px-3 py-2 text-xs">
                 <FileTextIcon className="text-primary-on-tint size-4" />
                 Cada restaurante factura a tu NIT.
               </div>
@@ -232,9 +226,6 @@ export default function CompaniesLandingPage() {
       >
         <div className="container-page py-section space-y-10">
           <Reveal className="max-w-2xl space-y-3">
-            <p className="text-primary-on-tint text-xs font-semibold tracking-wide uppercase">
-              Por qué con {APP_NAME}
-            </p>
             <h2
               id="beneficios-title"
               className="text-h1 font-display font-semibold"
@@ -247,11 +238,9 @@ export default function CompaniesLandingPage() {
               <Reveal
                 as="li"
                 key={title}
-                className="rounded-card bg-card shadow-1 p-card space-y-3"
+                className="border-foreground space-y-2 border-t pt-4"
               >
-                <span className="rounded-control bg-primary/10 text-primary-on-tint grid size-12 place-items-center">
-                  <Icon aria-hidden="true" className="size-6" />
-                </span>
+                <Icon aria-hidden="true" className="size-6 shrink-0" />
                 <h3 className="font-display text-xl font-semibold">{title}</h3>
                 <p className="text-muted-foreground text-sm text-pretty">
                   {text}
@@ -269,9 +258,6 @@ export default function CompaniesLandingPage() {
       >
         <div className="container-page py-section space-y-10">
           <Reveal className="max-w-2xl space-y-3">
-            <p className="text-primary-on-tint text-xs font-semibold tracking-wide uppercase">
-              Paso a paso
-            </p>
             <h2 id="pasos-title" className="text-h1 font-display font-semibold">
               De la solicitud al primer almuerzo
             </h2>
@@ -281,7 +267,7 @@ export default function CompaniesLandingPage() {
               <Reveal as="li" key={step.title} className="space-y-3">
                 <span
                   aria-hidden="true"
-                  className="bg-primary text-primary-foreground font-display grid size-12 place-items-center rounded-full text-xl font-semibold tabular-nums"
+                  className="text-h2 font-display block font-semibold tabular-nums"
                 >
                   {index + 1}
                 </span>
@@ -301,7 +287,7 @@ export default function CompaniesLandingPage() {
       <section
         id="calculadora"
         aria-labelledby="calculadora-title"
-        className="border-border/60 bg-secondary/40 scroll-mt-24 border-t"
+        className="border-border/60 bg-secondary scroll-mt-24 border-t"
       >
         <div className="container-page py-section space-y-8">
           <Reveal className="max-w-2xl space-y-3">
@@ -345,20 +331,17 @@ export default function CompaniesLandingPage() {
               .
             </p>
           </Reveal>
-          <div className="space-y-3">
+          <div>
             {FAQ.map(({ question, answer }) => (
-              <details
-                key={question}
-                className="group rounded-card bg-card shadow-1 open:shadow-2"
-              >
-                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 font-medium [&::-webkit-details-marker]:hidden">
+              <details key={question} className="group border-border border-b">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 py-4 font-medium [&::-webkit-details-marker]:hidden">
                   {question}
                   <ChevronDownIcon
                     aria-hidden="true"
                     className="text-muted-foreground size-5 shrink-0 transition-transform duration-200 group-open:rotate-180"
                   />
                 </summary>
-                <p className="text-muted-foreground px-5 pb-5 text-sm text-pretty">
+                <p className="text-muted-foreground pb-5 text-sm text-pretty">
                   {answer}
                 </p>
               </details>
@@ -367,13 +350,13 @@ export default function CompaniesLandingPage() {
         </div>
       </section>
 
-      <section className="border-border/60 bg-foreground text-background dark:bg-card dark:text-foreground border-t">
+      <section className="border-border/60 surface-ink border-t">
         <div className="container-page py-section">
           <Reveal className="mx-auto max-w-2xl space-y-5 text-center">
             <h2 className="text-h1 font-display font-semibold text-balance">
               Abre la cuenta de tu empresa
             </h2>
-            <p className="text-background/75 dark:text-muted-foreground text-pretty">
+            <p className="text-muted-foreground text-pretty">
               Regístrala hoy; en cuanto aprobemos el cupo, tu equipo puede
               empezar a pedir.
             </p>

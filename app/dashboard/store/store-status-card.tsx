@@ -88,7 +88,7 @@ export function StoreStatusCard({
         href={publicUrl}
         target="_blank"
         rel="noreferrer"
-        className="text-primary inline-flex items-center gap-1.5 text-sm font-medium underline-offset-4 hover:underline"
+        className="text-primary inline-flex items-center gap-1.5 text-sm font-medium underline underline-offset-4"
       >
         Ver tienda pública
         <ExternalLinkIcon aria-hidden="true" className="size-3.5" />

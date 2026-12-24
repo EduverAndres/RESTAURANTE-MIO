@@ -126,7 +126,7 @@ export function StoreForm({ storeId, defaults, schedule }: StoreFormProps) {
         />
       </Section>
 
-      <div className="bg-background/80 sticky bottom-0 -mx-4 flex justify-end border-t px-4 py-3 backdrop-blur-md sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:backdrop-blur-none">
+      <div className="bg-background sticky bottom-0 -mx-4 flex justify-end border-t px-4 py-3 sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0">
         <Button
           type="submit"
           disabled={pending || !dirty}

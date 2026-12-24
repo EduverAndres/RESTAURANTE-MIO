@@ -1,11 +1,4 @@
-import {
-  CalendarDaysIcon,
-  FlameIcon,
-  HeartIcon,
-  RotateCcwIcon,
-  SparklesIcon,
-  ZapIcon,
-} from 'lucide-react'
+import Link from 'next/link'
 import { Suspense } from 'react'
 import { SiteFooter } from '@/components/layout/site-footer'
 import { ForbiddenToast } from './forbidden-toast'
@@ -20,14 +13,16 @@ import {
 } from './store-grid'
 import { CategoryCarousel } from '@/components/home/category-carousel'
 import { HomeHero } from '@/components/home/home-hero'
-import { BenefitsSection } from '@/components/home/benefits-section'
 import { HowItWorks } from '@/components/home/how-it-works'
-import { MarketplaceCategories } from '@/components/home/marketplace-categories'
-import { MerchantSection } from '@/components/home/merchant-section'
+import {
+  AudienceSection,
+  BookingSection,
+  DeliverySection,
+  MerchantSection,
+  PriceSection,
+} from '@/components/home/home-sections'
 import { SocialProof } from '@/components/home/social-proof'
 import { StoreRail } from '@/components/home/store-rail'
-import { TrustBar } from '@/components/home/trust-bar'
-import { AudienceSwitcher } from '@/components/motion/audience-switcher'
 import { type StoreCardData } from '@/components/store/store-card'
 import { StoreGridSkeleton } from '@/components/store/store-card-skeleton'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -39,6 +34,7 @@ import {
 import { fetchReservableStores } from '@/lib/reservations/directory'
 import { getCurrentUser } from '@/lib/auth'
 import { etaOf, isFast, isPopular } from '@/lib/marketplace/highlights'
+import { barranquillaHour, planForHour } from '@/lib/marketplace/plans-of-day'
 import { summarizeVerticals } from '@/lib/marketplace/verticals'
 import { createClient } from '@/lib/supabase/server'
 
@@ -81,22 +77,20 @@ async function fetchReorderStores(
 function ShortcutSection({
   id,
   title,
-  icon,
   stores,
 }: {
   id: string
   title: string
-  icon: React.ReactNode
   stores: StoreCardData[]
 }) {
   return (
     <section aria-labelledby={`${id}-title`} className="mb-10">
-      <div className="mb-4 flex items-center gap-2">
-        {icon}
-        <h2 id={`${id}-title`} className="text-h3 font-display font-semibold">
-          {title}
-        </h2>
-      </div>
+      <h2
+        id={`${id}-title`}
+        className="text-h3 font-display mb-4 font-semibold"
+      >
+        {title}
+      </h2>
       <StoreRail stores={stores} label={title} />
     </section>
   )
@@ -142,6 +136,10 @@ async function StoreSections({ category }: { category: string | null }) {
     .filter(isFast)
     .sort((a, b) => etaOf(a) - etaOf(b))
     .slice(0, NEARBY_SHORTLIST)
+  const missing = summarizeVerticals(stores)
+    .filter((vertical) => vertical.count === 0)
+    .slice(0, 3)
+    .map((vertical) => vertical.label.toLowerCase())
   const popular = stores.filter(isPopular).slice(0, NEARBY_SHORTLIST)
   // Stores near the visitor that take reservations, in the same order as the
   // grid, so the rail never shows a store the grid hides.
@@ -152,10 +150,6 @@ async function StoreSections({ category }: { category: string | null }) {
 
   return (
     <>
-      {!category ? (
-        <MarketplaceCategories verticals={summarizeVerticals(stores)} />
-      ) : null}
-
       <div className="mb-8">
         <CategoryCarousel categories={categories} />
       </div>
@@ -166,18 +160,12 @@ async function StoreSections({ category }: { category: string | null }) {
       {!category && featured.length > 0 ? (
         <section aria-labelledby="destacados-title" className="mb-10">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <SparklesIcon
-                aria-hidden="true"
-                className="text-primary size-4"
-              />
-              <h2
-                id="destacados-title"
-                className="text-h3 font-display font-semibold"
-              >
-                Destacados
-              </h2>
-            </div>
+            <h2
+              id="destacados-title"
+              className="text-h3 font-display font-semibold"
+            >
+              Destacados
+            </h2>
             <p className="text-muted-foreground text-xs">
               Patrocinados y negocios con plan VIP
             </p>
@@ -186,38 +174,24 @@ async function StoreSections({ category }: { category: string | null }) {
         </section>
       ) : null}
 
-      {!category && reservable.length > 0 ? (
+      {/* Under the cap the grid already shows these stores, and the booking
+          section below links to the directory. */}
+      {shortlists && reservable.length > 0 ? (
         <ShortcutSection
           id="reservas"
           title="Reserva tu mesa"
-          icon={
-            <CalendarDaysIcon
-              aria-hidden="true"
-              className="text-primary size-4"
-            />
-          }
           stores={reservable}
         />
       ) : null}
 
       {!category && reorder.length > 0 ? (
-        <ShortcutSection
-          id="reorder"
-          title="Vuelve a pedir"
-          icon={
-            <RotateCcwIcon aria-hidden="true" className="text-primary size-4" />
-          }
-          stores={reorder}
-        />
+        <ShortcutSection id="reorder" title="Vuelve a pedir" stores={reorder} />
       ) : null}
 
       {!category && favorites.length > 0 ? (
         <ShortcutSection
           id="favorites"
           title="Tus favoritos"
-          icon={
-            <HeartIcon aria-hidden="true" className="text-primary size-4" />
-          }
           stores={favorites}
         />
       ) : null}
@@ -238,7 +212,7 @@ async function StoreSections({ category }: { category: string | null }) {
         <section aria-labelledby="cerca-title" className="mb-10">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-primary-on-tint text-sm font-medium">
+              <p className="text-muted-foreground text-sm">
                 {location
                   ? location.label || 'Tu ubicación'
                   : 'Mejor valorados'}
@@ -264,20 +238,12 @@ async function StoreSections({ category }: { category: string | null }) {
         <ShortcutSection
           id="populares"
           title="Los más populares"
-          icon={
-            <FlameIcon aria-hidden="true" className="text-primary size-4" />
-          }
           stores={popular}
         />
       ) : null}
 
       {shortlists && fast.length >= THEMED_RAIL_MIN ? (
-        <ShortcutSection
-          id="rapidos"
-          title="Entrega rápida"
-          icon={<ZapIcon aria-hidden="true" className="text-primary size-4" />}
-          stores={fast}
-        />
+        <ShortcutSection id="rapidos" title="Entrega rápida" stores={fast} />
       ) : null}
 
       <div className="mb-5">
@@ -293,6 +259,18 @@ async function StoreSections({ category }: { category: string | null }) {
         category={category}
         sponsored={category ? sponsored : []}
       />
+
+      {!category && missing.length > 0 ? (
+        <p className="text-muted-foreground mt-8">
+          ¿Tienes {missing.join(', ')} u otro negocio local?{' '}
+          <Link
+            href="/register?role=merchant"
+            className="text-foreground font-medium underline underline-offset-4"
+          >
+            Sé el primero de tu categoría
+          </Link>
+        </p>
+      ) : null}
     </>
   )
 }
@@ -300,14 +278,6 @@ async function StoreSections({ category }: { category: string | null }) {
 function SectionsSkeleton() {
   return (
     <>
-      <div
-        aria-hidden="true"
-        className="mb-10 grid grid-cols-4 gap-2 sm:gap-3 lg:grid-cols-8"
-      >
-        {Array.from({ length: 8 }, (_, index) => (
-          <Skeleton key={index} className="rounded-card h-28" />
-        ))}
-      </div>
       <div aria-hidden="true" className="mb-8 flex gap-2 overflow-hidden">
         {Array.from({ length: 6 }, (_, index) => (
           <Skeleton key={index} className="rounded-pill h-12 w-32 shrink-0" />
@@ -329,13 +299,14 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     <>
       <ForbiddenToast error={error} />
 
-      <HomeHero location={location} />
-
-      <TrustBar />
+      <HomeHero
+        location={location}
+        initialPlan={planForHour(barranquillaHour(new Date()))}
+      />
 
       <section
         id="restaurantes"
-        className="container-page scroll-mt-24 py-10 lg:py-14"
+        className="container-page scroll-mt-16 py-10 lg:py-14"
         aria-labelledby="restaurantes-title"
       >
         <Suspense fallback={<SectionsSkeleton />}>
@@ -343,21 +314,20 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         </Suspense>
       </section>
 
-      {/* After the stores, for whoever is still deciding: who Cerquita is
-          for, how it works, what to expect, and the owner's band. */}
-      <AudienceSwitcher />
-
+      {/* After the stores, one section per rule of the business
+          (docs/PLAN-REDISENO.md): customers first, then who sells and who
+          delivers. */}
       <HowItWorks />
+      <PriceSection />
+      <BookingSection />
+      <DeliverySection />
+      <MerchantSection />
+      <AudienceSection />
 
-      {/* Below the fold: real figures when they clear their floors, product
-          facts otherwise. It streams in without a placeholder. */}
+      {/* Only what real data has earned; nothing until then. */}
       <Suspense fallback={null}>
         <SocialProof />
       </Suspense>
-
-      <BenefitsSection />
-
-      <MerchantSection />
 
       <SiteFooter />
     </>

@@ -41,7 +41,7 @@ function OrderCard({
   return (
     <div
       className={cn(
-        'bg-background shadow-1 space-y-2 rounded-xl p-2.5',
+        'bg-card ring-border rounded-control space-y-2 p-2.5 ring-1',
         className,
       )}
     >
@@ -72,7 +72,7 @@ export function BoardDemo({ className }: { className?: string }) {
     <figure className={cn('relative w-full', className)}>
       <div
         aria-hidden="true"
-        className="rounded-card bg-card shadow-3 space-y-4 p-4 sm:p-5"
+        className="rounded-card bg-card space-y-4 p-4 sm:p-5"
         style={{ '--board-gap': '0.5rem' } as React.CSSProperties}
       >
         <div className="flex items-center justify-between gap-3">
@@ -120,7 +120,7 @@ export function BoardDemo({ className }: { className?: string }) {
           ))}
         </div>
 
-        <div className="bg-secondary/60 space-y-2.5 rounded-xl p-3">
+        <div className="bg-secondary rounded-control space-y-2.5 p-3">
           <span className="flex items-center gap-2 text-sm font-semibold">
             <CalendarCheckIcon className="text-primary-on-tint size-4" />
             Reservas de hoy
@@ -129,7 +129,7 @@ export function BoardDemo({ className }: { className?: string }) {
             {RESERVATIONS.map((reservation) => (
               <li
                 key={reservation.time}
-                className="bg-background flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs"
+                className="bg-card flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs"
               >
                 <span className="min-w-0 truncate">
                   <span className="font-semibold tabular-nums">

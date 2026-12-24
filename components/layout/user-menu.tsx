@@ -50,7 +50,7 @@ export function UserMenu({ name, email, role, avatarUrl }: UserMenuProps) {
           </Avatar>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-60 rounded-2xl p-1.5">
+      <DropdownMenuContent align="end" className="rounded-card w-60 p-1.5">
         <DropdownMenuLabel className="space-y-0.5">
           <p className="truncate text-sm font-medium">{name}</p>
           <p className="text-muted-foreground truncate text-xs font-normal">

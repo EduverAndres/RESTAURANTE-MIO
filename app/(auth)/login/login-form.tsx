@@ -172,7 +172,7 @@ export function LoginForm({
               <Label htmlFor="login-password">Contraseña</Label>
               <Link
                 href="/forgot-password"
-                className="text-primary text-xs font-medium underline-offset-4 hover:underline"
+                className="text-primary text-xs font-medium underline underline-offset-4"
               >
                 ¿Olvidaste tu contraseña?
               </Link>

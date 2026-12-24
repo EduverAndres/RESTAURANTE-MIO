@@ -55,6 +55,19 @@ describe('light palette (:root)', () => {
     ).toBeGreaterThanOrEqual(AA)
   })
 
+  it('is a neutral frame: ink on white, quiet text readable on grey bands', () => {
+    expect(t.background).toBe('#ffffff')
+    expect(t.primary).toBe(t.foreground)
+    expect(
+      contrastRatio(t['muted-foreground'], t.secondary),
+    ).toBeGreaterThanOrEqual(AA)
+  })
+
+  it('leaves the storefront defaults on their own literal colours', () => {
+    expect(t['store-primary']).toBe('#c2410c')
+    expect(t['store-background']).toBe('#fbf8f3')
+  })
+
   // The plain amber is a fill, not an ink: as text on cream it measures about
   // 2:1. Stars and warning glyphs on light surfaces use the strong variant.
   it('keeps the plain accent off light text and the strong one above AA', () => {
