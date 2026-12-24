@@ -347,7 +347,7 @@ export async function advanceOrder(
   const { data: order } = await supabase
     .from('orders')
     .select(
-      'id, status, type, address_id, short_code, customer_id, store_id, stores(lat, lng)',
+      'id, status, type, address_id, short_code, customer_id, store_id, estimated_at, stores(lat, lng)',
     )
     .eq('id', orderId)
     .eq('courier_id', user.id)
@@ -375,10 +375,9 @@ export async function advanceOrder(
       const origin = position
         ? { lat: position.lat, lng: position.lng }
         : latLngOf(order.stores)
-      const estimatedAt = await estimatedArrival(
-        origin,
-        await destinationOf(order.address_id),
-      )
+      const estimatedAt = scheduledTime(order)
+        ? null
+        : await estimatedArrival(origin, await destinationOf(order.address_id))
       if (estimatedAt) patch.estimated_at = estimatedAt
 
       // Without a code the courier could never complete this delivery, so a

@@ -25,7 +25,7 @@ const STEPS = [
   { label: 'Recibido', hint: 'El negocio ya tiene tu pedido' },
   { label: 'Preparando', hint: 'Está en la cocina' },
   { label: 'En camino', hint: 'Lo sigues en el mapa' },
-  { label: 'Entregado', hint: 'Con tu código de entrega' },
+  { label: 'Entregado', hint: 'Ya está en tus manos' },
 ] as const
 
 const ROUTE = 'M36 124 V84 H132 V44 H222'
@@ -169,7 +169,7 @@ export function LiveOrderDemo({ className }: { className?: string }) {
         <div className="bg-secondary/70 flex items-center gap-2 rounded-xl px-3 py-2 text-xs">
           <KeyRoundIcon className="text-primary-on-tint size-4" />
           <span className="text-muted-foreground">
-            Se entrega con tu código
+            El domiciliario de Cerquita te pide un código
           </span>
         </div>
       </div>

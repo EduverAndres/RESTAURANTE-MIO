@@ -32,7 +32,9 @@ describe('refund wording', () => {
 describe('home promises', () => {
   it('does not promise a code on every delivery', () => {
     const { container } = render(<DeliverySection />)
-    expect(container.textContent).not.toMatch(/Sin tu código no hay entrega/)
+    expect(container.textContent).not.toMatch(
+      /Sin tu código no hay entrega|Se entrega con tu código|Con tu código de entrega/,
+    )
     expect(container.textContent).toMatch(/domiciliario de Cerquita/)
     expect(container.textContent).toMatch(
       /Si lo lleva el propio negocio, no hay código/,

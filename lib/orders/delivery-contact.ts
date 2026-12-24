@@ -2,8 +2,8 @@ import 'server-only'
 
 import { formatAddressLine } from '@/lib/courier/orders'
 import { fetchAddressesById } from '@/lib/courier/server'
+import { logger } from '@/lib/log/logger'
 import type { DeliveryContact } from '@/lib/orders/kanban'
-import { throwOnQueryError } from '@/lib/supabase/query-error'
 import { createClient } from '@/lib/supabase/server'
 
 /**
@@ -33,7 +33,11 @@ export async function fetchDeliveryContacts(
     .eq('type', 'delivery')
     .is('courier_id', null)
     .in('status', ['accepted', 'preparing', 'ready', 'picked_up'])
-  throwOnQueryError(error, 'delivery contacts')
+  // The kitchen can work without contacts, not without its orders.
+  if (error) {
+    logger.error('orders.delivery_contacts.load_failed', { storeId }, error)
+    return new Map()
+  }
 
   const orders = data ?? []
   const addresses = await fetchAddressesById(

@@ -271,10 +271,16 @@ export function OrderCard({
               </a>
             ) : (
               <p className="text-muted-foreground text-xs">
-                El cliente no tiene un teléfono registrado.
+                Teléfono no disponible
               </p>
             )}
           </div>
+        ) : order.type === 'delivery' &&
+          order.courier_id === null &&
+          order.status !== 'pending' ? (
+          <p className="text-muted-foreground text-xs">
+            Datos de entrega no disponibles. Recarga la página.
+          </p>
         ) : null}
         <ul className="space-y-1.5">
           {order.items.map((item, index) => (
