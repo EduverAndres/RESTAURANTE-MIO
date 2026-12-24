@@ -101,6 +101,27 @@ describe('OrderCard: a delivery the restaurant carries itself', () => {
     )
   })
 
+  it('says the data is missing, not that the customer has none', () => {
+    card({ contact: null })
+    expect(screen.getByText(/Si no aparecen, recarga/)).toBeVisible()
+    cleanup()
+    card({ contact: { phone: null, address: null } })
+    expect(screen.getByText('Dirección no disponible')).toBeVisible()
+    expect(screen.getByText('Teléfono no disponible')).toBeVisible()
+  })
+
+  it('says nothing about delivery data where none is expected', () => {
+    for (const other of [
+      { status: 'pending' },
+      { type: 'pickup' },
+      { courier_id: 'c1' },
+    ] as Partial<BoardOrder>[]) {
+      card(other)
+      expect(screen.queryByText(/datos de entrega/i)).toBeNull()
+      cleanup()
+    }
+  })
+
   it('hides it the moment a Cerquita courier takes the order', () => {
     card({ contact, courier_id: 'c1' })
     expect(screen.queryByText(contact.address)).toBeNull()

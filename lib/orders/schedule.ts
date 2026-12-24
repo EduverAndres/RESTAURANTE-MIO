@@ -3,7 +3,9 @@
 // `orders` has no "scheduled" column; both kinds only store `estimated_at`.
 // What tells them apart is precision: a chosen time is a whole minute (the
 // checkout field has no seconds) and an ETA counted from the clock is not.
-// `orderEta` is what writes it, so it guarantees both halves.
+// `orderEta` guarantees both halves when the order is placed. Whoever writes
+// the column later (courier claim and pickup, admin release) must check
+// `scheduledTime` first and leave a chosen time alone.
 import { normalizeIcuSpaces } from '@/lib/format-date'
 import { addDays, bogotaClock } from '@/lib/store/hours'
 import type { OrderStatus, OrderType } from '@/types/app'

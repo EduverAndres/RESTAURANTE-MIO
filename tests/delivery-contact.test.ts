@@ -5,6 +5,7 @@ vi.mock('server-only', () => ({}))
 
 const STORE = 'store-1'
 let userId: string | null = 'owner-1'
+let failure: { message: string } | null = null
 
 type Row = Record<string, unknown>
 const BASE: Row = {
@@ -48,7 +49,7 @@ vi.mock('@/lib/supabase/server', () => ({
           return chain
         },
         then: (resolve: (answer: unknown) => void) =>
-          resolve({ data: rows, error: null }),
+          resolve({ data: failure ? null : rows, error: failure }),
       }
       return chain
     },
@@ -80,6 +81,7 @@ vi.mock('@/lib/courier/server', () => ({
 describe('fetchDeliveryContacts', () => {
   beforeEach(() => {
     userId = 'owner-1'
+    failure = null
     fetchAddressesById.mockClear()
   })
 
@@ -92,6 +94,18 @@ describe('fetchDeliveryContacts', () => {
       phone: '3001234567',
       address: 'Casa: Cra 50 # 80-10, Apto 301, portería azul',
     })
+  })
+
+  it('logs a failed read and leaves the board without contacts', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    failure = { message: 'boom' }
+    const { fetchDeliveryContacts } =
+      await import('@/lib/orders/delivery-contact')
+    expect((await fetchDeliveryContacts(STORE)).size).toBe(0)
+    expect(JSON.stringify(log.mock.calls)).toContain(
+      'orders.delivery_contacts.load_failed',
+    )
+    log.mockRestore()
   })
 
   it.each([['owner-2'], [null]])(

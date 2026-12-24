@@ -27,6 +27,7 @@ import {
 } from '@/lib/notifications/messages'
 import { notify } from '@/lib/notifications/send'
 import { announcePoolOrder } from '@/lib/orders/delivery-events'
+import { scheduledTime } from '@/lib/orders/schedule'
 import { bogotaDate } from '@/lib/plans'
 import { courierReviewMessage } from '@/lib/push/messages'
 import { recordRefund } from '@/lib/refunds/record'
@@ -813,7 +814,7 @@ export async function intervenInDelivery(
   const { data: order, error: readError } = await admin
     .from('orders')
     .select(
-      'id, short_code, status, type, courier_id, customer_id, store_id, stores(name)',
+      'id, short_code, status, type, courier_id, customer_id, store_id, estimated_at, stores(name)',
     )
     .eq('id', orderId)
     .maybeSingle()
@@ -837,7 +838,10 @@ export async function intervenInDelivery(
     }
     const { data, error } = await admin
       .from('orders')
-      .update({ courier_id: null, estimated_at: null })
+      .update({
+        courier_id: null,
+        ...(scheduledTime(order) ? {} : { estimated_at: null }),
+      })
       .eq('id', orderId)
       .eq('status', 'ready')
       .eq('courier_id', previousCourier)

@@ -110,7 +110,7 @@ export function ProductCard({
           label={product.name}
           sizes={
             row
-              ? '112px'
+              ? '160px' // a store theme may enlarge the 112px tile
               : '(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw'
           }
           priority={priority}
