@@ -103,7 +103,7 @@ describe('OrderCard: a delivery the restaurant carries itself', () => {
 
   it('says the data is missing, not that the customer has none', () => {
     card({ contact: null })
-    expect(screen.getByText(/Datos de entrega no disponibles/)).toBeVisible()
+    expect(screen.getByText(/Si no aparecen, recarga/)).toBeVisible()
     cleanup()
     card({ contact: { phone: null, address: null } })
     expect(screen.getByText('Dirección no disponible')).toBeVisible()

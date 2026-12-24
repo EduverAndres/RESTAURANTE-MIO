@@ -279,7 +279,7 @@ export function OrderCard({
           order.courier_id === null &&
           order.status !== 'pending' ? (
           <p className="text-muted-foreground text-xs">
-            Datos de entrega no disponibles. Recarga la página.
+            Cargando los datos de entrega. Si no aparecen, recarga la página.
           </p>
         ) : null}
         <ul className="space-y-1.5">
