@@ -55,17 +55,42 @@ jobs:
 
   # Solo `main`, y solo si todo lo anterior pasó. Se salta mientras la variable
   # DEPLOY_HOST no exista. Guía: docs/DESPLIEGUE-AUTOMATICO.md
-  deploy:
+  #
+  # Son tres trabajos porque `package` ejecuta código de terceros: cada uno
+  # corre en otra máquina y la llave nunca llega a esa.
+  settings:
     needs: build
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_HOST != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
     environment: Production
-    concurrency:
-      group: production
-      cancel-in-progress: false
-    env:
-      DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+    outputs:
+      public: ${{ steps.read.outputs.public }}
+      recipient: ${{ steps.read.outputs.recipient }}
+    steps:
+      - name: Get the public settings
+        id: read
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_HOST_KEY: ${{ vars.DEPLOY_HOST_KEY }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077 && printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy)
+          printf '%s\n' "$DEPLOY_HOST_KEY" > ~/.ssh/known_hosts
+          public=$(ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "$DEPLOY_HOST" publico) ||
+            { echo "::error::La instancia no entregó sus ajustes públicos. Ver docs/DESPLIEGUE-AUTOMATICO.md"; exit 1; }
+          [ -n "$public" ] ||
+            { echo "::error::La instancia no tiene ajustes NEXT_PUBLIC_*"; exit 1; }
+          recipient=$(ssh-keygen -y -f ~/.ssh/deploy)
+          end=$(uuidgen)
+          printf '%s\n' "public<<$end" "$public" "$end" "recipient=$recipient" >> "$GITHUB_OUTPUT"
+
+  package:
+    needs: settings
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -77,41 +102,65 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Get the public settings
-        env:
-          DEPLOY_HOST_KEY: ${{ vars.DEPLOY_HOST_KEY }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-        run: |
-          install -m 700 -d ~/.ssh
-          (umask 077 && printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy)
-          printf '%s\n' "$DEPLOY_HOST_KEY" > ~/.ssh/known_hosts
-          printf '%s\n' 'IdentityFile ~/.ssh/deploy' 'IdentitiesOnly yes' \
-            'StrictHostKeyChecking yes' 'ServerAliveInterval 30' > ~/.ssh/config
-          ssh "$DEPLOY_HOST" publico > .env.production.local ||
-            { echo "::error::La instancia no entregó sus ajustes públicos. Ver docs/DESPLIEGUE-AUTOMATICO.md"; exit 1; }
-          [ -s .env.production.local ] ||
-            { echo "::error::La instancia no tiene ajustes NEXT_PUBLIC_*"; exit 1; }
-          # La compilación ejecuta código de terceros: que no encuentre la llave.
-          rm ~/.ssh/deploy
-
       - name: Build
-        run: npm run build
+        env:
+          PUBLIC: ${{ needs.settings.outputs.public }}
+        run: |
+          printf '%s\n' "$PUBLIC" > .env.production.local
+          npm run build
 
+      # Cualquiera puede bajar los archivos de un repositorio público, y Next
+      # guarda claves internas en cada compilación: solo la llave lo abre.
       - name: Package
+        shell: bash # con pipefail: un tar a medias debe fallar
+        env:
+          RECIPIENT: ${{ needs.settings.outputs.recipient }}
         run: |
           cp -r public .next/standalone/
           cp -r .next/static .next/standalone/.next/
           find .next/standalone -name '.env*' -delete
           echo "$GITHUB_SHA" > .next/standalone/.revision
-          tar -czf cerquita.tar.gz -C .next/standalone .
+          sudo apt-get install -y -qq age > /dev/null
+          tar -czf - -C .next/standalone . | age -r "$RECIPIENT" -o cerquita.age
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cerquita
+          path: cerquita.age
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+
+  deploy:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: Production
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cerquita
 
       - name: Update the instance
         env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_HOST_KEY: ${{ vars.DEPLOY_HOST_KEY }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           MIGRATE: ${{ inputs.migraciones || false }}
         run: |
+          sudo apt-get install -y -qq age > /dev/null
+          install -m 700 -d ~/.ssh
           (umask 077 && printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy)
-          ssh "$DEPLOY_HOST" "$GITHUB_SHA $MIGRATE $(sha256sum cerquita.tar.gz | cut -d' ' -f1)" < cerquita.tar.gz
+          printf '%s\n' "$DEPLOY_HOST_KEY" > ~/.ssh/known_hosts
+          age -d -i ~/.ssh/deploy -o cerquita.tar.gz cerquita.age ||
+            { echo "::error::El paquete no abre con esta llave. Si la cambiaste, usa Re-run all jobs."; exit 1; }
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o ServerAliveInterval=30 "$DEPLOY_HOST" \
+            "$GITHUB_SHA $MIGRATE $(sha256sum cerquita.tar.gz | cut -d' ' -f1)" < cerquita.tar.gz
 
       - name: Check the public site
         env:

@@ -9,9 +9,11 @@ GitHub compila; la instancia no. En cada publicación:
 1. GitHub le pide a la instancia sus ajustes `NEXT_PUBLIC_*` y compila con
    ellos. El `.env.local` de la instancia sigue siendo el único lugar donde se
    cambian, y las claves privadas nunca salen de ahí.
-2. Le envía el paquete por la misma conexión cifrada, sin publicarlo en ningún
-   sitio: Next guarda dentro claves internas de cada compilación.
-3. La instancia comprueba que sea ese mismo paquete, lo prueba en
+2. Compila en una máquina que nunca ve la llave de despliegue: ahí se ejecuta
+   código de terceros. El paquete sale cifrado, porque Next guarda dentro claves
+   internas de cada compilación, y solo la llave lo abre.
+3. Otra máquina, que no ejecuta código del proyecto, lo abre y lo envía.
+4. La instancia comprueba que sea ese mismo paquete, lo prueba en
    otro puerto y cambia el sitio.
 
 Si cambias un ajuste `NEXT_PUBLIC_*`, vuelve a publicar con _Actions_ → _CI_ →
@@ -92,8 +94,10 @@ puede comparar y no se publica nada.
   La base de datos no retrocede sola: ver `supabase/rollbacks/`.
 - **Si la llave se filtró:** cambiarla no alcanza. Repite "Activarlo" desde el
   paso 1 (la nueva reemplaza a la anterior), cambia todas las claves del
-  `.env.local` (Supabase, pagos, correo) y borra de `~/.ssh/authorized_keys`
-  cualquier llave que no reconozcas. Ante la duda, crea una instancia nueva.
+  `.env.local` (Supabase, pagos, correo), borra de `~/.ssh/authorized_keys`
+  cualquier llave que no reconozcas y vuelve a publicar con _Run workflow_: el
+  sitio sigue con las claves viejas hasta entonces. Ante la duda, crea una
+  instancia nueva.
 - **Volver a compilar en la instancia:** `git revert -m 1` de la unión de
   `feat/compilar-en-github` en `main` y repetir el paso manual de "La primera
   publicación".
