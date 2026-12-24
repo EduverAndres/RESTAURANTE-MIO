@@ -55,8 +55,8 @@ pm2 save
 
 2. El script muestra tres variables y una llave. Se copian en GitHub →
    _Settings_ → _Secrets and variables_ → _Actions_. La llave no abre una
-   terminal, pero quien la tenga puede publicar cualquier cosa en el sitio:
-   solo se guarda como secreto de GitHub.
+   terminal, pero quien la tenga puede ejecutar su propio código en la
+   instancia y leer sus claves privadas: solo se guarda como secreto de GitHub.
 3. GitHub → _Actions_ → _CI_ → _Run workflow_ en `main`, para probarlo.
 
 ## La primera publicación después de este cambio
@@ -90,8 +90,10 @@ puede comparar y no se publica nada.
   `main`. Si el cambio traía archivos en `supabase/migrations` que ya se
   aplicaron, déjalos: sin ellos no se puede comparar la base y no se publica.
   La base de datos no retrocede sola: ver `supabase/rollbacks/`.
-- **Si la llave se filtró:** repite "Activarlo" desde el paso 1. La llave nueva
-  reemplaza a la anterior.
+- **Si la llave se filtró:** cambiarla no alcanza. Repite "Activarlo" desde el
+  paso 1 (la nueva reemplaza a la anterior), cambia todas las claves del
+  `.env.local` (Supabase, pagos, correo) y borra de `~/.ssh/authorized_keys`
+  cualquier llave que no reconozcas. Ante la duda, crea una instancia nueva.
 - **Volver a compilar en la instancia:** `git revert -m 1` de la unión de
   `feat/compilar-en-github` en `main` y repetir el paso manual de "La primera
   publicación".
