@@ -20,6 +20,15 @@ falla: la anterior sigue en línea con la base ya actualizada.
 
 ## Activarlo (una sola vez)
 
+El servicio debe arrancar `.next/standalone/server.js`, no `npm start`. Con pm2:
+
+```bash
+cd ~/RESTAURANTE-MIO
+pm2 delete tienda
+PORT=3000 HOSTNAME=127.0.0.1 pm2 start .next/standalone/server.js --name tienda
+pm2 save
+```
+
 1. En la consola SSH de Lightsail:
 
    ```bash

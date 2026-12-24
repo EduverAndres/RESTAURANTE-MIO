@@ -13,7 +13,12 @@ mkdir "$T/bin"; export PATH="$T/bin:$PATH"
 cat > "$T/server.js" << 'JS'
 const mode = require('fs').readFileSync(__dirname + '/mode', 'utf8').trim()
 const live = process.env.PORT === '4310'
+const build = require('fs').readFileSync(__dirname + '/.next/BUILD_ID', 'utf8').trim()
 require('http').createServer((req, res) => {
+  if (req.url.startsWith('/_next/')) {
+    res.statusCode = req.url === `/_next/static/${build}/_buildManifest.js` ? 200 : 404
+    return res.end()
+  }
   const bad = req.headers.host !== 'sitio.test' || (mode === 'roto' && req.url === '/') || (mode === 'roto-en-vivo' && live)
   res.statusCode = bad ? 500 : 200
   res.end(require('fs').readFileSync(__dirname + '/version', 'utf8'))
@@ -35,7 +40,8 @@ case "$*" in
   "run build")
     [ "$(cat mode)" != no-compila ] || exit 1
     mkdir -p .next/standalone/.next .next/static
-    cp "$T/server.js" mode version .next/standalone/ ;;
+    cp "$T/server.js" mode version .next/standalone/
+    cp version .next/standalone/.next/BUILD_ID ;;
 esac
 SH
 cat > "$T/bin/pm2" << 'SH'
@@ -43,7 +49,7 @@ cat > "$T/bin/pm2" << 'SH'
 [ "$1" = restart ] || exit 0
 [ ! -f "$T/pid" ] || kill "$(cat "$T/pid")" 2> /dev/null || true
 sleep 0.3
-cd "$T"; node "$T/app/.next/standalone/server.js" > /dev/null 2>&1 &
+cd "$T"; node "$(cat "$T/otra-carpeta" 2> /dev/null || echo "$T/app/.next/standalone")/server.js" > /dev/null 2>&1 &
 echo $! > "$T/pid"
 SH
 command -v flock > /dev/null || printf '#!/bin/sh\n' > "$T/bin/flock"
@@ -55,7 +61,8 @@ cp "$SCRIPT" scripts/; echo ok > mode; echo v1 > version; touch public/x supabas
 printf '.next\n.env.local\nnode_modules\n' > .gitignore
 git add -A; git commit -qm v1
 git clone -q "$T/dev" "$T/app"
-mkdir -p "$T/app/.next/standalone"; cp "$T/server.js" mode version "$T/app/.next/standalone/"
+mkdir -p "$T/app/.next/standalone/.next"; cp "$T/server.js" mode version "$T/app/.next/standalone/"
+cp version "$T/app/.next/standalone/.next/BUILD_ID"
 echo 'SUPABASE_DB_URL="postgres://base/x?y=z"' > "$T/app/.env.local"
 pm2 restart tienda
 
@@ -92,6 +99,10 @@ change v7 ok
 SSH_ORIGINAL_COMMAND="$(git rev-parse HEAD) false" bash "$T/app/scripts/deploy-auto.sh" 2>&1 | :
 [ "$(online)" = v7 ] || { echo "FALLA: se detuvo al perder la conexión"; exit 1; }
 echo "ok: termina aunque GitHub se desconecte"
+cp -r "$T/app/.next/standalone" "$T/fija"; echo "$T/fija" > "$T/otra-carpeta"
+change v7b ok;           expect "si el servicio arranca otra carpeta, no lo da por publicado" 1 v7
+grep -q "responde otra versión" "$T/out"
+rm "$T/otra-carpeta"; pm2 restart tienda
 git switch -qc rama; change v8 ok
 expect "un commit fuera de main se rechaza" 1 v7
 git switch -q main
