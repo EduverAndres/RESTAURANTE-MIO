@@ -3,7 +3,7 @@
 #
 # Uso, desde la carpeta del repo en el servidor:
 #   bash scripts/deploy-lightsail.sh
-#   SERVICE=tienda PORT=3000 bash scripts/deploy-lightsail.sh
+#   SERVICE=cerquita PORT=3000 bash scripts/deploy-lightsail.sh
 #
 # Qué hace, en orden: actualiza la rama actual, pone el nombre de la marca,
 # se asegura de que haya memoria para compilar (Next.js necesita ~2,5 GB y
@@ -14,7 +14,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-SERVICE="${SERVICE:-tienda}"
+SERVICE="${SERVICE:-cerquita}"
 PORT="${PORT:-3000}"
 
 step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }

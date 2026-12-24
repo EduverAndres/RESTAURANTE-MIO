@@ -3,9 +3,11 @@
 #
 #   bash scripts/deploy-auto.sh setup     una sola vez, a mano, en la instancia
 #
-# Compila en una carpeta aparte, prueba la versión nueva en otro puerto y solo
-# entonces cambia el sitio. Si el cambio falla, vuelve a la versión anterior.
-# La llave de GitHub solo puede ejecutar este archivo, con "<commit> <true|false>".
+# Recibe la versión que compiló GitHub, la comprueba, la prueba en otro puerto
+# y solo entonces cambia el sitio. Si el cambio falla, vuelve a la anterior.
+# La llave de GitHub solo puede ejecutar este archivo, con una de dos órdenes:
+#   publico                            muestra los ajustes NEXT_PUBLIC_*
+#   <commit> <true|false> <sha256>     publica el paquete que llega por la entrada
 set -Eeuo pipefail
 
 APP="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -13,13 +15,13 @@ BUILD="${APP}-build"
 LIVE="$APP/.next/standalone"
 PREV="$APP/.next/standalone-prev"
 LOG="${HOME}/cerquita-deploy.log"
-SERVICE="${SERVICE:-tienda}"
+SERVICE="${SERVICE:-cerquita}"
 PORT="${PORT:-3000}"
 TRIAL_PORT="${TRIAL_PORT:-3999}"
 ENV_FILES=(.env .env.production .env.local .env.production.local)
 
 # Los registros de Actions son públicos: ahí solo llegan estos mensajes. El
-# detalle (npm, compilación, migraciones) se queda en $LOG.
+# detalle (npm, migraciones) se queda en $LOG.
 # Si GitHub se desconecta, el mensaje se pierde pero el despliegue sigue.
 say() { printf '%s\n' "$*" >&3 || true; printf '==> %s\n' "$*"; }
 fail() { trap - ERR; say "ERROR: $*"; exit 1; }
@@ -35,6 +37,17 @@ restart() {
 service_exists() {
   { command -v pm2 > /dev/null && pm2 describe "$SERVICE" > /dev/null 2>&1; } ||
     systemctl cat "$SERVICE.service" > /dev/null 2>&1
+}
+
+# Next ya copia estos valores en el navegador; ninguna otra línea puede salir.
+# Se lee archivo por archivo: uno sin salto final pegaría su última línea a la
+# primera del siguiente. Un \r suelto también separa líneas para Next.
+public_settings() {
+  local file
+  for file in "${ENV_FILES[@]}"; do
+    [ ! -f "$APP/$file" ] || tr '\r' '\n' < "$APP/$file" |
+      grep -aE '^[[:space:]]*(export[[:space:]]+)?NEXT_PUBLIC_[A-Za-z0-9_]+[[:space:]]*=' || true
+  done
 }
 
 read_site_url() {
@@ -73,10 +86,22 @@ healthy() {
   responds "$1" "/_next/static/$build/_buildManifest.js" || { say "  responde otra versión: el servicio debe arrancar .next/standalone/server.js"; return 1; }
 }
 
-memory_mb() { awk '/^(MemTotal|SwapTotal)/ {sum += $2} END {print int(sum/1024)}' /proc/meminfo; }
+# Deja en $2 el paquete del commit $1, solo si es exactamente el que armó GitHub.
+receive() {
+  local sha="$1" new="$2" sum="$3" file="$2.tar.gz"
+  mkdir -p "$new"
+  # El tope evita que una llave robada llene el disco.
+  head -c 500000000 <&4 > "$file"
+  sha256sum --check --status <<< "$sum  $file" || fail "el paquete que llegó no es el que armó GitHub."
+  tar -xzf "$file" -C "$new" || fail "el paquete está dañado."
+  rm -f "$file"
+  grep -qxF "$sha" "$new/.revision" || fail "el paquete es de otro commit."
+  [ -f "$new/server.js" ] || fail "el paquete no trae server.js."
+  [ -z "$(find "$new" -name '.env*')" ] || fail "el paquete trae archivos .env."
+}
 
 deploy() {
-  local sha="$1" migrate="$2" new_migrations pending db_url db_note="" file heap
+  local sha="$1" migrate="$2" sum="$3" new_migrations pending db_url db_note="" file
   # Si se corta la conexión con GitHub, el despliegue termina igual.
   trap '' PIPE HUP
   trap 'say "ERROR: falló el paso anterior. El detalle está en $LOG, en la instancia."' ERR
@@ -95,18 +120,24 @@ deploy() {
   fi
   git merge-base --is-ancestor HEAD "$sha" || fail "la instancia tiene commits que no están en main."
 
-  say "1/4 Compilando ${sha:0:7} aparte del sitio"
-  [ ! -f /swapfile-build ] || sudo -n swapon /swapfile-build 2> /dev/null || true
-  heap=$(($(memory_mb) * 3 / 4))
-  ((heap <= 3072)) || heap=3072
+  say "1/4 Recibiendo ${sha:0:7} aparte del sitio"
   [ -e "$BUILD/.git" ] || { git worktree prune; git worktree add --detach "$BUILD" "$sha"; }
   git -C "$BUILD" checkout --force --detach "$sha"
+  rm -rf "${BUILD:?}/.next"
+  receive "$sha" "$BUILD/.next/standalone" "$sum"
   for file in "${ENV_FILES[@]}"; do
     rm -f "${BUILD:?}/${file:?}"
-    [ ! -f "$APP/$file" ] || cp -p "$APP/$file" "$BUILD/$file"
+    [ -f "$APP/$file" ] || continue
+    cp -p "$APP/$file" "$BUILD/$file"
+    install -m 600 "$APP/$file" "$BUILD/.next/standalone/$file"
   done
   cd "$BUILD"
-  npm ci
+  # La copia vive dentro de node_modules: npm ci la borra al empezar, así que
+  # una instalación a medias se repite.
+  if ! cmp -s package-lock.json node_modules/.lock-instalado; then
+    npm ci
+    cp package-lock.json node_modules/.lock-instalado
+  fi
   # Se le pregunta a la base: el código de la instancia puede traer cambios que
   # nunca se aplicaron.
   db_url="${SUPABASE_DB_URL:-$(grep '^SUPABASE_DB_URL=' .env.local 2> /dev/null | tail -n 1 | cut -d= -f2- | tr -d "\r\"'" || true)}"
@@ -119,13 +150,6 @@ deploy() {
     say "$new_migrations"
     fail "confirma que hay un respaldo y ejecuta Actions → CI → Run workflow con la casilla marcada."
   fi
-  rm -rf "${BUILD:?}/.next/standalone"
-  NODE_OPTIONS="--max-old-space-size=$heap" npm run build
-  cp -r public .next/standalone/
-  cp -r .next/static .next/standalone/.next/
-  for file in "${ENV_FILES[@]}"; do
-    [ ! -f "$file" ] || install -m 600 "$file" ".next/standalone/$file"
-  done
 
   if [ -n "$new_migrations" ]; then
     say "2/4 Aplicando los cambios de la base de datos"
@@ -173,12 +197,6 @@ setup() {
   [[ "$APP$PATH" != *[[:space:]\"]* ]] || { echo "ERROR: la ruta del proyecto o el PATH tienen espacios."; exit 1; }
   grep -q '^SUPABASE_DB_URL=.' "$APP/.env.local" 2> /dev/null || { echo "ERROR: falta SUPABASE_DB_URL en .env.local (Supabase → Connect)."; exit 1; }
   read_site_url
-  if (($(memory_mb) < 3500)) && [ ! -f /swapfile-build ]; then
-    echo "Creando 2 GB de memoria de apoyo para compilar (/swapfile-build)..."
-    sudo fallocate -l 2G /swapfile-build
-    sudo chmod 600 /swapfile-build
-    sudo mkswap /swapfile-build > /dev/null
-  fi
 
   key="$(mktemp -d)"
   ssh-keygen -q -t ed25519 -N '' -C cerquita-deploy -f "$key/id"
@@ -215,10 +233,14 @@ main() {
     setup
     return
   fi
-  [[ "${SSH_ORIGINAL_COMMAND:-}" =~ ^([0-9a-f]{40})\ (true|false)$ ]] ||
+  if [ "${SSH_ORIGINAL_COMMAND:-}" = publico ]; then
+    public_settings
+    return
+  fi
+  [[ "${SSH_ORIGINAL_COMMAND:-}" =~ ^([0-9a-f]{40})\ (true|false)\ ([0-9a-f]{64})$ ]] ||
     { echo "Uso: bash scripts/deploy-auto.sh setup"; exit 2; }
-  exec 3>&1 > "$LOG" 2>&1
-  deploy "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+  exec 3>&1 4<&0 < /dev/null > "$LOG" 2>&1
+  deploy "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}"
 }
 
 # En una sola línea: el despliegue actualiza este mismo archivo mientras corre.
