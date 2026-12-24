@@ -1,17 +1,17 @@
 import { test as base, expect, type Page } from '@playwright/test'
 
 // Shared login helper and seeded accounts for the e2e suite. See
-// supabase/seed.sql for the source of truth; password is fixed for every
-// seeded user.
-export const PASSWORD = 'Tienda123!'
+// supabase/seed.sql for the source of truth. The password is whatever
+// `E2E_PASSWORD=… npm run test-accounts` set on them.
+export const PASSWORD = process.env.E2E_PASSWORD ?? ''
 
 export const SEED_USERS = {
-  customer: 'cliente1@tienda.app',
-  merchant: 'owner1@tienda.app',
-  admin: 'admin@tienda.app',
-  courier: 'courier1@tienda.app',
+  customer: 'cliente1@cerquita.online',
+  merchant: 'owner1@cerquita.online',
+  admin: 'admin@cerquita.online',
+  courier: 'courier1@cerquita.online',
   // A second courier, for the race on one order (delivery-cycle.spec.ts).
-  courier2: 'courier2@tienda.app',
+  courier2: 'courier2@cerquita.online',
 } as const
 
 export type SeedRole = keyof typeof SEED_USERS

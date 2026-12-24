@@ -4,6 +4,15 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      migraciones:
+        description: Aplicar los cambios de la base de datos (confirma antes que hay un respaldo)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -38,5 +47,42 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      - name: Deploy script test
+        run: bash scripts/deploy-auto.test.sh
+
       - name: Build
         run: npm run build
+
+  # Solo `main`, y solo si todo lo anterior pasó. Se salta mientras la variable
+  # DEPLOY_HOST no exista. Guía: docs/DESPLIEGUE-AUTOMATICO.md
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: Production
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    steps:
+      - name: Update the instance
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_HOST_KEY: ${{ vars.DEPLOY_HOST_KEY }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          MIGRATE: ${{ inputs.migraciones || false }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077 && printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy)
+          printf '%s\n' "$DEPLOY_HOST_KEY" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o ServerAliveInterval=30 "$DEPLOY_HOST" "$GITHUB_SHA $MIGRATE"
+
+      - name: Check the public site
+        env:
+          SITE: ${{ vars.HEALTH_URL }}
+        run: |
+          for path in /api/health / /login; do
+            curl --fail --silent --show-error --max-time 30 --retry 3 \
+              --output /dev/null --write-out "%{http_code} $path\n" "${SITE%/}$path"
+          done

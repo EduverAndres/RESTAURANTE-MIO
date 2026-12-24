@@ -21,9 +21,9 @@ test.skip(!DB, 'Requires E2E_SUPABASE_DB_CONTAINER (local Supabase).')
 test.describe.configure({ mode: 'serial' })
 
 const STORE_SLUG = 'la-parrilla-del-norte'
-const CUSTOMER = 'cliente1@tienda.app'
-const OWNER = 'owner1@tienda.app'
-const PASSWORD = 'Tienda123!'
+const CUSTOMER = 'cliente1@cerquita.online'
+const OWNER = 'owner1@cerquita.online'
+const PASSWORD = process.env.E2E_PASSWORD ?? ''
 const COMMENT = `Picada en su punto, llegó caliente (${Date.now().toString(36)})`
 
 function sql(query: string): string {

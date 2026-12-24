@@ -157,8 +157,8 @@ la IP de la instancia.
   y URLs de retorno autorizados.
 - **Mercado Pago / Wompi:** cambia la URL del webhook a
   `https://<tu-dominio>/api/webhooks/mercadopago` (o `/wompi`).
-- **Brevo (opcional, recomendado):** autentica el dominio (SPF y DKIM) para
-  que los correos no caigan en spam.
+- **Resend:** verifica el dominio para que salgan los correos y luego ejecuta
+  `npm run auth:setup` (ver README, "Auth emails").
 
 ## 7. Comprobar que la geolocalización ya funciona
 

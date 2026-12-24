@@ -16,6 +16,8 @@
     "db:seed": "node scripts/db.mjs seed",
     "db:types": "node scripts/db.mjs types",
     "db:config": "node scripts/db.mjs config",
+    "auth:setup": "node --env-file=.env.local scripts/setup-auth.mjs",
+    "test-accounts": "node --env-file=.env.local scripts/test-accounts.mjs",
     "push:keys": "node scripts/vapid.mjs",
     "icons": "node scripts/icons.mjs",
     "test": "vitest run",

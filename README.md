@@ -104,8 +104,8 @@ available (see [Scripts](#scripts)).
    npm run db:seed
    ```
 4. Start the dev server: `npm run dev` and open http://localhost:3000.
-5. Log in with any of the [seed users](#seed-users); password
-   `Tienda123!` for all of them.
+5. Run `npm run test-accounts` to give the [seed users](#seed-users) their
+   passwords, then log in with any of them.
 
 ## Environment variables
 
@@ -323,14 +323,19 @@ The script is read-only. A row whose `signup_requested_role` is `admin` was
 self-granted at signup and should be demoted after confirming with the owner.
 
 `supabase/seed.sql` is safe to re-run (fixed UUIDs, `on conflict do
-nothing`). Every seeded user shares the password `Tienda123!`:
+nothing`). Seeded users start with an unknown random
+password. `npm run test-accounts` gives each one a new password and saves the
+list to a file on your desktop; it also moves accounts created by older seeds
+off `tienda.app`, a domain that belongs to someone else. Set `E2E_PASSWORD`
+(at least 8 characters) for that command and for `npm run test:e2e` to run the
+end-to-end suite.
 
-| Email                                         | Role     | Notes                               |
-| --------------------------------------------- | -------- | ----------------------------------- |
-| `admin@tienda.app`                            | admin    | Platform administrator.             |
-| `owner1@tienda.app` … `owner6@tienda.app`     | merchant | Each owns one seeded store.         |
-| `cliente1@tienda.app` … `cliente3@tienda.app` | customer | Seeded addresses and order history. |
-| `courier1@tienda.app`, `courier2@tienda.app`  | courier  | Assigned to some seeded deliveries. |
+| Email                                                   | Role     | Notes                               |
+| ------------------------------------------------------- | -------- | ----------------------------------- |
+| `admin@cerquita.online`                                 | admin    | Platform administrator.             |
+| `owner1@cerquita.online` … `owner6@cerquita.online`     | merchant | Each owns one seeded store.         |
+| `cliente1@cerquita.online` … `cliente3@cerquita.online` | customer | Seeded addresses and order history. |
+| `courier1@cerquita.online`, `courier2@cerquita.online`  | courier  | Assigned to some seeded deliveries. |
 
 ## Auth emails
 
@@ -351,34 +356,28 @@ on the register page.
   `npm run emails` (`scripts/email-templates.mjs`); edit the script, not the
   HTML. Local Supabase (`npx supabase start`) reads them from `config.toml`
   and delivers every email to Mailpit at http://127.0.0.1:54324.
-- **Hosted project (production):** set these in the dashboard, not with
-  `npm run db:config`. `config.toml` is the _local_ stack's config
-  (`site_url = http://localhost:3000`, LAN redirects, 2 emails/hour), and
-  `db:config` refuses to push a local `site_url` unless given
-  `--allow-local-urls`.
-  1. Authentication → Emails → **Templates**: paste each
-     `supabase/templates/*.html` and its subject from `config.toml`.
-  2. Authentication → Emails → **SMTP Settings**: the built-in sender only
-     delivers to the project's team and a few emails per hour, so real users
-     need custom SMTP. This project uses **Brevo** (free plan: 300
-     emails/day). In Brevo: verify a sender (Senders, Domains & Dedicated
-     IPs → Senders) and create an SMTP key (SMTP & API → SMTP). In
-     Supabase: host `smtp-relay.brevo.com`, port `587`, user = the Brevo
-     SMTP login (`…@smtp-brevo.com`), password = the SMTP key, sender = the
-     verified address, sender name `Cerquita`. The key lives only there.
-  3. Authentication → **Rate Limits**: raise "emails per hour" (custom SMTP
-     starts at 30) to what Brevo allows, e.g. 100.
-  4. Without an authenticated domain (SPF/DKIM) deliverability is weaker
-     and free-mail senders (Gmail, Yahoo) may be rewritten by Brevo; verify
-     a domain in Brevo as soon as there is one.
+- **Hosted project (production):** `npm run auth:setup` connects it. It asks
+  for each key, shows the current state, and saves the Site URL, the redirect
+  list, the six templates, the SMTP sender and, optionally, SMS sign-in; then
+  it sends a test email. Not `npm run db:config`: `config.toml` is the _local_
+  stack's config. Beforehand:
+  1. Run `npm run test-accounts` (the setup refuses to continue while the
+     seeded admin is on `tienda.app`).
+  2. **Resend**: add `cerquita.online` (https://resend.com/domains), copy its
+     DNS records to Cloudflare and wait for "Verified"; then create an API key
+     with sending access. Without it, Supabase's built-in sender only writes to
+     the project's team: sign-ups fail and nobody can confirm an account or
+     reset a password.
+  3. **Twilio Verify** (optional, paid): create a Verify service. The SMS tab
+     appears on the login page by itself within five minutes.
 - In the Supabase dashboard (Authentication → URL Configuration) the **Site
   URL** must be the canonical app URL (the same value as
-  `NEXT_PUBLIC_SITE_URL`, e.g. `http://44.213.146.211`): every email link is
+  `NEXT_PUBLIC_SITE_URL`, e.g. `https://cerquita.online`): every email link is
   built from it. The
   **Redirect URLs** allow-list must still include every host you open the app
   from, e.g. `http://localhost:3000/**`, `http://127.0.0.1:3000/**` and your
   LAN address (`http://192.168.1.16:3000/**`), plus the production one
-  (`http://44.213.146.211/**`), so
+  (`https://cerquita.online/**`), so
   OAuth and the stock `ConfirmationURL` path can return there.
 - Redirects issued by the app (`/auth/callback`, sign-out, the middleware
   gate) are built from the browser's `Host`/`X-Forwarded-*` headers via
@@ -417,8 +416,7 @@ on the register page.
    set to that project's connection string.
 2. **AWS Lightsail** (the production host). The app
    builds with `output: 'standalone'`:
-   - Node 22 on the instance; check out the `aws` branch, which always
-     matches what is deployed.
+   - Node 22 on the instance; check out the `main` branch.
    - Run `bash scripts/deploy-lightsail.sh` from the repo on the instance. Before
      building it checks that `NEXT_PUBLIC_SITE_URL` matches the instance's
      public IP and offers to fix it (with a backup): a Lightsail instance
@@ -460,9 +458,11 @@ $remote_addr;`), plus `Host $host` and `X-Forwarded-Proto $scheme`:
 6. **Icons**: run `npm run icons` once and commit the generated files in
    `public/icons/` if you changed `public/icon.svg`.
 7. **CI and branches**: `.github/workflows/ci.yml` runs typecheck, lint, unit
-   tests and a build with dummy public env values on every push/PR; it does
-   not deploy. Work lands on `develop`, reaches `main` through a pull request
-   once CI is green, and `aws` is then fast-forwarded to `main` and deployed.
+   tests and a build with dummy public env values on every push/PR. Work
+   lands on `develop` and reaches `main` through a pull request once CI is
+   green. A push to `main` that passes CI is then deployed automatically
+   (`scripts/deploy-auto.sh`, set up once with
+   `docs/DESPLIEGUE-AUTOMATICO.md`); without that setup the job is skipped.
 8. **Health check**: point uptime monitoring at `GET /api/health`. It answers
    `200 {"status":"ok"}` when Supabase is reachable and
    `503 {"status":"degraded"}` when it is not, plus the app version and the

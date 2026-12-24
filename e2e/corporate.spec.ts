@@ -8,7 +8,7 @@ import { PASSWORD, expect, loginAs, test, type SeedRole } from './fixtures'
 //
 // Needs CORPORATE_ACCOUNTS_ENABLED=true on the server and the seed company
 // (supabase/seed.sql): "Constructora del Caribe S.A.S.", pending, with
-// cliente2@tienda.app as its admin. The run puts things back at the end —
+// cliente2@cerquita.online as its admin. The run puts things back at the end —
 // the restaurant rejects the order (which frees the credit), the admin takes
 // the employee off the team and Cerquita suspends the company — so it can be
 // repeated: a suspended company is reactivated with the same dialog.
@@ -17,8 +17,8 @@ const COMPANY = 'Constructora del Caribe'
 const LEGAL_NAME = 'Constructora del Caribe S.A.S.'
 const NIT = '900.123.456-8'
 const STORE = 'la-parrilla-del-norte'
-const COMPANY_ADMIN = 'cliente2@tienda.app'
-const EMPLOYEE = 'cliente3@tienda.app'
+const COMPANY_ADMIN = 'cliente2@cerquita.online'
+const EMPLOYEE = 'cliente3@cerquita.online'
 const EMPLOYEE_NAME = 'Valentina Ruiz'
 
 test.describe.configure({ mode: 'serial' })

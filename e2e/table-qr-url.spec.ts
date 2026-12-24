@@ -11,7 +11,10 @@ import { expect, test } from '@playwright/test'
 const SITE = process.env.E2E_SITE_URL
 test.skip(!SITE, 'Requires E2E_SITE_URL and a production build.')
 
-const MERCHANT = { email: 'owner1@tienda.app', password: 'Tienda123!' }
+const MERCHANT = {
+  email: 'owner1@cerquita.online',
+  password: process.env.E2E_PASSWORD ?? '',
+}
 // Hosts a deployment must never send people to again.
 const STALE_HOSTS = ['3.81.127.39']
 

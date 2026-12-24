@@ -9,50 +9,47 @@
     <title>Tu enlace de acceso a Cerquita</title>
     <style>
       @media only screen and (max-width: 600px) {
-        .outer { padding: 16px 8px !important; }
-        .px { padding-left: 20px !important; padding-right: 20px !important; }
-        .btn, .btn td, .btn a { display: block !important; width: 100% !important; box-sizing: border-box; }
-        h1 { font-size: 22px !important; line-height: 28px !important; }
+        .outer { padding: 0 !important; }
+        .px { padding-left: 24px !important; padding-right: 24px !important; }
+        .btn { width: 100% !important; }
+        .btn a { display: block !important; }
+        h1 { font-size: 42px !important; line-height: 42px !important; }
+        .code { font-size: 42px !important; }
       }
       @media (prefers-color-scheme: dark) {
-        .bg { background-color: #0c0a09 !important; }
-        .card { background-color: #1c1917 !important; border-color: #292524 !important; }
-        .card h1, .card .brand, .code { color: #fafaf9 !important; }
-        .card p, .notice { color: #d6d3d1 !important; }
-        .notice { background-color: #292524 !important; border-color: #44403c !important; }
-        .code { background-color: #292524 !important; border-color: #9a3412 !important; }
+        .bg { background-color: #0e0d0b !important; }
+        .card { background-color: #1d1a17 !important; }
+        .card .body p, .card .code { color: #f3efe8 !important; }
+        .card .notice, .card .foot { color: #a89f93 !important; border-color: #3a342c !important; }
+        .card .link { color: #f97316 !important; }
+        .btn td, .btn a { background-color: #f3efe8 !important; color: #17110e !important; }
       }
     </style>
   </head>
-  <body class="bg" style="margin:0;padding:0;background-color:#f5f5f4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%;">
+  <body class="bg" style="margin:0;padding:0;background-color:#f5f3f0;font-family:Archivo,'Helvetica Neue',Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%;">
     <div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;color:transparent;">Entra a Cerquita sin contraseña.&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;</div>
-    <table role="presentation" class="bg" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f5f5f4;">
+    <table role="presentation" class="bg" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f5f3f0;">
       <tr>
         <td class="outer" align="center" style="padding:40px 16px;">
-          <table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background-color:#ffffff;border:1px solid #e7e5e4;border-radius:20px;">
+          <table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background-color:#ffffff;">
             <tr>
-              <td class="px" style="padding:32px 40px 0 40px;">
-                <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-                  <tr>
-                    <td style="width:12px;height:12px;background-color:#c2410c;border-radius:999px;font-size:0;line-height:0;">&nbsp;</td>
-                    <td class="brand" style="padding-left:10px;font-size:20px;line-height:24px;font-weight:800;letter-spacing:-0.02em;color:#1c1917;">Cerquita</td>
-                  </tr>
-                </table>
+              <td class="px" bgcolor="#cbdc7e" style="padding:32px 40px 36px 40px;background-color:#cbdc7e;">
+                <p style="margin:0 0 72px 0;font-size:24px;line-height:28px;font-weight:700;letter-spacing:-0.02em;color:#12331c;">cerquita.</p>
+                <h1 style="margin:0;font-size:56px;line-height:54px;font-weight:800;letter-spacing:-0.035em;color:#12331c;">Entra con un toque</h1>
               </td>
             </tr>
             <tr>
-              <td class="px" style="padding:28px 40px 8px 40px;">
-                <h1 style="margin:0 0 16px 0;font-size:26px;line-height:32px;font-weight:700;letter-spacing:-0.01em;color:#1c1917;">Tu enlace para entrar</h1>
-                <p style="margin:0 0 16px 0;font-size:16px;line-height:24px;font-weight:600;color:#1c1917;">{{ if .Data.full_name }}Hola, {{ .Data.full_name }}:{{ else }}Hola:{{ end }}</p>
-                <p style="margin:0 0 16px 0;font-size:16px;line-height:24px;color:#57534e;">Toca el botón para iniciar sesión en tu cuenta.</p>
+              <td class="px body" style="padding:32px 40px 0 40px;">
+                <p style="margin:0 0 12px 0;font-size:17px;line-height:26px;font-weight:700;color:#17110e;">{{ if .Data.full_name }}Hola, {{ .Data.full_name }}:{{ else }}Hola:{{ end }}</p>
+                <p style="margin:0 0 16px 0;font-size:17px;line-height:26px;color:#17110e;">Toca el botón para iniciar sesión en tu cuenta.</p>
               </td>
             </tr>
             <tr>
-              <td class="px" align="center" style="padding:8px 40px 8px 40px;">
+              <td class="px" style="padding:12px 40px 8px 40px;">
                 <table role="presentation" class="btn" cellpadding="0" cellspacing="0" border="0">
                   <tr>
-                    <td align="center" bgcolor="#c2410c" style="background-color:#c2410c;border-radius:999px;">
-                      <a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&amp;type=magiclink" target="_blank" style="display:inline-block;padding:15px 36px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:20px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:999px;">Entrar a Cerquita</a>
+                    <td align="center" bgcolor="#17110e" style="background-color:#17110e;border-radius:4px;">
+                      <a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&amp;type=magiclink" target="_blank" style="display:inline-block;padding:18px 32px;font-family:Archivo,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:17px;line-height:20px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:4px;">Entrar a Cerquita</a>
                     </td>
                   </tr>
                 </table>
@@ -60,25 +57,26 @@
             </tr>
             <tr>
               <td class="px" style="padding:24px 40px 0 40px;">
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                  <tr>
-                    <td class="notice" style="padding:14px 16px;background-color:#fafaf9;border:1px solid #e7e5e4;border-radius:12px;font-size:13px;line-height:20px;color:#57534e;">El enlace vence en <strong>24 horas</strong> y solo funciona una vez.<br /><br /><strong>¿No fuiste tú?</strong> Ignora este correo: sin abrir el enlace no pasa nada. Nunca te pediremos tu contraseña por correo.</td>
-                  </tr>
-                </table>
+                <p class="notice" style="margin:0;padding-top:20px;border-top:2px dashed #dcd8d3;font-size:14px;line-height:22px;color:#645c56;">El enlace vence en <strong>24 horas</strong> y solo funciona una vez.<br /><br /><strong>¿No fuiste tú?</strong> Ignora este correo: sin abrir el enlace no pasa nada. Nunca te pediremos tu contraseña por correo.</p>
               </td>
             </tr>
             <tr>
               <td class="px" style="padding:20px 40px 0 40px;">
-                <p style="margin:0 0 6px 0;font-size:13px;line-height:20px;color:#78716c;">¿El botón no funciona? Copia y pega este enlace en tu navegador:</p>
-                <p style="margin:0;font-size:13px;line-height:20px;word-break:break-all;"><a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&amp;type=magiclink" target="_blank" style="color:#c2410c;text-decoration:underline;">{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&amp;type=magiclink</a></p>
+                <p class="foot" style="margin:0 0 6px 0;font-size:13px;line-height:20px;color:#645c56;">¿El botón no funciona? Copia y pega este enlace en tu navegador:</p>
+                <p style="margin:0;font-size:13px;line-height:20px;word-break:break-all;"><a class="link" href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&amp;type=magiclink" target="_blank" style="color:#c2410c;text-decoration:underline;">{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&amp;type=magiclink</a></p>
               </td>
             </tr>
             <tr>
               <td class="px" style="padding:32px 40px 32px 40px;">
-                <p style="margin:0;padding-top:20px;border-top:1px solid #e7e5e4;font-size:12px;line-height:18px;color:#78716c;">
-                  Cerquita · Pedidos a los restaurantes de tu barrio.<br />
+                <p class="foot" style="margin:0;font-size:13px;line-height:20px;color:#645c56;">
+                  Cerquita · Pide y reserva en los negocios de tu barrio.<br />
                   Recibes este correo porque esta dirección se usó en Cerquita. Es un mensaje automático: no lo respondas.
                 </p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:0;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td width="20%" bgcolor="#f6b73c" style="height:10px;background-color:#f6b73c;font-size:0;line-height:0;">&nbsp;</td><td width="20%" bgcolor="#1f0509" style="height:10px;background-color:#1f0509;font-size:0;line-height:0;">&nbsp;</td><td width="20%" bgcolor="#e2622e" style="height:10px;background-color:#e2622e;font-size:0;line-height:0;">&nbsp;</td><td width="20%" bgcolor="#0f1533" style="height:10px;background-color:#0f1533;font-size:0;line-height:0;">&nbsp;</td><td width="20%" bgcolor="#cbdc7e" style="height:10px;background-color:#cbdc7e;font-size:0;line-height:0;">&nbsp;</td></tr></table>
               </td>
             </tr>
           </table>
