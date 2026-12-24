@@ -57,6 +57,8 @@ const ROUTE_HANDLERS: Record<string, string> = {
   '/api/health': 'public liveness probe; returns no data',
   '/api/webhooks/wompi': 'Wompi event signature (checksum) verified',
   '/api/webhooks/mercadopago': 'Mercado Pago x-signature verified',
+  '/dashboard/compartir/historia':
+    'gated by the middleware; requireActiveStoreRow limits it to the caller’s own store',
   '/auth/callback': 'one-time token_hash / PKCE code verified by Supabase',
   '/auth/sign-out': 'POST only; acts on the caller’s own session',
 }
