@@ -96,7 +96,8 @@ export function customerStage(
         ? {
             key: 'arriving',
             label: 'Por llegar',
-            description: `${who} está por llegar. Ten a mano tu código de entrega.`,
+            // A restaurant's own rider never asks for a code.
+            description: `${who} está por llegar.${order.courier_id ? ' Ten a mano tu código de entrega.' : ''}`,
           }
         : {
             key: 'on_the_way',

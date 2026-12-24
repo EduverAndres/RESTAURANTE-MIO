@@ -8,7 +8,7 @@ vi.mock('@/lib/push/send', () => ({ sendPushToUsers: async () => {} }))
 // A courier who is online: their last fix reached the server a moment ago.
 let position: { updatedAt: string } | null = null
 vi.mock('@/lib/courier/server', () => ({
-  fetchAddressesById: async () => new Map(),
+  fetchAddressesById: async () => new Map([['a1', { lat: 11, lng: -74.81 }]]),
   fetchCourierPosition: async () =>
     position && {
       lat: 11,
@@ -38,6 +38,12 @@ const APPROVED = {
 }
 let courierProfile: Record<string, unknown> | null = APPROVED
 let claimError: { message: string; code?: string } | null = null
+let claimedRows: Record<string, unknown>[] = []
+const patches: Record<string, unknown>[] = []
+vi.mock('@/lib/routing', () => ({
+  estimateRoute: async () => ({ durationMin: 10 }),
+}))
+vi.mock('@/lib/orders/delivery-events', () => ({}))
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user: { id: 'user-1' } } }) },
@@ -55,10 +61,13 @@ vi.mock('@/lib/supabase/server', () => ({
       // update().eq().is().eq().eq().select(): nothing matched, as when
       // another courier was faster.
       const chain = {
-        update: () => chain,
+        update: (patch: Record<string, unknown>) => (
+          patches.push(patch),
+          chain
+        ),
         eq: () => chain,
         is: () => chain,
-        select: async () => ({ data: [], error: claimError }),
+        select: async () => ({ data: claimedRows, error: claimError }),
       }
       return chain
     },
@@ -72,6 +81,8 @@ describe('claimOrder', () => {
     tablesTouched.length = 0
     courierProfile = APPROVED
     claimError = null
+    claimedRows = []
+    patches.length = 0
     position = { updatedAt: new Date().toISOString() }
   })
 
@@ -145,6 +156,25 @@ describe('claimOrder', () => {
     const { claimOrder } = await import('@/app/courier/actions')
     const result = await claimOrder(ORDER_ID)
     expect(!result.ok && result.error).toMatch(/En línea/)
+  })
+
+  // The board reads "Programado para…" from estimated_at.
+  it('replaces the ETA of an immediate order but keeps a chosen time', async () => {
+    role = 'courier'
+    const { claimOrder } = await import('@/app/courier/actions')
+    const row = {
+      type: 'delivery',
+      address_id: 'a1',
+      stores: { lat: 11, lng: -74.8 },
+    }
+    claimedRows = [{ ...row, estimated_at: '2026-12-24T17:30:00.123Z' }]
+    expect(await claimOrder(ORDER_ID)).toEqual({ ok: true })
+    expect(patches.at(-1)).toHaveProperty('estimated_at')
+
+    patches.length = 0
+    claimedRows = [{ ...row, estimated_at: '2026-12-25T00:30:00+00:00' }]
+    expect(await claimOrder(ORDER_ID)).toEqual({ ok: true })
+    expect(patches).toEqual([{ courier_id: 'user-1' }])
   })
 
   // guard_order_transition refuses what the pool no longer offers, e.g. an

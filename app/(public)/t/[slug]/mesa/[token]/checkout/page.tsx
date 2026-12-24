@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { TableCheckoutForm } from './table-checkout-form'
 import { getCurrentUser } from '@/lib/auth'
+import { orderTimeIssue } from '@/lib/store/hours'
 import { tableEntryPath } from '@/lib/tables/qr'
 import {
   listTablePaymentOptions,
@@ -50,7 +51,11 @@ export default async function TableCheckoutPage({
           id: store.id,
           slug: store.slug,
           name: store.name,
-          isOpen: Boolean(store.is_open),
+          closedReason: orderTimeIssue({
+            schedule: store.schedule,
+            isOpen: store.is_open,
+            now: new Date(),
+          }),
           minOrder: Number(store.min_order ?? 0),
           prepTimeMin: store.prep_time_min ?? 20,
         }}

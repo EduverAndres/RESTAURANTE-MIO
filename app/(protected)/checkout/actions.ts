@@ -26,6 +26,7 @@ import {
 } from '@/lib/orders/discounts-server'
 import type { CouponRule, CouponUsage } from '@/lib/discounts'
 import { getPaymentProvider } from '@/lib/payments'
+import { orderEta } from '@/lib/orders/schedule'
 import { paymentSettled } from '@/lib/orders/transitions'
 import { newOrderMessage } from '@/lib/push/messages'
 import { sendPushToStoreOwner } from '@/lib/push/send'
@@ -40,14 +41,17 @@ import {
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { absoluteUrl } from '@/lib/site-url'
+import { orderTimeIssue } from '@/lib/store/hours'
 import { checkoutSchema, type CheckoutInput } from '@/lib/validations/checkout'
 import type { PaymentMethod } from '@/types/app'
+import type { Json } from '@/types/database'
 
 export interface CheckoutStore {
   id: string
   slug: string
   name: string
   isOpen: boolean
+  schedule: Json
   minOrder: number
   deliveryFee: number
   deliveryRadiusKm: number
@@ -64,7 +68,7 @@ export async function getCheckoutStore(
   const { data } = await supabase
     .from('stores')
     .select(
-      'id, slug, name, is_open, min_order, delivery_fee, delivery_radius_km, prep_time_min, lat, lng, whatsapp_phone',
+      'id, slug, name, is_open, schedule, min_order, delivery_fee, delivery_radius_km, prep_time_min, lat, lng, whatsapp_phone',
     )
     .eq('id', storeId)
     .eq('status', 'active')
@@ -75,6 +79,7 @@ export async function getCheckoutStore(
     slug: data.slug,
     name: data.name,
     isOpen: Boolean(data.is_open),
+    schedule: data.schedule,
     minOrder: Number(data.min_order ?? 0),
     deliveryFee: Number(data.delivery_fee ?? 0),
     deliveryRadiusKm: Number(data.delivery_radius_km ?? 5),
@@ -233,8 +238,13 @@ export async function placeOrder(
   const store = await getCheckoutStore(values.storeId)
   if (!store)
     return { ok: false, error: 'Este restaurante ya no está disponible.' }
-  if (!store.isOpen)
-    return { ok: false, error: 'El restaurante está cerrado en este momento.' }
+  const now = new Date()
+  const scheduledAt =
+    values.schedule === 'scheduled' && values.scheduledAt
+      ? new Date(values.scheduledAt)
+      : null
+  const timeIssue = orderTimeIssue({ ...store, now }, scheduledAt)
+  if (timeIssue) return { ok: false, error: timeIssue, field: 'scheduledAt' }
 
   // Re-price every line from the catalogue.
   const catalogue = await fetchCatalogue(
@@ -346,10 +356,7 @@ export async function placeOrder(
     prepTimeMin: store.prepTimeMin,
     type: values.type,
   })
-  const estimatedAt =
-    values.schedule === 'scheduled' && values.scheduledAt
-      ? new Date(values.scheduledAt)
-      : new Date(Date.now() + etaMinutes * 60_000)
+  const estimatedAt = orderEta({ scheduledAt, etaMinutes, now })
 
   // Written with the service role: everything below was decided on this
   // server (the caller, the address, the prices). The API no longer lets a

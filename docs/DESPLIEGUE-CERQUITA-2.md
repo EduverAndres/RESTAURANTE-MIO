@@ -51,6 +51,10 @@ Todas tienen su rollback en `supabase/rollbacks/`.
    - `NEXT_PUBLIC_LEGAL_PHONE` con el número correcto.
    - (Entrega 2) `CORPORATE_ACCOUNTS_ENABLED=false` hasta la revisión contable
      y legal del crédito corporativo.
+   - `ONLINE_PAYMENTS_ENABLED` ausente o en `false`: los pedidos se pagan solo
+     en efectivo aunque estén las llaves de Wompi o Mercado Pago. Con `true` se
+     activa el pago en línea.
+   - `PAYMENT_PROVIDER` nunca en `mock`: aprobaría cobros que no existen.
    - `TZ=America/Bogota`.
 
 ## 2. Desplegar

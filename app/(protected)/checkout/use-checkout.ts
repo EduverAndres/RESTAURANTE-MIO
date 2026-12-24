@@ -39,6 +39,7 @@ import {
   computeTip,
   meetsMinOrder,
 } from '@/lib/pricing'
+import { orderTimeIssue } from '@/lib/store/hours'
 import type { CheckoutInput } from '@/lib/validations/checkout'
 import { useCartStore } from '@/stores/cart.store'
 import { usePreferencesStore } from '@/stores/preferences.store'
@@ -128,7 +129,11 @@ export function useCheckout({
     }
     let cancelled = false
     getCheckoutStore(cart.storeId).then((result) => {
-      if (!cancelled) setStore(result)
+      if (cancelled) return
+      setStore(result)
+      // Closed at this hour: the order can only be for later.
+      if (result?.isOpen && orderTimeIssue({ ...result, now: new Date() }))
+        setSchedule('scheduled')
     })
     return () => {
       cancelled = true
@@ -172,6 +177,13 @@ export function useCheckout({
     resolvedStore !== null &&
     distanceKm !== null &&
     distanceKm > resolvedStore.deliveryRadiusKm
+
+  const timeIssue = resolvedStore
+    ? orderTimeIssue(
+        { ...resolvedStore, now: new Date() },
+        schedule === 'scheduled' ? new Date(scheduledAt) : null,
+      )
+    : null
 
   const subtotal = cart.items.reduce(
     (sum, item) => sum + computeLineTotal(item),
@@ -264,6 +276,7 @@ export function useCheckout({
       if (type === 'delivery' && !addressId)
         return 'Selecciona una dirección de entrega.'
       if (outOfRange) return 'La dirección está fuera de la zona de entrega.'
+      if (timeIssue) return timeIssue
     }
     if (target === 'resumen' && !paymentMethod)
       return 'Elige un método de pago.'
@@ -312,7 +325,8 @@ export function useCheckout({
       const result = await placeOrder(payload)
       if (!result.ok) {
         toast.error(result.error)
-        if (result.field === 'addressId') setStep('entrega')
+        if (result.field === 'addressId' || result.field === 'scheduledAt')
+          setStep('entrega')
         if (result.field === 'paymentMethod') setStep('pago')
         return
       }
@@ -366,6 +380,7 @@ export function useCheckout({
     setScheduledAt,
     distanceKm,
     outOfRange,
+    timeIssue,
     eta,
     // payment
     paymentOptions,

@@ -27,7 +27,9 @@ function order(overrides: Partial<BoardOrder> & { id: string }): BoardOrder {
     customer_name: 'Ana',
     courier_id: null,
     courier_name: null,
-    items: [{ name: 'Hamburguesa', quantity: 1 }],
+    estimated_at: null,
+    contact: null,
+    items: [{ name: 'Hamburguesa', quantity: 1, options: [] }],
     ...overrides,
   }
 }
@@ -91,14 +93,14 @@ describe('elapsedLabel', () => {
 
 describe('itemsSummary', () => {
   it('joins quantities and names, truncating long lists', () => {
-    expect(itemsSummary([{ name: 'Papas', quantity: 2 }])).toBe('2× Papas')
+    const item = (name: string, quantity: number) => ({
+      name,
+      quantity,
+      options: [],
+    })
+    expect(itemsSummary([item('Papas', 2)])).toBe('2× Papas')
     expect(
-      itemsSummary([
-        { name: 'A', quantity: 1 },
-        { name: 'B', quantity: 3 },
-        { name: 'C', quantity: 1 },
-        { name: 'D', quantity: 1 },
-      ]),
+      itemsSummary([item('A', 1), item('B', 3), item('C', 1), item('D', 1)]),
     ).toBe('1× A, 3× B, 1× C +1 más')
     expect(itemsSummary([])).toBe('Sin productos')
   })

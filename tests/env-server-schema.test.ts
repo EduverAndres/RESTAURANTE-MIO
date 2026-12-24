@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   corporateAccountsEnabledFrom,
+  onlinePaymentsEnabledFrom,
   parseServerEnv,
   pushConfiguredFrom,
   sentryConfiguredFrom,
@@ -146,6 +147,22 @@ describe('sentryConfiguredFrom', () => {
 
   it('is true on the DSN alone; the environment label is optional', () => {
     expect(sentryConfiguredFrom({ SENTRY_DSN: DSN })).toBe(true)
+  })
+})
+
+describe('onlinePaymentsEnabledFrom', () => {
+  it('is off when absent, blank or "false" and on only for "true"', () => {
+    for (const value of [undefined, '', 'false']) {
+      const parsed = parseServerEnv({ ONLINE_PAYMENTS_ENABLED: value })
+      expect(parsed.success && onlinePaymentsEnabledFrom(parsed.data)).toBe(
+        false,
+      )
+    }
+    const on = parseServerEnv({ ONLINE_PAYMENTS_ENABLED: ' true ' })
+    expect(on.success && onlinePaymentsEnabledFrom(on.data)).toBe(true)
+    expect(parseServerEnv({ ONLINE_PAYMENTS_ENABLED: 'yes' }).success).toBe(
+      false,
+    )
   })
 })
 

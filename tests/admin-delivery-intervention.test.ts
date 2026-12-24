@@ -71,6 +71,7 @@ function fakeAdmin({
   raced?: boolean
 } = {}) {
   const updates: Update[] = []
+  const selects: string[] = []
   const admin = {
     from(table: string) {
       if (table === 'courier_profiles') {
@@ -83,7 +84,8 @@ function fakeAdmin({
       }
       if (table !== 'orders') throw new Error(`unexpected table ${table}`)
       return {
-        select: () => {
+        select: (columns: string) => {
+          selects.push(columns)
           const chain = {
             eq: () => chain,
             maybeSingle: async () => ({ data: row, error: null }),
@@ -112,7 +114,7 @@ function fakeAdmin({
       }
     },
   }
-  return { admin, updates }
+  return { admin, updates, selects }
 }
 
 let current: ReturnType<typeof fakeAdmin>
@@ -180,6 +182,33 @@ describe('intervenInDelivery: release', () => {
       shortCode: 'K7P2Q9',
       storeId: 'store-1',
     })
+  })
+
+  it('clears an ordinary ETA but keeps a time the customer chose', async () => {
+    current = fakeAdmin({
+      row: order({ estimated_at: '2026-12-24T17:30:00.123+00:00' }),
+    })
+    await intervene({ action: 'release', orderId: ORDER_ID })
+    expect(current.updates[0]?.payload).toEqual({
+      courier_id: null,
+      estimated_at: null,
+    })
+
+    current = fakeAdmin({
+      row: order({ estimated_at: '2026-12-25T00:30:00+00:00' }),
+    })
+    await intervene({ action: 'release', orderId: ORDER_ID })
+    expect(current.updates).toEqual([
+      {
+        payload: { courier_id: null },
+        filters: [
+          ['eq', 'id', ORDER_ID],
+          ['eq', 'status', 'ready'],
+          ['eq', 'courier_id', OLD_COURIER],
+        ],
+      },
+    ])
+    expect(current.selects[0]).toMatch(/estimated_at/)
   })
 
   it('refuses an order already on its way', async () => {

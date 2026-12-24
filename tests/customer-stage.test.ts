@@ -20,6 +20,19 @@ function delivery(
 }
 
 describe('customerStage', () => {
+  // Only a Cerquita courier's delivery has a code.
+  it('mentions the code only when a courier carries the order', () => {
+    const arriving = { status: 'picked_up', estimated_at: NOW.toISOString() }
+    const text = (courier_id: string | null) =>
+      customerStage(
+        delivery({ ...arriving, courier_id } as Partial<CustomerStageInput>),
+        null,
+        NOW,
+      ).description
+    expect(text('c1')).toMatch(/Ten a mano tu código/)
+    expect(text(null)).not.toMatch(/código/)
+  })
+
   it('walks a delivery through the eight stages the customer sees', () => {
     const keys = [
       customerStage(delivery(), null, NOW).key,

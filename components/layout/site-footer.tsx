@@ -3,7 +3,6 @@ import {
   KeyRoundIcon,
   MapPinIcon,
   MessageCircleIcon,
-  ShieldCheckIcon,
 } from 'lucide-react'
 import Link from 'next/link'
 import { CookiePreferencesButton } from '@/components/legal/cookie-banner'
@@ -52,8 +51,7 @@ const LEGAL_LINKS = [
 
 const TRUST = [
   { icon: BadgeCheckIcon, label: 'Comercios verificados' },
-  { icon: ShieldCheckIcon, label: 'Pagos protegidos' },
-  { icon: KeyRoundIcon, label: 'Entrega con código' },
+  { icon: KeyRoundIcon, label: 'Código con domiciliarios de Cerquita' },
 ] as const
 
 /**

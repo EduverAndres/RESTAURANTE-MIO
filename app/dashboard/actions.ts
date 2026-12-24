@@ -91,8 +91,8 @@ export async function updateOrderStatus(
     }
   }
 
-  // The merchant is trusted to close a delivery without the customer code
-  // (a lost phone, a courier who left); the order records that it was them.
+  // The customer code only binds Cerquita couriers. The merchant may close any
+  // delivery on its way without it; the order records that it was them.
   const patch: Database['public']['Tables']['orders']['Update'] = { status: to }
   if (to === 'delivered' && order.type === 'delivery') {
     patch.delivery_confirmed_by = 'merchant'
