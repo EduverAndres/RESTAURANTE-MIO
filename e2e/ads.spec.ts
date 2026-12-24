@@ -7,7 +7,7 @@ import { expect, loginAs, test, type SeedRole } from './fixtures'
 // "Patrocinado" and the click lands on the store. The admin ends it at the
 // end (and clears leftovers at the start), so the run is repeatable: a store
 // holds one campaign per placement and dates. Relies on the seed's
-// la-parrilla-del-norte, owned by owner1@tienda.app.
+// la-parrilla-del-norte, owned by owner1@cerquita.online.
 
 const STORE = 'La Parrilla del Norte'
 const SLUG = 'la-parrilla-del-norte'

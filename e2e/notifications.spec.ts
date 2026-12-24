@@ -6,7 +6,7 @@ import { expect, loginAs, test, type SeedRole } from './fixtures'
 // reloaded: the restaurant asks for a sponsored spot and the admin's bell
 // rings with it at once (and the admin's list shows the request); the admin
 // approves it and the restaurant's campaign card turns "Al aire" by itself.
-// Relies on the seed's la-parrilla-del-norte, owned by owner1@tienda.app,
+// Relies on the seed's la-parrilla-del-norte, owned by owner1@cerquita.online,
 // and cleans its campaign up at both ends so the run is repeatable.
 
 const STORE = 'La Parrilla del Norte'

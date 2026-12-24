@@ -38,8 +38,8 @@ Todas tienen su rollback en `supabase/rollbacks/`.
    ```
    - Marca como pagadas las liquidaciones negativas que ya se saldaron por
      fuera; si no, se descontarán otra vez.
-   - Si aparecen cuentas `@tienda.app`, **bórralas o cámbiales la contraseña**:
-     son las del seed y su contraseña está publicada en el repositorio.
+   - Si aparecen cuentas `@tienda.app`, ejecuta `npm run test-accounts`: ese
+     dominio es de otra persona y su contraseña anterior fue pública.
 3. **Avisa a los domiciliarios** que deben completar su perfil en
    `/courier/perfil` (vehículo, placa, cédula, vencimiento de licencia y SOAT)
    y esperar la aprobación.

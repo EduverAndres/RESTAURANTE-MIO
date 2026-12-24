@@ -1,0 +1,221 @@
+#!/usr/bin/env bash
+# Despliegue automático: GitHub Actions lo llama por SSH cuando `main` pasa el CI.
+#
+#   bash scripts/deploy-auto.sh setup     una sola vez, a mano, en la instancia
+#
+# Compila en una carpeta aparte, prueba la versión nueva en otro puerto y solo
+# entonces cambia el sitio. Si el cambio falla, vuelve a la versión anterior.
+# La llave de GitHub solo puede ejecutar este archivo, con "<commit> <true|false>".
+set -Eeuo pipefail
+
+APP="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BUILD="${APP}-build"
+LIVE="$APP/.next/standalone"
+PREV="$APP/.next/standalone-prev"
+LOG="${HOME}/cerquita-deploy.log"
+SERVICE="${SERVICE:-tienda}"
+PORT="${PORT:-3000}"
+TRIAL_PORT="${TRIAL_PORT:-3999}"
+ENV_FILES=(.env .env.production .env.local .env.production.local)
+
+# Los registros de Actions son públicos: ahí solo llegan estos mensajes. El
+# detalle (npm, compilación, migraciones) se queda en $LOG.
+# Si GitHub se desconecta, el mensaje se pierde pero el despliegue sigue.
+say() { printf '%s\n' "$*" >&3 || true; printf '==> %s\n' "$*"; }
+fail() { trap - ERR; say "ERROR: $*"; exit 1; }
+
+restart() {
+  if command -v pm2 > /dev/null && pm2 describe "$SERVICE" > /dev/null 2>&1; then
+    pm2 restart "$SERVICE"
+  else
+    sudo -n systemctl restart "$SERVICE"
+  fi
+}
+
+service_exists() {
+  { command -v pm2 > /dev/null && pm2 describe "$SERVICE" > /dev/null 2>&1; } ||
+    systemctl cat "$SERVICE.service" > /dev/null 2>&1
+}
+
+read_site_url() {
+  local file line
+  site_url="${NEXT_PUBLIC_SITE_URL:-}"
+  # De menor a mayor prioridad, como los lee Next.
+  if [ -z "$site_url" ]; then
+    for file in "${ENV_FILES[@]}"; do
+      line=$(grep -hE '^NEXT_PUBLIC_SITE_URL=' "$APP/$file" 2> /dev/null | tail -n 1 | tr -d "\r\"'" || true)
+      [ -z "$line" ] || site_url="${line#*=}"
+    done
+  fi
+  [ -n "$site_url" ] || fail "falta NEXT_PUBLIC_SITE_URL en la instancia."
+  site_host="${site_url#*://}"; site_host="${site_host%%/*}"
+}
+
+# La app redirige a quien llega con otro nombre: se pregunta como lo hace nginx.
+responds() {
+  [ "$(curl -s -m 20 -o /dev/null -w '%{http_code}' -H "Host: $site_host" \
+    -H "X-Forwarded-Proto: ${site_url%%://*}" "http://127.0.0.1:$1$2" || true)" = 200 ]
+}
+
+# Criterios de aceptación: base de datos, inicio e ingreso responden 200.
+healthy() {
+  local path i
+  for ((i = 0; i < 20; i++)); do
+    responds "$1" /api/health && break
+    sleep "${RETRY_SECONDS:-3}"
+  done
+  for path in /api/health / /login; do
+    responds "$1" "$path" || { say "  no respondió bien: $path"; return 1; }
+  done
+}
+
+memory_mb() { awk '/^(MemTotal|SwapTotal)/ {sum += $2} END {print int(sum/1024)}' /proc/meminfo; }
+
+deploy() {
+  local sha="$1" migrate="$2" new_migrations pending db_url db_note="" file heap
+  # Si se corta la conexión con GitHub, el despliegue termina igual.
+  trap '' PIPE HUP
+  trap 'say "ERROR: falló el paso anterior. El detalle está en $LOG, en la instancia."' ERR
+  exec 9> "$APP/.next/deploy.lock"
+  flock -n 9 || fail "ya hay un despliegue en curso."
+
+  cd "$APP"
+  service_exists || fail "no existe el servicio $SERVICE."
+  read_site_url
+  git diff --quiet HEAD || fail "hay archivos cambiados a mano en la instancia (git status)."
+  git fetch --quiet origin main
+  git merge-base --is-ancestor "$sha" origin/main || fail "ese commit no está en main."
+  if [ "$(git rev-parse HEAD)" != "$sha" ] && git merge-base --is-ancestor "$sha" HEAD; then
+    say "Ya hay una versión más nueva en línea. No hay nada que hacer."
+    return
+  fi
+  git merge-base --is-ancestor HEAD "$sha" || fail "la instancia tiene commits que no están en main."
+
+  say "1/4 Compilando ${sha:0:7} aparte del sitio"
+  [ ! -f /swapfile-build ] || sudo -n swapon /swapfile-build 2> /dev/null || true
+  heap=$(($(memory_mb) * 3 / 4))
+  ((heap <= 3072)) || heap=3072
+  [ -e "$BUILD/.git" ] || { git worktree prune; git worktree add --detach "$BUILD" "$sha"; }
+  git -C "$BUILD" checkout --force --detach "$sha"
+  for file in "${ENV_FILES[@]}"; do
+    rm -f "${BUILD:?}/${file:?}"
+    [ ! -f "$APP/$file" ] || cp -p "$APP/$file" "$BUILD/$file"
+  done
+  cd "$BUILD"
+  npm ci
+  # Se le pregunta a la base: el código de la instancia puede traer cambios que
+  # nunca se aplicaron.
+  db_url="${SUPABASE_DB_URL:-$(grep '^SUPABASE_DB_URL=' .env.local 2> /dev/null | tail -n 1 | cut -d= -f2- | tr -d "\r\"'" || true)}"
+  pending=$(node node_modules/supabase/dist/supabase.js db push --dry-run --yes --db-url "$db_url" 2>&1) || { printf '%s\n' "$pending"; fail "no pude comparar la base de datos. Revisa SUPABASE_DB_URL en el .env.local de la instancia y que no falten en supabase/migrations archivos ya aplicados."; }
+  printf '%s\n' "$pending"
+  new_migrations=$(grep -oE '[0-9]{14}_[A-Za-z0-9_-]+\.sql' <<< "$pending" | sort -u || true)
+  [ -n "$new_migrations" ] || grep -qE 'up to date|"upToDate":true' <<< "$pending" || fail "no entendí la respuesta de la base de datos."
+  if [ -n "$new_migrations" ] && [ "$migrate" != true ]; then
+    say "Hay cambios de la base de datos sin aplicar y necesitan tu aprobación:"
+    say "$new_migrations"
+    fail "confirma que hay un respaldo y ejecuta Actions → CI → Run workflow con la casilla marcada."
+  fi
+  rm -rf "${BUILD:?}/.next/standalone"
+  NODE_OPTIONS="--max-old-space-size=$heap" npm run build
+  cp -r public .next/standalone/
+  cp -r .next/static .next/standalone/.next/
+  for file in "${ENV_FILES[@]}"; do
+    [ ! -f "$file" ] || install -m 600 "$file" ".next/standalone/$file"
+  done
+
+  if [ -n "$new_migrations" ]; then
+    say "2/4 Aplicando los cambios de la base de datos"
+    npm run db:push
+    db_note=" Los cambios de la base de datos sí quedaron aplicados."
+  else
+    say "2/4 Sin cambios en la base de datos"
+  fi
+
+  say "3/4 Probando la versión nueva sin tocar el sitio"
+  PORT="$TRIAL_PORT" HOSTNAME=127.0.0.1 node .next/standalone/server.js 3>&- 9>&- &
+  trial=$!
+  trap 'kill "$trial" 2> /dev/null || true' EXIT
+  if ! healthy "$TRIAL_PORT" || ! kill -0 "$trial"; then
+    fail "la versión nueva no pasó las pruebas. El sitio sigue con la anterior.$db_note"
+  fi
+  kill "$trial"; wait "$trial" || true
+
+  say "4/4 Cambiando el sitio"
+  cd "$APP"
+  rm -rf "${APP:?}/.next/standalone-prev"
+  mv "$LIVE" "$PREV"
+  mv "$BUILD/.next/standalone" "$LIVE"
+  if ! { restart 3>&- 9>&- && healthy "$PORT"; }; then
+    rm -rf "${APP:?}/.next/standalone"
+    mv "$PREV" "$LIVE"
+    restart 3>&- 9>&- || true
+    healthy "$PORT" || fail "la versión nueva falló y la anterior tampoco responde. Revisa el servidor YA.$db_note"
+    fail "la versión nueva falló. El sitio volvió a la anterior.$db_note"
+  fi
+  git merge --ff-only "$sha"
+  say "Listo: ${sha:0:7} está en línea."
+}
+
+setup() {
+  local key ip auth="$HOME/.ssh/authorized_keys"
+  exec 3>&1
+  for tool in node npm git curl flock ssh-keygen; do
+    command -v "$tool" > /dev/null || { echo "ERROR: falta $tool."; exit 1; }
+  done
+  service_exists || { echo "ERROR: no encontré el servicio '$SERVICE'. Míralo con 'pm2 list' y repite con SERVICE=<nombre>."; exit 1; }
+  [ -f "$LIVE/server.js" ] || { echo "ERROR: no encontré $LIVE/server.js. Despliega una vez con scripts/deploy-lightsail.sh."; exit 1; }
+  curl -s -o /dev/null -m 10 "http://127.0.0.1:$PORT/api/health" || { echo "ERROR: nada responde en el puerto $PORT. Repite con PORT=<puerto>."; exit 1; }
+  git -C "$APP" diff --quiet HEAD || { echo "ERROR: hay archivos cambiados a mano (git status)."; exit 1; }
+  [[ "$APP$PATH" != *[[:space:]\"]* ]] || { echo "ERROR: la ruta del proyecto o el PATH tienen espacios."; exit 1; }
+  grep -q '^SUPABASE_DB_URL=.' "$APP/.env.local" 2> /dev/null || { echo "ERROR: falta SUPABASE_DB_URL en .env.local (Supabase → Connect)."; exit 1; }
+  read_site_url
+  if (($(memory_mb) < 3500)) && [ ! -f /swapfile-build ]; then
+    echo "Creando 2 GB de memoria de apoyo para compilar (/swapfile-build)..."
+    sudo fallocate -l 2G /swapfile-build
+    sudo chmod 600 /swapfile-build
+    sudo mkswap /swapfile-build > /dev/null
+  fi
+
+  key="$(mktemp -d)"
+  ssh-keygen -q -t ed25519 -N '' -C cerquita-deploy -f "$key/id"
+  mkdir -p -m 700 "$HOME/.ssh"
+  touch "$auth"; chmod 600 "$auth"
+  cp -p "$auth" "$auth.bak"
+  # La llave nueva reemplaza la anterior; las demás llaves no se tocan.
+  { grep -v ' cerquita-deploy$' "$auth.bak" || true
+    echo "restrict,command=\"PATH=$PATH SERVICE=$SERVICE PORT=$PORT bash $APP/scripts/deploy-auto.sh\" $(cat "$key/id.pub")"
+  } > "$auth"
+  ip=$(curl -s -m 5 https://checkip.amazonaws.com | tr -d '[:space:]')
+
+  cat << TXT
+
+Listo. En GitHub → Settings → Secrets and variables → Actions:
+
+  Pestaña Variables:
+    DEPLOY_HOST      $(whoami)@$ip
+    DEPLOY_HOST_KEY  $ip $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)
+    HEALTH_URL       $site_url
+
+  Pestaña Secrets, con el nombre DEPLOY_SSH_KEY, todo este bloque.
+  No lo compartas con nadie ni lo pegues en un chat:
+
+$(cat "$key/id")
+
+TXT
+  rm -rf "${key:?}"
+}
+
+main() {
+  # Por SSH siempre llega una orden: la llave de GitHub no puede pedir `setup`.
+  if [ "${1:-}" = setup ] && [ -z "${SSH_ORIGINAL_COMMAND:-}" ]; then
+    setup
+    return
+  fi
+  [[ "${SSH_ORIGINAL_COMMAND:-}" =~ ^([0-9a-f]{40})\ (true|false)$ ]] ||
+    { echo "Uso: bash scripts/deploy-auto.sh setup"; exit 2; }
+  exec 3>&1 > "$LOG" 2>&1
+  deploy "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+}
+
+# En una sola línea: el despliegue actualiza este mismo archivo mientras corre.
+main "$@"; exit

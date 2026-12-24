@@ -1,5 +1,6 @@
 -- Tienda seed data. Safe to re-run: every insert uses fixed UUIDs and
--- "on conflict do nothing". Password for every seeded user: Tienda123!
+-- "on conflict do nothing". Seeded users get an unknown random
+-- password: set real ones with `npm run test-accounts`.
 --
 -- UUID namespaces (first group):
 --   1... auth users / profiles   2... stores          3... menu categories
@@ -24,7 +25,7 @@ select
   'authenticated',
   'authenticated',
   u.email,
-  extensions.crypt('Tienda123!', extensions.gen_salt('bf')),
+  extensions.crypt(gen_random_uuid()::text, extensions.gen_salt('bf')),
   now(),
   '{"provider":"email","providers":["email"]}'::jsonb,
   jsonb_build_object('role', u.role, 'full_name', u.full_name, 'phone', u.phone),
@@ -34,18 +35,18 @@ select
   false
 from (
   values
-    ('10000000-0000-4000-8000-000000000001', 'admin@tienda.app',    'admin',    'Administrador Tienda', '+573000000001'),
-    ('10000000-0000-4000-8000-000000000011', 'owner1@tienda.app',   'merchant', 'Mauricio Restrepo',    '+573100000011'),
-    ('10000000-0000-4000-8000-000000000012', 'owner2@tienda.app',   'merchant', 'Daniela Torres',       '+573100000012'),
-    ('10000000-0000-4000-8000-000000000013', 'owner3@tienda.app',   'merchant', 'Camila Herrera',       '+573100000013'),
-    ('10000000-0000-4000-8000-000000000014', 'owner4@tienda.app',   'merchant', 'Kenji Morales',        '+573100000014'),
-    ('10000000-0000-4000-8000-000000000015', 'owner5@tienda.app',   'merchant', 'Giulia Rossi',         '+573100000015'),
-    ('10000000-0000-4000-8000-000000000016', 'owner6@tienda.app',   'merchant', 'Andrés Cardona',       '+573100000016'),
-    ('10000000-0000-4000-8000-000000000021', 'cliente1@tienda.app', 'customer', 'Laura Gómez',          '+573200000021'),
-    ('10000000-0000-4000-8000-000000000022', 'cliente2@tienda.app', 'customer', 'Santiago Pérez',       '+573200000022'),
-    ('10000000-0000-4000-8000-000000000023', 'cliente3@tienda.app', 'customer', 'Valentina Ruiz',       '+573200000023'),
-    ('10000000-0000-4000-8000-000000000031', 'courier1@tienda.app', 'courier',  'Jhon Martínez',        '+573300000031'),
-    ('10000000-0000-4000-8000-000000000032', 'courier2@tienda.app', 'courier',  'Carlos Ospina',        '+573300000032')
+    ('10000000-0000-4000-8000-000000000001', 'admin@cerquita.online',    'admin',    'Administrador Tienda', '+573000000001'),
+    ('10000000-0000-4000-8000-000000000011', 'owner1@cerquita.online',   'merchant', 'Mauricio Restrepo',    '+573100000011'),
+    ('10000000-0000-4000-8000-000000000012', 'owner2@cerquita.online',   'merchant', 'Daniela Torres',       '+573100000012'),
+    ('10000000-0000-4000-8000-000000000013', 'owner3@cerquita.online',   'merchant', 'Camila Herrera',       '+573100000013'),
+    ('10000000-0000-4000-8000-000000000014', 'owner4@cerquita.online',   'merchant', 'Kenji Morales',        '+573100000014'),
+    ('10000000-0000-4000-8000-000000000015', 'owner5@cerquita.online',   'merchant', 'Giulia Rossi',         '+573100000015'),
+    ('10000000-0000-4000-8000-000000000016', 'owner6@cerquita.online',   'merchant', 'Andrés Cardona',       '+573100000016'),
+    ('10000000-0000-4000-8000-000000000021', 'cliente1@cerquita.online', 'customer', 'Laura Gómez',          '+573200000021'),
+    ('10000000-0000-4000-8000-000000000022', 'cliente2@cerquita.online', 'customer', 'Santiago Pérez',       '+573200000022'),
+    ('10000000-0000-4000-8000-000000000023', 'cliente3@cerquita.online', 'customer', 'Valentina Ruiz',       '+573200000023'),
+    ('10000000-0000-4000-8000-000000000031', 'courier1@cerquita.online', 'courier',  'Jhon Martínez',        '+573300000031'),
+    ('10000000-0000-4000-8000-000000000032', 'courier2@cerquita.online', 'courier',  'Carlos Ospina',        '+573300000032')
 ) as u (id, email, role, full_name, phone)
 on conflict (id) do nothing;
 
@@ -62,7 +63,7 @@ select
   now(),
   now()
 from auth.users u
-where u.email like '%@tienda.app'
+where u.email like '%@cerquita.online'
 on conflict (provider_id, provider) do nothing;
 
 -- Make sure roles match even if the profiles existed before this seed ran.
@@ -598,8 +599,8 @@ on conflict (store_id) do nothing;
 
 -- ---------------------------------------------------------------------------
 -- Company accounts: one company waiting for approval, signed up by
--- cliente2@tienda.app (its admin). e2e/corporate.spec.ts approves it, invites
--- cliente3@tienda.app, pays an order with the company account and, at the
+-- cliente2@cerquita.online (its admin). e2e/corporate.spec.ts approves it, invites
+-- cliente3@cerquita.online, pays an order with the company account and, at the
 -- end, removes the employee and suspends the company again so the run can be
 -- repeated ("Reactivar" approves a suspended company the same way).
 -- NIT 900.123.456-8: the check digit is the DIAN one (nit_check_digit).
