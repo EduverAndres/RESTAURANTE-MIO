@@ -13,6 +13,7 @@ import {
   useGeolocationPublisher,
   type GeolocationPublisherState,
 } from '@/components/courier/use-geolocation-publisher'
+import { useWakeLock } from '@/hooks/use-wake-lock'
 
 /**
  * The courier's "En línea" switch, owned by the courier layout so it
@@ -62,41 +63,6 @@ function writeStored(online: boolean) {
   } catch {
     // Private mode: the switch still works, it just does not survive a reload.
   }
-}
-
-/**
- * Keeps the screen awake while the courier is online, where the browser
- * allows it: a phone that locks mid-ride stops the GPS. Re-acquired when
- * the tab comes back, since the browser releases it on hide.
- */
-function useWakeLock(active: boolean) {
-  useEffect(() => {
-    if (!active || !('wakeLock' in navigator)) return
-    let sentinel: WakeLockSentinel | null = null
-    let cancelled = false
-
-    async function acquire() {
-      try {
-        sentinel = await navigator.wakeLock.request('screen')
-        if (cancelled) void sentinel.release()
-      } catch {
-        // Battery saver or an unsupported browser: the GPS still runs while
-        // the screen is on.
-      }
-    }
-
-    function onVisible() {
-      if (document.visibilityState === 'visible') void acquire()
-    }
-
-    void acquire()
-    document.addEventListener('visibilitychange', onVisible)
-    return () => {
-      cancelled = true
-      document.removeEventListener('visibilitychange', onVisible)
-      void sentinel?.release().catch(() => {})
-    }
-  }, [active])
 }
 
 export function CourierPresenceProvider({

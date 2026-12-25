@@ -9,7 +9,9 @@ import { HistorySection } from '@/components/dashboard/orders/history-section'
 import {
   useRealtimeChannel,
   useRealtimeRefresh,
+  useRealtimeStatus,
 } from '@/components/providers/realtime-provider'
+import { useWakeLock } from '@/hooks/use-wake-lock'
 import { KANBAN_SHORTCUT_HINT } from '@/lib/a11y/kanban-shortcuts'
 import {
   KANBAN_COLUMNS,
@@ -26,6 +28,8 @@ interface OrderBoardProps {
 }
 
 const CLOCK_TICK_MS = 30_000
+/** How often the board re-reads itself while realtime is down. */
+const OFFLINE_REFRESH_MS = 30_000
 
 /**
  * One sentence for every move, whoever made it.
@@ -60,6 +64,8 @@ export function OrderBoard({ storeId, initial }: OrderBoardProps) {
   const router = useRouter()
   const now = useNow()
   const refresh = useRealtimeRefresh()
+  // The board lives on a counter tablet: a sleeping screen shows no orders.
+  useWakeLock(true)
   const [orders, setOrders] = useState(initial)
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -76,32 +82,36 @@ export function OrderBoard({ storeId, initial }: OrderBoardProps) {
 
   useEffect(() => setOrders(initial), [initial])
 
+  const connected = useRealtimeStatus() === 'connected'
+  useEffect(() => {
+    if (connected) return
+    const timer = setInterval(refresh, OFFLINE_REFRESH_MS)
+    return () => clearInterval(timer)
+  }, [connected, refresh])
+
   useRealtimeChannel({
     name: `store-orders-${storeId}`,
     table: 'orders',
     event: '*',
     filter: `store_id=eq.${storeId}`,
     onEvent: (payload) => {
-      if (payload.eventType === 'INSERT') {
-        const inserted = payload.new as unknown as Order
-        if (inserted.status === 'pending') {
-          playSoundEvent('new_order')
-          toast(`Nuevo pedido #${inserted.short_code}`, {
-            description: 'Acéptalo desde la columna Nuevos.',
-          })
-          setAnnouncement(
-            `Nuevo pedido ${inserted.short_code} en la columna Nuevos.`,
-          )
-        }
-      } else if (payload.eventType === 'UPDATE') {
+      // A new order is announced by NewOrderAlert, on every page of the
+      // panel; the board only has to show the card.
+      if (payload.eventType === 'UPDATE') {
         const updated = payload.new as unknown as Order
         // Only a remote move sounds (a courier picking up, a cancellation).
         // The merchant's own transitions are applied optimistically, so by
         // the time their echo arrives the local status already matches.
+        // `accepted` stays silent: only the restaurant accepts, and its tone
+        // is the one that means "new order".
         const previous = ordersRef.current.find(
           (order) => order.id === updated.id,
         )?.status
-        if (previous && previous !== updated.status) {
+        if (
+          previous &&
+          previous !== updated.status &&
+          updated.status !== 'accepted'
+        ) {
           playSoundEvent(updated.status)
         }
         // A courier claiming the order changes no status: announce it, so
