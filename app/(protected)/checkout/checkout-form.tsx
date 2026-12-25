@@ -8,6 +8,7 @@ import { PaymentStep } from './payment-step'
 import { STEPS, type Step } from './steps'
 import { useCheckout } from './use-checkout'
 import { AddressFormDialog } from '@/components/address/address-form'
+import { OrderSending } from '@/components/orders/order-sending'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -47,11 +48,7 @@ export function CheckoutForm({
 
   if (checkout.placed) {
     return (
-      <EmptyState
-        illustration="bag"
-        title="Enviando tu pedido…"
-        description="Un momento, no cierres esta página."
-      />
+      <OrderSending {...checkout.placed} onReturn={checkout.forgetPlaced} />
     )
   }
 

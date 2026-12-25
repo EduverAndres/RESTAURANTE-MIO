@@ -1,11 +1,17 @@
-import 'server-only';
+import 'server-only'
 
-import { serverEnv, mercadopagoConfigured } from '@/lib/env.server';
-import { absoluteUrl } from '@/lib/site-url';
-import { logger } from '@/lib/log/logger';
-import type { PaymentProvider, PaymentResult, CreatePaymentInput } from '@/lib/payments/types';
+import { serverEnv, mercadopagoConfigured } from '@/lib/env.server'
+import { absoluteUrl } from '@/lib/site-url'
+import { logger } from '@/lib/log/logger'
+import type {
+  PaymentProvider,
+  PaymentResult,
+  CreatePaymentInput,
+} from '@/lib/payments/types'
 
-const MP_API = 'https://api.mercadopago.com';
+const MP_API = 'https://api.mercadopago.com'
+/** Creating the payment page; well under ATTEMPT_MAX_MS in lib/orders/sent-order. */
+const PREFERENCE_TIMEOUT_MS = 10_000
 
 export const mercadopagoProvider: PaymentProvider = {
   method: 'mercadopago',
@@ -13,18 +19,21 @@ export const mercadopagoProvider: PaymentProvider = {
   description: 'Pago con tarjeta, dinero en cuenta o PSE via Mercado Pago',
 
   isAvailable() {
-    return mercadopagoConfigured();
+    return mercadopagoConfigured()
   },
 
   async createPayment(input: CreatePaymentInput): Promise<PaymentResult> {
-    const { MERCADOPAGO_ACCESS_TOKEN: token, MERCADOPAGO_PUBLIC_KEY: publicKey } = serverEnv;
+    const {
+      MERCADOPAGO_ACCESS_TOKEN: token,
+      MERCADOPAGO_PUBLIC_KEY: publicKey,
+    } = serverEnv
     if (!token || !publicKey) {
-      logger.error('mercadopago.not_configured', { orderId: input.orderId });
+      logger.error('mercadopago.not_configured', { orderId: input.orderId })
       return {
         status: 'failed',
         reference: input.shortCode,
         message: 'Mercado Pago no configurado',
-      };
+      }
     }
 
     const preference = {
@@ -47,49 +56,67 @@ export const mercadopagoProvider: PaymentProvider = {
       external_reference: input.shortCode,
       notification_url: absoluteUrl('/api/webhooks/mercadopago'),
       expires: false,
-    };
-
-    const resp = await fetch(`${MP_API}/checkout/preferences`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(preference),
-    });
-
-    if (!resp.ok) {
-      const txt = await resp.text();
-      logger.error('mercadopago.create_preference_failed', { status: resp.status, txt });
-      return {
-        status: 'failed',
-        reference: input.shortCode,
-        message: 'No se pudo crear la preferencia de pago',
-      };
     }
 
-    const data = await resp.json();
-    return {
-      status: 'pending',
+    const failed: PaymentResult = {
+      status: 'failed',
       reference: input.shortCode,
-      redirectUrl: data.init_point,
-    };
+      message: 'No pudimos abrir la página de pago. Inténtalo de nuevo.',
+    }
+    try {
+      const resp = await fetch(`${MP_API}/checkout/preferences`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(preference),
+        signal: AbortSignal.timeout(PREFERENCE_TIMEOUT_MS),
+      })
+
+      if (!resp.ok) {
+        const txt = await resp.text()
+        logger.error('mercadopago.create_preference_failed', {
+          status: resp.status,
+          txt,
+        })
+        return failed
+      }
+
+      const data = await resp.json()
+      return {
+        status: 'pending',
+        reference: input.shortCode,
+        redirectUrl: data.init_point,
+      }
+    } catch (error) {
+      logger.error('mercadopago.unreachable', { orderId: input.orderId }, error)
+      return failed
+    }
   },
 
   async verifyPayment(paymentId: string): Promise<PaymentResult> {
-    const { MERCADOPAGO_ACCESS_TOKEN: token } = serverEnv;
+    const { MERCADOPAGO_ACCESS_TOKEN: token } = serverEnv
     if (!token) {
-      return { status: 'pending', reference: paymentId, message: 'MP no configurado' };
+      return {
+        status: 'pending',
+        reference: paymentId,
+        message: 'MP no configurado',
+      }
     }
 
     const resp = await fetch(`${MP_API}/v1/payments/${paymentId}`, {
       headers: { Authorization: `Bearer ${token}` },
-    });
+    })
     if (!resp.ok) {
-      return { status: 'pending', reference: paymentId, message: 'No se pudo verificar el pago' };
+      return {
+        status: 'pending',
+        reference: paymentId,
+        message: 'No se pudo verificar el pago',
+      }
     }
 
-    const data = await resp.json();
+    const data = await resp.json()
     const map: Record<string, PaymentResult['status']> = {
       approved: 'paid',
       pending: 'pending',
@@ -98,7 +125,7 @@ export const mercadopagoProvider: PaymentProvider = {
       cancelled: 'failed',
       refunded: 'refunded',
       charged_back: 'failed',
-    };
+    }
     return {
       status: map[data.status] ?? 'pending',
       reference: data.external_reference ?? paymentId,
@@ -107,6 +134,6 @@ export const mercadopagoProvider: PaymentProvider = {
         typeof data.transaction_amount === 'number'
           ? Math.round(data.transaction_amount * 100)
           : undefined,
-    };
+    }
   },
-};
+}

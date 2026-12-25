@@ -6,6 +6,11 @@ import { colombianMobileSchema } from '@/lib/validations/auth'
 // Prices are never accepted from the client: only product ids, option value
 // ids and quantities travel, and the server re-prices from the database.
 
+/** Becomes orders.id, so sending the same order twice writes it once. */
+export const orderIdSchema = z.uuid(
+  'No pudimos preparar el pedido. Recarga la página.',
+)
+
 export const cartItemSchema = z.object({
   productId: z.uuid('Producto inválido.'),
   quantity: z.number().int().min(1).max(50),
@@ -34,8 +39,7 @@ export const SCHEDULE_KINDS = ['asap', 'scheduled'] as const
 
 export const checkoutSchema = z
   .object({
-    /** Becomes orders.id, so sending the same order twice writes it once. */
-    orderId: z.uuid('No pudimos preparar el pedido. Recarga la página.'),
+    orderId: orderIdSchema,
     storeId: z.uuid(),
     type: z.enum(CHECKOUT_TYPES, {
       error: 'Elige cómo quieres recibir el pedido.',

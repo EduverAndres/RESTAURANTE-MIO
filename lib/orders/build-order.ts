@@ -195,16 +195,24 @@ export function orderItemRows(
 }
 
 export const PAYMENT_REJECTED_ERROR = 'El pago fue rechazado.'
+export const ATTEMPT_CLOSED_ERROR =
+  'Ese intento ya se cerró. Confirma otra vez para crear un pedido nuevo.'
 
 /** Outcome of recording a payment; `message` is customer-facing Spanish. */
 export type PaymentRecord =
-  | { failed: true; message: string }
-  | { failed: false }
+  | { failed: true; message: string; unrecorded?: true }
+  | {
+      failed: false
+      /** The write failed: `payment_ref` may still be empty. */
+      unrecorded?: true
+    }
 
 /**
  * Writes the gateway outcome on the order with the service role (RLS only
  * lets customers cancel). A failed payment cancels the order; any other
- * status is stored as-is. The transition is checked against the order's
+ * status is stored as-is. An order cancelled meanwhile (a retry closes an
+ * attempt that takes too long) takes no payment and counts as failed, so the
+ * caller stops there. The transition is checked against the order's
  * current payment status first: a forbidden move (e.g. a late webhook
  * declaring `failed` after the order is already `paid`) is logged and
  * skipped, never applied. Database errors are logged, never thrown, so the
@@ -232,16 +240,34 @@ export async function recordPaymentResult(
 
   const failed = payment.status === 'failed'
   const patch: OrderUpdate = failed
-    ? { status: 'cancelled', payment_status: 'failed', payment_ref: payment.reference }
+    ? {
+        status: 'cancelled',
+        payment_status: 'failed',
+        payment_ref: payment.reference,
+      }
     : { payment_status: payment.status, payment_ref: payment.reference }
-  const { error } = await admin.from('orders').update(patch).eq('id', orderId)
+  const { data: written, error } = await admin
+    .from('orders')
+    .update(patch)
+    .eq('id', orderId)
+    .neq('status', 'cancelled')
+    .select('id')
   if (error) {
     console.error(
-      failed ? 'Failed to cancel order after payment failure' : 'Failed to record payment',
+      failed
+        ? 'Failed to cancel order after payment failure'
+        : 'Failed to record payment',
       error,
     )
   }
-  return failed
-    ? { failed: true, message: payment.message ?? PAYMENT_REJECTED_ERROR }
+  if (failed)
+    return {
+      failed: true,
+      message: payment.message ?? PAYMENT_REJECTED_ERROR,
+      ...(error && { unrecorded: true }),
+    }
+  if (error) return { failed: false, unrecorded: true }
+  return written.length === 0
+    ? { failed: true, message: ATTEMPT_CLOSED_ERROR }
     : { failed: false }
 }

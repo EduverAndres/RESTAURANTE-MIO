@@ -24,8 +24,19 @@ interface CartActions {
   setQuantity: (key: string, quantity: number) => void
   remove: (key: string) => void
   clear: () => void
-  /** The id this cart is ordered with: the same one until the cart is new. */
-  claimOrderId: () => string
+  /**
+   * The id this cart is ordered with: the same one until the cart is new.
+   * `changed` when an earlier attempt sent something else with it, so the
+   * order found under it may not be the one asked for now. `refused` forgets
+   * this request: nothing of it was written.
+   */
+  claimOrderId: (request: string) => {
+    orderId: string
+    changed: boolean
+    refused: () => void
+  }
+  /** The next confirmation is another order. */
+  dropOrderId: () => void
   /** Tags the cart with the table the visitor scanned (null to leave it). */
   setTable: (store: CartStoreRef, table: CartTable | null) => void
   /** UI state: the slide-over cart panel. */
@@ -52,11 +63,15 @@ export const useCartStore = create<CartStore>()(
         set((state) => setItemQuantity(state, key, quantity)),
       remove: (key) => set((state) => removeItem(state, key)),
       clear: () => set({ ...EMPTY_CART }),
-      claimOrderId: () => {
-        const orderId = get().orderId ?? newOrderId()
-        set({ orderId })
-        return orderId
+      claimOrderId: (request) => {
+        const { orderId: earlier, sentRequest } = get()
+        // An id alone (an older cart) is unchanged: never invite to pay twice.
+        const changed = sentRequest !== undefined && sentRequest !== request
+        const orderId = earlier ?? newOrderId()
+        set({ orderId, sentRequest: changed ? '' : request })
+        return { orderId, changed, refused: () => set({ sentRequest }) }
       },
+      dropOrderId: () => set({ orderId: undefined, sentRequest: undefined }),
       // A table page passes the table without a time: this is a new tag.
       setTable: (store, table) =>
         set((state) =>
@@ -80,6 +95,7 @@ export const useCartStore = create<CartStore>()(
         table: state.table ?? null,
         items: state.items,
         orderId: state.orderId,
+        sentRequest: state.sentRequest,
       }),
       // A table tag older than TABLE_CONTEXT_TTL_MS is dropped on load.
       merge: (persisted, current) => {

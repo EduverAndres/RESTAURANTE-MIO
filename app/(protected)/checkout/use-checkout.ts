@@ -17,6 +17,7 @@ import {
   type Schedule,
   type Step,
 } from './steps'
+import { EARLIER_ORDER_FOUND, ORDER_UNCONFIRMED } from '@/lib/cart'
 import {
   corporateCheckoutIssue,
   type CorporateCheckoutOption,
@@ -95,8 +96,12 @@ export function useCheckout({
   const [notes, setNotes] = useState('')
   const [corporateReference, setCorporateReference] = useState('')
   const [step, setStep] = useState<Step>('entrega')
-  /** The order exists and its page is loading; the cart is already empty. */
-  const [placed, setPlaced] = useState(false)
+  /** Where the order that now exists is about to open. */
+  const [placed, setPlaced] = useState<{
+    href: string
+    paying: boolean
+    earlier?: boolean
+  } | null>(null)
   const [pending, startTransition] = useTransition()
   const [perks, setPerks] = useState<CheckoutPerks>({
     loyalty: null,
@@ -337,8 +342,7 @@ export function useCheckout({
       toast.error(error)
       return
     }
-    const payload: CheckoutInput = {
-      orderId: cart.claimOrderId(),
+    const request: Omit<CheckoutInput, 'orderId'> = {
       storeId: resolvedStore.id,
       type,
       addressId: type === 'delivery' ? addressId : null,
@@ -359,19 +363,21 @@ export function useCheckout({
         notes: item.notes,
       })),
     }
+    const { orderId, changed, refused } = cart.claimOrderId(
+      JSON.stringify(request),
+    )
     startTransition(async () => {
-      const result = await placeOrder(payload).catch(() => null)
+      const result = await placeOrder({ ...request, orderId }).catch(() => null)
       if (!result) {
         // It may have been placed: the cart keeps its id, so trying again
         // finds that order instead of making another.
-        toast.error(
-          'No pudimos confirmar si tu pedido quedó registrado. Revisa tu conexión y vuelve a confirmar: no se creará dos veces.',
-        )
+        toast.error(ORDER_UNCONFIRMED)
         return
       }
       if (!result.ok) {
         toast.error(result.error)
-        if (result.idSpent) useCartStore.setState({ orderId: undefined })
+        if (result.idSpent) cart.dropOrderId()
+        else if (!result.unconfirmed) refused()
         if (
           result.field === 'addressId' ||
           result.field === 'phone' ||
@@ -381,9 +387,24 @@ export function useCheckout({
         if (result.field === 'paymentMethod') setStep('pago')
         return
       }
+      const orderPath = `/orders/${result.orderId}`
+      if (result.repeated && (changed || result.idSpent)) {
+        cart.dropOrderId()
+        if (result.redirectUrl) {
+          setPlaced({ href: result.redirectUrl, paying: true, earlier: true })
+          return
+        }
+        toast.info(EARLIER_ORDER_FOUND, { duration: 12_000 })
+        setPlaced({ href: orderPath, paying: false })
+        router.push(orderPath)
+        return
+      }
       preferences.setPaymentMethod(paymentMethod)
       preferences.setTipPercent(tipPercent)
-      setPlaced(true)
+      setPlaced({
+        href: result.redirectUrl ?? orderPath,
+        paying: result.redirectUrl !== undefined,
+      })
       cart.clear()
       toast.success(
         result.repeated
@@ -391,17 +412,13 @@ export function useCheckout({
           : '¡Pedido enviado! El restaurante lo confirmará en breve.',
       )
       if (result.redirectUrl) {
-        // Going back from the gateway restores this page as it was left.
-        window.addEventListener('pageshow', () => setPlaced(false), {
-          once: true,
-        })
         // Gateway checkout page: a full navigation, not a client route.
         window.location.assign(result.redirectUrl)
         return
       }
       // The tracking page plays the confirmation; this is the handoff.
       markOrderJustPlaced(result.orderId)
-      router.push(`/orders/${result.orderId}`)
+      router.push(orderPath)
     })
   }
 
@@ -422,6 +439,7 @@ export function useCheckout({
     store: resolvedStore,
     storeFailed: store === 'failed',
     placed,
+    forgetPlaced: () => setPlaced(null),
     retryStore,
     cart,
     pending,

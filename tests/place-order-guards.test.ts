@@ -80,6 +80,8 @@ function from(table: string) {
       earlierAttempt ||= table === 'orders' && key === 'customer_id'
       return chain
     },
+    neq: () => chain,
+    match: () => chain,
     in: () => chain,
     insert: (values: Record<string, unknown>) => {
       if (table === 'orders') inserted.push(values)
@@ -123,7 +125,7 @@ function order(overrides: Partial<CheckoutInput> = {}) {
 function tableOrder(paymentMethod: 'cash' | 'wompi' = 'cash') {
   return placeTableOrder(
     { slug: 'arepa', token: 'tok' },
-    { guestName: 'Ana', paymentMethod, items },
+    { orderId: crypto.randomUUID(), guestName: 'Ana', paymentMethod, items },
   )
 }
 /** Thursday 24 December 2026 at that Bogotá time. */

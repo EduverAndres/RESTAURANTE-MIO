@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { cartItemSchema } from '@/lib/validations/checkout'
+import { cartItemSchema, orderIdSchema } from '@/lib/validations/checkout'
 
 // Shared by the table checkout form (client) and placeTableOrder (server).
 // The table itself is never part of the payload: the server resolves it from
@@ -28,6 +28,7 @@ export const TABLE_PAYMENT_LABELS: Record<
 }
 
 export const tableOrderSchema = z.object({
+  orderId: orderIdSchema,
   guestName: z
     .string()
     .trim()

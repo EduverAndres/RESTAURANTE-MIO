@@ -1,25 +1,39 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { placeOrder } from '@/app/(protected)/checkout/actions'
+import { placeTableOrder } from '@/app/(public)/t/[slug]/mesa/[token]/actions'
 import { ORDER_CREATE_POLICY } from '@/lib/rate-limit/policy'
+import { wompiProvider } from '@/lib/payments/wompi/provider'
 import type { CheckoutInput } from '@/lib/validations/checkout'
 
 vi.mock('server-only', () => ({}))
-vi.mock('next/server', () => ({ after: () => {} }))
+vi.mock('next/server', () => ({ after: (callback: () => void) => callback() }))
+vi.mock('next/cache', () => ({ revalidatePath: () => {} }))
+const remembered = vi.hoisted(() => vi.fn())
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers(),
+  cookies: async () => ({ get: () => undefined, set: remembered }),
+}))
+vi.mock('@/lib/http/secure-cookie', () => ({
+  secureCookieFlag: async () => false,
+}))
+vi.mock('@/lib/tables/server', () => ({
+  fetchTableByToken: async () => ({
+    store: tables.stores[0],
+    table: { id: 't1', number: tableNumber, token: 'tok' },
+  }),
+}))
 vi.mock('@/lib/env', () => ({
   APP_NAME: 'Cerquita',
   env: { NEXT_PUBLIC_SITE_URL: 'https://cerquita.test' },
 }))
-vi.mock('@/lib/push/send', () => ({ sendPushToStoreOwner: async () => {} }))
+const notifyStore = vi.hoisted(() => vi.fn(async () => {}))
+vi.mock('@/lib/push/send', () => ({ sendPushToStoreOwner: notifyStore }))
 vi.mock('@/lib/companies/server', () => ({
   fetchMyCorporateBudget: async () => null,
 }))
 vi.mock('@/lib/orders/discounts-server', () => ({
-  resolveDiscounts: async () => ({
-    ok: true,
-    merchantDiscount: 0,
-    platformDiscount: 0,
-  }),
+  resolveDiscounts: async () => ({ ok: true, ...discounts }),
 }))
 vi.mock('@/lib/env.server', () => ({
   serverEnv: { WOMPI_PUBLIC_KEY: 'pub_test_x', WOMPI_INTEGRITY_SECRET: 's' },
@@ -39,8 +53,13 @@ type Row = Record<string, unknown>
 let tables: Record<string, Row[]>
 /** `table.operation` that answers with a database error. */
 let failing: Set<string>
-let userId: string
+/** Runs just before `table.operation`: what somebody else did meanwhile. */
+let meanwhile: Record<string, () => void>
+let discounts: Row
+let userId: string | null
+let tableNumber: number
 let hits: Map<string, number>
+let windowOpened: number
 
 /** A small in-memory database: filters, primary key and cascade are real. */
 function from(table: string) {
@@ -48,6 +67,7 @@ function from(table: string) {
   let operation = 'select'
   let payload: Row | Row[] = {}
   function run(): { data: Row[] | null; error: Row | null } {
+    meanwhile[`${table}.${operation}`]?.()
     if (failing.has(`${table}.${operation}`))
       return { data: null, error: { code: 'XX000', message: 'boom' } }
     const matching = () =>
@@ -101,6 +121,14 @@ function from(table: string) {
       return chain
     },
     is: (key: string, value: unknown) => chain.eq(key, value),
+    match: (values: Row) => {
+      Object.entries(values).forEach(([key, value]) => chain.eq(key, value))
+      return chain
+    },
+    neq: (key: string, value: unknown) => {
+      filters.push((row) => row[key] !== value)
+      return chain
+    },
     in: (key: string, values: unknown[]) => {
       filters.push((row) => values.includes(row[key]))
       return chain
@@ -113,7 +141,9 @@ function from(table: string) {
 }
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
-    auth: { getUser: async () => ({ data: { user: { id: userId } } }) },
+    auth: {
+      getUser: async () => ({ data: { user: userId ? { id: userId } : null } }),
+    },
     from,
   }),
 }))
@@ -127,7 +157,7 @@ vi.mock('@/lib/supabase/admin', () => ({
         data: [
           {
             hit_count: hits.get(key),
-            window_start: new Date().toISOString(),
+            window_start: new Date(windowOpened).toISOString(),
           },
         ],
         error: null,
@@ -152,8 +182,14 @@ const delivery = (phone?: string) =>
 beforeEach(() => {
   vi.useRealTimers()
   vi.spyOn(console, 'error').mockImplementation(() => {})
+  notifyStore.mockClear()
+  remembered.mockClear()
   failing = new Set()
+  meanwhile = {}
+  discounts = { merchantDiscount: 0, platformDiscount: 0 }
+  tableNumber = 4
   hits = new Map()
+  windowOpened = Date.now()
   userId = 'u1'
   tables = {
     stores: [
@@ -193,6 +229,7 @@ beforeEach(() => {
     ],
     orders: [],
     order_items: [],
+    customer_credits: [{ id: 'credit-1', used_order_id: null }],
   }
 })
 
@@ -321,15 +358,24 @@ describe('one order per attempt', () => {
     })
   })
 
-  it.each(['cancelled', 'delivered'])(
-    'asks for a new id once the order under it is %s',
-    async (status) => {
-      await order()
-      tables.orders[0].status = status
-      expect(await order()).toMatchObject({ ok: false, idSpent: true })
-      expect(tables.orders).toHaveLength(1)
-    },
-  )
+  it('asks for a new id once the order under it is cancelled', async () => {
+    await order()
+    tables.orders[0].status = 'cancelled'
+    expect(await order()).toMatchObject({ ok: false, idSpent: true })
+    expect(tables.orders).toHaveLength(1)
+  })
+
+  it('leads to an order that was already delivered, and spends its id', async () => {
+    await order()
+    tables.orders[0].status = 'delivered'
+    expect(await order()).toEqual({
+      ok: true,
+      orderId: ORDER_ID,
+      repeated: true,
+      idSpent: true,
+    })
+    expect(tables.orders).toHaveLength(1)
+  })
 
   it('writes nothing when it cannot tell whether the id was used', async () => {
     failing.add('orders.select')
@@ -337,6 +383,187 @@ describe('one order per attempt', () => {
     expect(result).toMatchObject({ ok: false })
     expect(result).not.toHaveProperty('idSpent')
     expect(tables.orders).toEqual([])
+  })
+})
+
+describe('an attempt that ends after somebody closed its order', () => {
+  it('stops: no payment on it, no redirect, no notice to the store', async () => {
+    meanwhile['order_items.insert'] = () => {
+      tables.orders[0].status = 'cancelled'
+    }
+    for (const paymentMethod of ['cash', 'wompi'] as const) {
+      tables.orders = []
+      const result = await order({ paymentMethod })
+      expect(result).toMatchObject({ ok: false, idSpent: true })
+      expect(result).not.toHaveProperty('redirectUrl')
+      expect(tables.orders[0]).toMatchObject({
+        status: 'cancelled',
+        payment_ref: null,
+      })
+    }
+    expect(notifyStore).not.toHaveBeenCalled()
+  })
+
+  it('goes on when the restaurant was quick to accept it', async () => {
+    meanwhile['order_items.insert'] = () => {
+      tables.orders[0].status = 'accepted'
+    }
+    expect(await order()).toMatchObject({ ok: true })
+    expect(tables.orders[0]).toMatchObject({
+      status: 'accepted',
+      payment_ref: 'cash_K0',
+    })
+  })
+
+  it('never announces an order whose payment could not be recorded', async () => {
+    failing.add('orders.update')
+    const result = await order()
+    expect(result).toMatchObject({ ok: false })
+    expect(result).not.toHaveProperty('idSpent')
+    expect(notifyStore).not.toHaveBeenCalled()
+  })
+
+  it('leaves the announcing to the retry that finds the order', async () => {
+    // The write arrived; only its answer did not.
+    meanwhile['orders.update'] = () => {
+      tables.orders[0].payment_ref = 'cash_K0'
+    }
+    failing.add('orders.update')
+    expect(await order()).toMatchObject({ ok: false, unconfirmed: true })
+    expect(await order()).toMatchObject({ ok: true, repeated: true })
+    expect(notifyStore).toHaveBeenCalledTimes(1)
+  })
+
+  it('announces a finished one, and a late retry leaves it alone', async () => {
+    await order()
+    expect(notifyStore).toHaveBeenCalledTimes(1)
+    tables.orders[0].created_at = new Date(Date.now() - 61_000).toISOString()
+    expect(await order()).toMatchObject({ ok: true, repeated: true })
+    expect(tables.orders[0].status).toBe('pending')
+  })
+})
+
+describe('a referral credit claimed by an attempt that died', () => {
+  beforeEach(async () => {
+    discounts = {
+      merchantDiscount: 0,
+      platformDiscount: 5000,
+      creditId: 'credit-1',
+    }
+    meanwhile['orders.update'] = () => {
+      throw new Error('process killed')
+    }
+    await expect(order()).rejects.toThrow('process killed')
+    expect(tables.customer_credits[0].used_order_id).toBe(ORDER_ID)
+    meanwhile = {}
+    tables.orders[0].created_at = new Date(Date.now() - 61_000).toISOString()
+  })
+
+  it('comes back when the half-written order is cancelled', async () => {
+    expect(await order()).toMatchObject({ ok: false, idSpent: true })
+    expect(tables.customer_credits[0].used_order_id).toBeNull()
+  })
+
+  it('comes back too when somebody cancelled that order first', async () => {
+    tables.orders[0].status = 'cancelled'
+    expect(await order()).toMatchObject({ ok: false, idSpent: true })
+    expect(tables.customer_credits[0].used_order_id).toBeNull()
+  })
+
+  it('comes back from an attempt that was only slow', async () => {
+    tables.orders = []
+    tables.customer_credits[0].used_order_id = null
+    meanwhile['order_items.insert'] = () => {
+      tables.orders[0].status = 'cancelled'
+    }
+    expect(await order()).toMatchObject({ ok: false, idSpent: true })
+    expect(tables.customer_credits[0].used_order_id).toBeNull()
+  })
+
+  it('stays put, and the failure is logged, when it could not be', async () => {
+    failing.add('orders.update')
+    const result = await order()
+    expect(result).toMatchObject({ ok: false })
+    expect(result).not.toHaveProperty('idSpent')
+    expect(console.error).toHaveBeenCalledWith(
+      'Failed to cancel an unfinished order',
+      expect.objectContaining({ message: 'boom' }),
+    )
+    expect(tables.customer_credits[0].used_order_id).toBe(ORDER_ID)
+  })
+})
+
+it('keeps the credit with an order that could not be cancelled', async () => {
+  discounts = { merchantDiscount: 0, platformDiscount: 1, creditId: 'credit-1' }
+  vi.spyOn(wompiProvider, 'createPayment').mockImplementationOnce(async () => {
+    failing.add('orders.update')
+    return { status: 'failed', reference: 'r' }
+  })
+  expect(await order({ paymentMethod: 'wompi' })).not.toHaveProperty('idSpent')
+  expect(tables.customer_credits[0].used_order_id).toBe(ORDER_ID)
+})
+
+describe('one order per attempt at a table', () => {
+  const tableOrder = (orderId = ORDER_ID) =>
+    placeTableOrder(
+      { slug: 'arepa', token: 'tok' },
+      {
+        orderId,
+        guestName: 'Ana',
+        paymentMethod: 'cash',
+        items: [{ productId: PRODUCT_ID, quantity: 1 }],
+      },
+    )
+  beforeEach(() => {
+    userId = null
+  })
+
+  it('answers a guest who repeats it with the first order', async () => {
+    expect(await tableOrder()).toMatchObject({ ok: true })
+    remembered.mockClear()
+    expect(await tableOrder()).toMatchObject({
+      ok: true,
+      repeated: true,
+    })
+    // The lost answer also carried the cookie that lets a guest open it.
+    expect(remembered).toHaveBeenCalledTimes(1)
+    expect(tables.orders).toHaveLength(1)
+    expect(tables.order_items).toHaveLength(1)
+  })
+
+  it('gives nothing to somebody who only has its link', async () => {
+    await tableOrder()
+    const id = String(tables.orders[0].id)
+    remembered.mockClear()
+    expect(await tableOrder(id)).not.toHaveProperty('repeated')
+    expect(String(remembered.mock.calls)).not.toContain(id)
+  })
+
+  it.each([
+    ['another table', () => void (tableNumber = 5)],
+    ['a signed-in customer', () => void (userId = 'u2')],
+  ])('does not hand it over to %s', async (_, change) => {
+    await tableOrder()
+    remembered.mockClear()
+    change()
+    expect(await tableOrder()).toMatchObject({ ok: false, idSpent: true })
+    expect(remembered).not.toHaveBeenCalled()
+    expect(tables.orders).toHaveLength(1)
+  })
+
+  it('does not hand a customer order over to a guest', async () => {
+    userId = 'u2'
+    await tableOrder()
+    userId = null
+    expect(await tableOrder()).toMatchObject({ ok: false, idSpent: true })
+  })
+
+  it('stops when its order was cancelled meanwhile', async () => {
+    meanwhile['order_items.insert'] = () => {
+      tables.orders[0].status = 'cancelled'
+    }
+    expect(await tableOrder()).toMatchObject({ ok: false, idSpent: true })
+    expect(notifyStore).not.toHaveBeenCalled()
   })
 })
 
@@ -355,6 +582,15 @@ describe('the order limit of an account', () => {
 
     userId = 'u2'
     expect(await order({ orderId: OTHER_ID })).toMatchObject({ ok: true })
+  })
+
+  it('says one minute in the singular', async () => {
+    windowOpened = Date.now() - (ORDER_CREATE_POLICY.windowSeconds - 30) * 1000
+    for (let index = 0; index < ORDER_CREATE_POLICY.limit; index += 1)
+      await order({ orderId: crypto.randomUUID() })
+    expect(await order({ orderId: OTHER_ID })).toMatchObject({
+      error: expect.stringMatching(/en 1 minuto\.$/),
+    })
   })
 
   it('does not count a retry of the same order or a refused form', async () => {

@@ -15,7 +15,11 @@ const push = vi.fn()
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push, refresh: () => {} }),
 }))
-const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }))
+const toast = vi.hoisted(() => ({
+  error: vi.fn(),
+  success: vi.fn(),
+  info: vi.fn(),
+}))
 vi.mock('sonner', () => ({ toast }))
 vi.mock('@/components/address/address-form', () => ({
   AddressFormDialog: () => null,
@@ -89,6 +93,7 @@ beforeEach(() => {
   push.mockClear()
   toast.error.mockClear()
   toast.success.mockClear()
+  toast.info.mockClear()
   useCartStore.getState().clear()
   addToCart()
 })
@@ -176,7 +181,13 @@ describe('after a successful order', () => {
     observer.disconnect()
 
     expect(useCartStore.getState().items).toEqual([])
+    // Their phone and notes do not stay behind on a shared device.
+    expect(localStorage.getItem('tienda-cart')).not.toContain('3001234567')
     expect(screen.getByRole('status')).toHaveTextContent(SENDING)
+    expect(screen.getByRole('link', { name: 'Ver mi pedido' })).toHaveAttribute(
+      'href',
+      '/orders/order-1',
+    )
     expect(seen.filter((text) => /vacío/.test(text))).toEqual([])
   })
 
@@ -190,6 +201,10 @@ describe('after a successful order', () => {
     await confirm()
     expect(screen.getByRole('status')).toHaveTextContent(SENDING)
     // The browser restores the page exactly as it was left.
+    expect(screen.getByRole('link', { name: 'Ir al pago' })).toHaveAttribute(
+      'href',
+      '#pago',
+    )
     act(() => void window.dispatchEvent(new Event('pageshow')))
     expect(screen.queryByText(SENDING)).toBeNull()
   })
@@ -246,11 +261,111 @@ describe('the id of an order', () => {
     expect(useCartStore.getState().orderId).toBeUndefined()
 
     addToCart()
-    const id = useCartStore.getState().claimOrderId()
+    const { orderId } = useCartStore.getState().claimOrderId('a')
     addToCart()
-    expect(useCartStore.getState().claimOrderId()).toBe(id)
+    expect(useCartStore.getState().claimOrderId('b').orderId).toBe(orderId)
     addToCart('store-2')
     expect(useCartStore.getState().orderId).toBeUndefined()
+  })
+
+  const REPEATED = { ok: true, orderId: 'order-1', repeated: true }
+  const LOST = () => Promise.reject(new Error('offline'))
+  /** They are shown that order, told so, and can still order the rest. */
+  const expectKept = async (sent: string) => {
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/orders/order-1'))
+    expect(toast.info).toHaveBeenCalledWith(
+      expect.stringMatching(/carrito sigue guardado/),
+      expect.anything(),
+    )
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(useCartStore.getState().items).toHaveLength(1)
+    // Nothing to tap twice while the order opens.
+    expect(
+      screen.queryByRole('button', { name: 'Confirmar pedido' }),
+    ).toBeNull()
+    expect(useCartStore.getState().claimOrderId('x').orderId).not.toBe(sent)
+  }
+
+  it.each([
+    ['the cart', () => addToCart()],
+    [
+      'the way to receive it',
+      () => fireEvent.click(screen.getByRole('radio', { name: /Recoger/ })),
+    ],
+    [
+      'the phone',
+      () =>
+        fireEvent.change(screen.getByLabelText('Celular'), {
+          target: { value: '3009999999' },
+        }),
+    ],
+  ])(
+    'keeps the cart when %s changed after a lost answer',
+    async (_, change) => {
+      placeOrder.mockImplementationOnce(LOST).mockResolvedValue(REPEATED)
+      renderCheckout()
+      await confirm()
+      act(() => void change())
+      await confirm()
+      expect(sentId(1)).toBe(sentId(0))
+      await expectKept(sentId(0))
+    },
+  )
+
+  it('stays careful when the change was lost too: either one may be the order', async () => {
+    placeOrder
+      .mockImplementationOnce(LOST)
+      .mockImplementationOnce(LOST)
+      .mockResolvedValue(REPEATED)
+    renderCheckout()
+    await confirm()
+    act(() => addToCart())
+    await confirm()
+    await confirm()
+    await expectKept(sentId(0))
+  })
+
+  it('places a changed cart normally when the first one never arrived', async () => {
+    placeOrder.mockImplementationOnce(LOST)
+    renderCheckout()
+    await confirm()
+    act(() => addToCart())
+    await confirm()
+    expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/enviado/))
+    expect(useCartStore.getState().items).toEqual([])
+  })
+
+  it('leads to the payment of the earlier order when it is unpaid', async () => {
+    placeOrder
+      .mockImplementationOnce(LOST)
+      .mockResolvedValue({ ...REPEATED, redirectUrl: '#pago' })
+    renderCheckout()
+    await confirm()
+    act(() => addToCart())
+    await confirm()
+    expect(screen.getByRole('status')).toHaveTextContent(/sin pagar.*distinto/)
+    const link = screen.getByRole('link', { name: 'Ir al pago' })
+    expect(link).toHaveAttribute('href', '#pago')
+    expect(useCartStore.getState().items).toHaveLength(1)
+  })
+
+  it.each([
+    [{ ok: false, error: 'Cerrado' }, 0],
+    [{ ok: false, error: 'x', unconfirmed: true }, 1],
+  ])('after %j an edited cart is kept %d times', async (refusal, kept) => {
+    placeOrder.mockResolvedValueOnce(refusal).mockResolvedValue(REPEATED)
+    renderCheckout()
+    await confirm()
+    act(() => addToCart())
+    await confirm()
+    expect(useCartStore.getState().items).toHaveLength(kept)
+  })
+
+  it('keeps the cart when the order it finds was already delivered', async () => {
+    placeOrder.mockResolvedValue({ ...REPEATED, idSpent: true })
+    renderCheckout()
+    await confirm()
+    await expectKept(sentId(0))
   })
 
   it('says the order was already registered instead of celebrating a new one', async () => {

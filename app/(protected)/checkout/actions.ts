@@ -10,7 +10,6 @@ import {
 import { CORPORATE_REJECTION_MESSAGES } from '@/lib/companies/vocabulary'
 import { estimateEtaMinutes, haversineKm, isWithinRadius } from '@/lib/geo'
 import {
-  PAYMENT_REJECTED_ERROR,
   buildOrderTotals,
   fetchCatalogue,
   orderItemRows,
@@ -30,6 +29,11 @@ import type { CouponRule, CouponUsage } from '@/lib/discounts'
 import { logger } from '@/lib/log/logger'
 import { getPaymentProvider, type CreatePaymentInput } from '@/lib/payments'
 import { orderEta } from '@/lib/orders/schedule'
+import {
+  answerForSentOrder,
+  releaseCredit,
+  type OrderAttemptResult,
+} from '@/lib/orders/sent-order'
 import { paymentSettled } from '@/lib/orders/transitions'
 import { newOrderMessage } from '@/lib/push/messages'
 import { sendPushToStoreOwner } from '@/lib/push/send'
@@ -187,27 +191,8 @@ export async function checkCoupon(
   }
 }
 
-export type PlaceOrderResult =
-  | {
-      ok: true
-      orderId: string
-      redirectUrl?: string
-      /** An earlier attempt had already created this order. */
-      repeated?: true
-    }
-  | {
-      ok: false
-      error: string
-      field?: string
-      /** Nothing can be ordered under this id any more: retry with a new one. */
-      idSpent?: true
-    }
-
 const TRY_AGAIN =
   'No pudimos procesar el pedido en este momento. Inténtalo de nuevo.'
-
-/** Longer than any attempt takes: past it, nobody is still writing the order. */
-const ATTEMPT_MAX_MS = 60_000
 
 function paymentInput(
   order: { id: string; short_code: string },
@@ -229,83 +214,12 @@ function paymentInput(
 }
 
 /**
- * The answer for an id this customer already sent, or null when none of
- * their orders has it. Somebody else's order is null too: the insert then
- * fails on the taken id without a word about whose it is.
- */
-async function answerForSentOrder(
-  admin: ReturnType<typeof createAdminClient>,
-  orderId: string,
-  user: User,
-): Promise<PlaceOrderResult | null> {
-  const { data: order, error } = await admin
-    .from('orders')
-    .select(
-      'id, short_code, status, total, payment_method, payment_status, payment_ref, created_at',
-    )
-    .eq('id', orderId)
-    .eq('customer_id', user.id)
-    .maybeSingle()
-  if (error) {
-    console.error('Failed to look up a sent order', error)
-    return { ok: false, error: TRY_AGAIN }
-  }
-  if (!order) return null
-
-  let closed = order.status === 'cancelled' || order.status === 'delivered'
-  // The payment reference is the last thing an attempt writes. Without it the
-  // items or the discount may be missing, so the order is never passed off as
-  // the one the customer confirmed.
-  if (order.status === 'pending' && order.payment_ref === null) {
-    if (Date.now() - Date.parse(order.created_at) > ATTEMPT_MAX_MS) {
-      const { data: cancelled } = await admin
-        .from('orders')
-        .update({ status: 'cancelled' })
-        .eq('id', order.id)
-        .eq('status', 'pending')
-        .is('payment_ref', null)
-        .select('id')
-      closed = Boolean(cancelled?.length)
-    }
-    if (!closed)
-      return {
-        ok: false,
-        error:
-          'Todavía estamos registrando tu pedido. Espera un minuto y vuelve a confirmar: no se creará dos veces.',
-      }
-  }
-  if (closed)
-    return {
-      ok: false,
-      error:
-        'Tu intento anterior ya se cerró. Confirma otra vez para crear un pedido nuevo.',
-      idSpent: true,
-    }
-
-  // The payment page may be what the lost answer was carrying.
-  const payment =
-    order.payment_status === 'pending'
-      ? await getPaymentProvider(order.payment_method)?.createPayment(
-          paymentInput(order, Number(order.total), user),
-        )
-      : undefined
-  if (payment?.status === 'failed')
-    return { ok: false, error: payment.message ?? PAYMENT_REJECTED_ERROR }
-  return {
-    ok: true,
-    orderId: order.id,
-    redirectUrl: payment?.redirectUrl,
-    repeated: true,
-  }
-}
-
-/**
  * Creates an order from the client's cart. Prices, fees and availability are
  * re-derived from the database; the client only sends ids and quantities.
  */
 export async function placeOrder(
   input: CheckoutInput,
-): Promise<PlaceOrderResult> {
+): Promise<OrderAttemptResult> {
   const parsed = checkoutSchema.safeParse(input)
   if (!parsed.success) {
     const issue = parsed.error.issues[0]
@@ -336,7 +250,14 @@ export async function placeOrder(
 
   // First of all: a store that closed since, or a dish that ran out, does not
   // undo an order that is already placed.
-  const sent = await answerForSentOrder(admin, values.orderId, user)
+  const answerIfSent = () =>
+    answerForSentOrder(
+      admin,
+      values.orderId,
+      { customerId: user.id },
+      (sentOrder, amount) => paymentInput(sentOrder, amount, user),
+    )
+  const sent = await answerIfSent()
   if (sent) return sent
 
   // A company account pays only for an active member of a company: read
@@ -483,9 +404,10 @@ export async function placeOrder(
   ])
   if (!limit.allowed) {
     logger.warn('order.rate_limited', { userId: user.id })
+    const minutes = Math.ceil(limit.retryAfterSeconds / 60)
     return {
       ok: false,
-      error: `Hiciste muchos pedidos en poco tiempo. Vuelve a intentarlo en ${Math.ceil(limit.retryAfterSeconds / 60)} minutos.`,
+      error: `Hiciste muchos pedidos en poco tiempo. Vuelve a intentarlo en ${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}.`,
     }
   }
 
@@ -541,9 +463,7 @@ export async function placeOrder(
     // Unique violation: the id is taken, by a tap that arrived with this one
     // or by an order that is not theirs.
     const taken = orderError?.code === '23505'
-    const twin = taken
-      ? await answerForSentOrder(admin, values.orderId, user)
-      : null
+    const twin = taken ? await answerIfSent() : null
     if (twin) return twin
     console.error('Failed to create order', orderError)
     return {
@@ -628,13 +548,19 @@ export async function placeOrder(
 
   const recorded = await recordPaymentResult(admin, order.id, payment)
   if (recorded.failed) {
+    // If the cancelling write failed the order is alive: a retry closes it.
+    const closed = !recorded.unrecorded
+    if (closed) await releaseCredit(admin, order.id)
     return {
       ok: false,
       error: recorded.message,
       field: 'paymentMethod',
-      idSpent: true,
+      ...(closed && { idSpent: true }),
     }
   }
+  // Nobody has been told about it yet, and a retry finds out how it ended.
+  if (recorded.unrecorded)
+    return { ok: false, error: TRY_AGAIN, unconfirmed: true }
 
   // The restaurant hears about the order once nobody has to wait on the
   // payment: now for cash, corporate and other settled payments; an online
