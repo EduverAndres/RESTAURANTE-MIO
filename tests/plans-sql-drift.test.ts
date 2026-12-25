@@ -74,12 +74,12 @@ describe('the SQL mirror of billableDays', () => {
 const PLANS_SQL = fileURLToPath(
   new URL(
     // The latest migration that defines public.compute_order_totals.
-    '../supabase/migrations/20261105000300_discounts_loyalty_referrals.sql',
+    '../supabase/migrations/20261225000100_frozen_commission.sql',
     import.meta.url,
   ),
 )
 
-describe('compute_order_totals (20261105000300)', () => {
+describe('compute_order_totals (20261225000100)', () => {
   it('embeds the fee rule verbatim', () => {
     const sql = readFileSync(PLANS_SQL, 'utf8').replace(/\r\n/g, '\n')
     for (const [name, rule] of Object.entries(planSqlBlocks())) {
