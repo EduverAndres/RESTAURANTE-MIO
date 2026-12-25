@@ -38,16 +38,13 @@ import {
   type BoardOrder,
   type DeliveryStageInfo,
 } from '@/lib/orders/kanban'
+import { orderTypeLine } from '@/lib/orders/new-order-alert'
 import {
   boardClockStart,
   scheduledLabel,
   scheduledTime,
 } from '@/lib/orders/schedule'
-import {
-  ORDER_TYPE_LABELS,
-  nextMerchantActions,
-  type MerchantAction,
-} from '@/lib/orders/status'
+import { nextMerchantActions, type MerchantAction } from '@/lib/orders/status'
 import { paymentSettled } from '@/lib/orders/transitions'
 import { normalizePhone } from '@/lib/orders/whatsapp'
 import { cn } from '@/lib/utils'
@@ -180,10 +177,7 @@ export function OrderCard({
           </p>
           <div className="flex flex-wrap items-center gap-1">
             <Badge variant="outline" className="rounded-pill text-xs">
-              {ORDER_TYPE_LABELS[order.type]}
-              {order.type === 'table' && order.table_number
-                ? ` ${order.table_number}`
-                : ''}
+              {orderTypeLine(order)}
             </Badge>
             {tone === 'fresh' ? null : (
               <Badge

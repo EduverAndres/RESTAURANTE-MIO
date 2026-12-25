@@ -4,6 +4,7 @@ import {
   CalendarClockIcon,
   LoaderCircleIcon,
   StickyNoteIcon,
+  TriangleAlertIcon,
   Volume2Icon,
   WifiOffIcon,
 } from 'lucide-react'
@@ -16,7 +17,7 @@ import {
   useSyncExternalStore,
 } from 'react'
 import { toast } from 'sonner'
-import { fetchPendingOrders, updateOrderStatus } from '@/app/dashboard/actions'
+import { updateOrderStatus } from '@/app/dashboard/actions'
 import { useReturnFocus } from '@/components/a11y/use-return-focus'
 import { CancelOrderDialogContent } from '@/components/dashboard/orders/cancel-order-dialog'
 import { useNow } from '@/components/map/use-now'
@@ -42,6 +43,7 @@ import {
   spokenOrder,
   waitingLabel,
 } from '@/lib/orders/new-order-alert'
+import { ownAnswers } from '@/lib/orders/own-answers'
 import { scheduledLabel, scheduledTime } from '@/lib/orders/schedule'
 import { ORDER_STATUS_LABELS } from '@/lib/orders/status'
 import {
@@ -56,6 +58,9 @@ import type { Order } from '@/types/app'
 
 /** Realtime is the fast path; this read is the one that cannot be missed. */
 const POLL_MS = 30_000
+const READ_TIMEOUT_MS = 10_000
+/** An answer slower than this stops holding the screen. */
+const SLOW_ANSWER_MS = 15_000
 const RING_MS = 10_000
 /** Changing page reopens channels; only a longer gap is worth a notice. */
 const OFFLINE_GRACE_MS = 5_000
@@ -73,39 +78,69 @@ const TOAST_POSITION = 'top-center'
 
 type Answer = 'accepted' | 'cancelled'
 
+/**
+ * How the answer to an order is going. `lost` is an answer whose result never
+ * came: it may have been applied, so only the same one can be sent again.
+ */
+interface Reply {
+  to: Answer
+  state: 'sending' | 'slow' | 'refused' | 'lost'
+  error?: string
+}
+
+/** Why the last read brought no orders. */
+type Problem = 'session' | 'network' | 'server'
+
 const never = () => () => {}
 
 /** The store's unanswered orders, kept true by realtime and by polling. */
 function usePendingOrders(storeId: string) {
   const [orders, setOrders] = useState<BoardOrder[]>([])
-  const [failed, setFailed] = useState(false)
-  /** The order whose answer is on its way to the server. */
-  const answering = useRef<string | null>(null)
-  /** Answered from here: an older read in flight must not bring it back. */
-  const answered = useRef(new Set<string>())
+  const [problem, setProblem] = useState<Problem | null>(null)
+  const connected = useRealtimeStatus() === 'connected'
+  const connectedRef = useRef(connected)
+  useEffect(() => {
+    connectedRef.current = connected
+  }, [connected])
+  const lastRead = useRef(0)
 
   const remove = useCallback((orderId: string) => {
     setOrders((current) => current.filter((order) => order.id !== orderId))
   }, [])
 
   const load = useCallback(async () => {
+    const read = ++lastRead.current
+    let found: BoardOrder[] | null = null
+    let failure: Problem | null = null
     try {
-      const result = await fetchPendingOrders(storeId)
-      setFailed(!result.ok)
-      if (!result.ok) return
-      setOrders(
-        result.orders.filter((order) => !answered.current.has(order.id)),
-      )
-    } catch {
-      // Offline: what is on screen stays, and the next round tries again.
-      setFailed(true)
+      const response = await fetch(`/api/pending-orders/${storeId}`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+      })
+      if (response.ok) {
+        found = ((await response.json()) as { orders: BoardOrder[] }).orders
+      } else {
+        failure = [401, 403].includes(response.status) ? 'session' : 'server'
+      }
+    } catch (error) {
+      // `fetch` rejects with a TypeError only when the network fails.
+      failure = error instanceof TypeError ? 'network' : 'server'
     }
+    // Every change starts a read, so an older one may still list an order
+    // that has been answered since.
+    if (read !== lastRead.current) return
+    setProblem(failure)
+    // After a failure what is on screen stays; the next round tries again.
+    if (found) setOrders(found)
   }, [storeId])
 
   useEffect(() => {
     void load()
     const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void load()
+      // Realtime covers a hidden tab; while it is down, only this does.
+      if (!connectedRef.current || document.visibilityState === 'visible') {
+        void load()
+      }
     }, POLL_MS)
     return () => clearInterval(timer)
   }, [load])
@@ -122,12 +157,10 @@ function usePendingOrders(storeId: string) {
         return
       }
       const row = payload.new as Partial<Order>
-      // Not the echo of our own answer: its result decides what happens.
       if (
         payload.eventType === 'UPDATE' &&
         row.id &&
-        row.status !== 'pending' &&
-        row.id !== answering.current
+        row.status !== 'pending'
       ) {
         remove(row.id)
       }
@@ -137,7 +170,7 @@ function usePendingOrders(storeId: string) {
     onResync: () => void load(),
   })
 
-  return { orders, failed, load, remove, answering, answered }
+  return { orders, problem, load, remove }
 }
 
 /** True once realtime has been down for longer than a hiccup. */
@@ -204,15 +237,13 @@ function useOrderSound(queue: readonly BoardOrder[]): boolean {
  * instead of navigating, so whatever the merchant was editing is still there.
  */
 export function NewOrderAlert({ storeId }: { storeId: string }) {
-  const { orders, failed, load, remove, answering, answered } =
-    usePendingOrders(storeId)
+  const { orders, problem, load, remove } = usePendingOrders(storeId)
   const offline = useOffline()
   const now = useNow(orders.length > 0)
   const [snoozedUntil, setSnoozedUntil] = useState<Record<string, number>>({})
   const [shown, setShown] = useState<BoardOrder | null>(null)
-  const [sending, setSending] = useState<Answer | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const shownAt = useRef(0)
+  const [replies, setReplies] = useState<Record<string, Reply>>({})
+  const screen = useRef({ orderId: null as string | null, since: 0 })
   const contentRef = useRef<HTMLDivElement>(null)
 
   const queue = useMemo(
@@ -233,75 +264,122 @@ export function NewOrderAlert({ storeId }: { storeId: string }) {
     if (shown?.id === current?.id) return
     if (
       shown &&
-      !answered.current.has(shown.id) &&
+      !ownAnswers.has(shown.id) &&
       !orders.some((order) => order.id === shown.id)
     ) {
       toast(`El pedido #${shown.short_code} ya no espera respuesta`, {
-        description: 'Se canceló o se respondió desde otro dispositivo.',
+        description: 'Ya se respondió o se canceló.',
         position: TOAST_POSITION,
       })
     }
-    shownAt.current = Date.now()
-    setError(null)
+    screen.current = { orderId: current?.id ?? null, since: Date.now() }
     setShown(current)
-  }, [answered, current, orders, shown])
+  }, [current, orders, shown])
+
+  const reply = current ? replies[current.id] : undefined
+  const waiting = current !== null && ownAnswers.has(current.id)
+  const sending = waiting && reply?.state === 'sending'
+  const message = waiting
+    ? sending
+      ? null
+      : 'Tu respuesta todavía no está confirmada. No la envíes otra vez: puedes salir con “Ver después” y te avisamos cuando llegue el resultado.'
+    : reply?.error
+  const cannotSend = (to: Answer) =>
+    waiting || (reply?.state === 'lost' && reply.to !== to)
 
   async function answer(order: BoardOrder, to: Answer) {
-    if (answering.current) return
-    answering.current = order.id
-    setSending(to)
-    setError(null)
+    if (ownAnswers.has(order.id)) return
+    ownAnswers.set(order.id, to)
+    const note = (state: Reply['state'], error?: string) =>
+      setReplies((all) => ({ ...all, [order.id]: { to, state, error } }))
+    note('sending')
+    const slow = setTimeout(() => note('slow'), SLOW_ANSWER_MS)
+    const fail = (state: 'refused' | 'lost', error: string) => {
+      ownAnswers.delete(order.id)
+      note(state, error)
+      // It needs an answer again, even if it was put off meanwhile.
+      setSnoozedUntil((until) => ({ ...until, [order.id]: 0 }))
+      if (screen.current.orderId !== order.id) {
+        toast.error(`Pedido #${order.short_code}: ${error}`, {
+          position: TOAST_POSITION,
+        })
+      }
+    }
     try {
       const result = await updateOrderStatus(order.id, to)
       if (result.ok) {
-        answered.current.add(order.id)
         remove(order.id)
         toast.success(
           `Pedido #${order.short_code}: ${ORDER_STATUS_LABELS[to]}.`,
           { position: TOAST_POSITION },
         )
       } else {
-        setError(result.error)
+        fail('refused', result.error)
       }
     } catch {
-      setError(
-        'No pudimos enviar tu respuesta. Revisa tu conexión e inténtalo de nuevo.',
-      )
+      fail('lost', 'No pudimos confirmar tu respuesta. Envíala otra vez.')
     } finally {
-      answering.current = null
-      setSending(null)
+      clearTimeout(slow)
     }
     // After a refusal the order may already be gone; the read tells.
     void load()
   }
 
   function snooze(order: BoardOrder) {
-    if (answering.current) return
+    if (sending) return
     setSnoozedUntil((until) => ({
       ...until,
       [order.id]: Date.now() + SNOOZE_MS,
     }))
   }
 
-  const strayTap = () => Date.now() - shownAt.current < STRAY_TAP_MS
+  const strayTap = () => Date.now() - screen.current.since < STRAY_TAP_MS
   const scheduled = current ? scheduledTime(current) : null
+  // Another tab: the page behind may hold work nobody has saved yet.
+  const sessionEnded = (
+    <span>
+      <strong>Tu sesión terminó.</strong> Los pedidos nuevos no te llegan hasta
+      que vuelvas a entrar.{' '}
+      <a
+        href="/login?next=/dashboard"
+        target="_blank"
+        rel="noopener"
+        className="font-semibold underline underline-offset-4"
+      >
+        Iniciar sesión (se abre en otra pestaña)
+      </a>
+    </span>
+  )
+  const NoticeIcon =
+    problem === 'session' || problem === 'server'
+      ? TriangleAlertIcon
+      : WifiOffIcon
 
   return (
     <>
       {/* Always mounted: a live region has to exist before it changes. */}
       <div role="status" className="sticky top-20 z-20">
-        {offline || failed ? (
+        {offline || problem ? (
           <p className="rounded-card bg-card border-destructive/60 shadow-1 mb-4 flex items-start gap-2 border p-3 text-sm">
-            <WifiOffIcon
+            <NoticeIcon
               aria-hidden="true"
               className="text-destructive mt-0.5 size-4 shrink-0"
             />
-            <span>
-              <strong>Sin conexión en vivo.</strong> Reintentando…{' '}
-              {failed
-                ? 'Revisa tu internet: puede haber pedidos que todavía no ves.'
-                : 'Mientras tanto revisamos los pedidos cada 30 segundos.'}
-            </span>
+            {problem === 'session' ? (
+              sessionEnded
+            ) : problem === 'server' ? (
+              <span>
+                <strong>No pudimos consultar los pedidos.</strong> Reintentando…
+                Puede haber pedidos que todavía no ves.
+              </span>
+            ) : (
+              <span>
+                <strong>Sin conexión en vivo.</strong> Reintentando…{' '}
+                {problem === 'network'
+                  ? 'Revisa tu internet: puede haber pedidos que todavía no ves.'
+                  : `Mientras tanto revisamos los pedidos cada ${POLL_MS / 1000} segundos.`}
+              </span>
+            )}
           </p>
         ) : null}
       </div>
@@ -310,7 +388,7 @@ export function NewOrderAlert({ storeId }: { storeId: string }) {
         <Dialog
           open
           onOpenChange={(open) => {
-            if (!open) snooze(current)
+            if (!open && !strayTap()) snooze(current)
           }}
         >
           <DialogContent
@@ -406,12 +484,16 @@ export function NewOrderAlert({ storeId }: { storeId: string }) {
             </div>
 
             <div className="bg-muted/50 space-y-3 border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8 lg:px-12">
-              {error ? (
+              {/* The notice behind is out of reach while this is open. */}
+              {problem === 'session' ? (
+                <p className="text-lg">{sessionEnded}</p>
+              ) : null}
+              {message ? (
                 <p
                   role="alert"
                   className="text-destructive-on-tint text-lg font-semibold sm:text-xl"
                 >
-                  {error}
+                  {message}
                 </p>
               ) : null}
               {soundBlocked ? (
@@ -428,13 +510,13 @@ export function NewOrderAlert({ storeId }: { storeId: string }) {
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-[2fr_1fr_1fr]">
                 <Button
                   type="button"
-                  disabled={sending !== null}
+                  disabled={cannotSend('accepted')}
                   className="rounded-pill col-span-2 h-auto min-h-16 text-2xl font-bold sm:col-span-1 sm:min-h-20 sm:text-3xl"
                   onClick={() => {
                     if (!strayTap()) void answer(current, 'accepted')
                   }}
                 >
-                  {sending === 'accepted' ? (
+                  {waiting && reply?.to === 'accepted' ? (
                     <LoaderCircleIcon
                       aria-hidden="true"
                       className="size-7 animate-spin"
@@ -447,10 +529,10 @@ export function NewOrderAlert({ storeId }: { storeId: string }) {
                     <Button
                       type="button"
                       variant="outline"
-                      disabled={sending !== null}
+                      disabled={cannotSend('cancelled')}
                       className="rounded-pill text-destructive h-auto min-h-14 text-lg sm:text-xl"
                     >
-                      {sending === 'cancelled' ? (
+                      {waiting && reply?.to === 'cancelled' ? (
                         <LoaderCircleIcon
                           aria-hidden="true"
                           className="size-6 animate-spin"
@@ -468,7 +550,7 @@ export function NewOrderAlert({ storeId }: { storeId: string }) {
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={sending !== null}
+                  disabled={sending}
                   className="rounded-pill h-auto min-h-14 text-lg sm:text-xl"
                   onClick={() => {
                     if (!strayTap()) snooze(current)
