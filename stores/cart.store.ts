@@ -8,6 +8,7 @@ import {
   cartQuantity,
   cartSubtotal,
   freshTable,
+  newOrderId,
   removeItem,
   setItemQuantity,
   setTableContext,
@@ -23,6 +24,8 @@ interface CartActions {
   setQuantity: (key: string, quantity: number) => void
   remove: (key: string) => void
   clear: () => void
+  /** The id this cart is ordered with: the same one until the cart is new. */
+  claimOrderId: () => string
   /** Tags the cart with the table the visitor scanned (null to leave it). */
   setTable: (store: CartStoreRef, table: CartTable | null) => void
   /** UI state: the slide-over cart panel. */
@@ -36,7 +39,7 @@ export type CartStore = CartState & CartActions
 
 export const useCartStore = create<CartStore>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       ...EMPTY_CART,
       isOpen: false,
       lastAddedAt: 0,
@@ -49,6 +52,11 @@ export const useCartStore = create<CartStore>()(
         set((state) => setItemQuantity(state, key, quantity)),
       remove: (key) => set((state) => removeItem(state, key)),
       clear: () => set({ ...EMPTY_CART }),
+      claimOrderId: () => {
+        const orderId = get().orderId ?? newOrderId()
+        set({ orderId })
+        return orderId
+      },
       // A table page passes the table without a time: this is a new tag.
       setTable: (store, table) =>
         set((state) =>
@@ -71,6 +79,7 @@ export const useCartStore = create<CartStore>()(
         storeSlug: state.storeSlug,
         table: state.table ?? null,
         items: state.items,
+        orderId: state.orderId,
       }),
       // A table tag older than TABLE_CONTEXT_TTL_MS is dropped on load.
       merge: (persisted, current) => {

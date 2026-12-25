@@ -1,5 +1,6 @@
 'use server'
 
+import type { User } from '@supabase/supabase-js'
 import { after } from 'next/server'
 import {
   fetchMyCorporateBudget,
@@ -9,6 +10,7 @@ import {
 import { CORPORATE_REJECTION_MESSAGES } from '@/lib/companies/vocabulary'
 import { estimateEtaMinutes, haversineKm, isWithinRadius } from '@/lib/geo'
 import {
+  PAYMENT_REJECTED_ERROR,
   buildOrderTotals,
   fetchCatalogue,
   orderItemRows,
@@ -25,13 +27,15 @@ import {
   type LoyaltyCard,
 } from '@/lib/orders/discounts-server'
 import type { CouponRule, CouponUsage } from '@/lib/discounts'
-import { getPaymentProvider } from '@/lib/payments'
+import { logger } from '@/lib/log/logger'
+import { getPaymentProvider, type CreatePaymentInput } from '@/lib/payments'
 import { orderEta } from '@/lib/orders/schedule'
 import { paymentSettled } from '@/lib/orders/transitions'
 import { newOrderMessage } from '@/lib/push/messages'
 import { sendPushToStoreOwner } from '@/lib/push/send'
 import {
   COUPON_CHECK_POLICY,
+  ORDER_CREATE_POLICY,
   rateLimitIdentifier,
 } from '@/lib/rate-limit/policy'
 import {
@@ -42,6 +46,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { absoluteUrl } from '@/lib/site-url'
 import { orderTimeIssue } from '@/lib/store/hours'
+import { colombianMobileSchema } from '@/lib/validations/auth'
 import { checkoutSchema, type CheckoutInput } from '@/lib/validations/checkout'
 import type { PaymentMethod } from '@/types/app'
 import type { Json } from '@/types/database'
@@ -61,11 +66,12 @@ export interface CheckoutStore {
   whatsappPhone: string | null
 }
 
+/** Null when the store is not selling; throws when it could not be read. */
 export async function getCheckoutStore(
   storeId: string,
 ): Promise<CheckoutStore | null> {
   const supabase = await createClient()
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('stores')
     .select(
       'id, slug, name, is_open, schedule, min_order, delivery_fee, delivery_radius_km, prep_time_min, lat, lng, whatsapp_phone',
@@ -73,6 +79,8 @@ export async function getCheckoutStore(
     .eq('id', storeId)
     .eq('status', 'active')
     .maybeSingle()
+  if (error)
+    throw new Error('Failed to load the checkout store', { cause: error })
   if (!data) return null
   return {
     id: data.id,
@@ -180,8 +188,116 @@ export async function checkCoupon(
 }
 
 export type PlaceOrderResult =
-  | { ok: true; orderId: string; redirectUrl?: string }
-  | { ok: false; error: string; field?: string }
+  | {
+      ok: true
+      orderId: string
+      redirectUrl?: string
+      /** An earlier attempt had already created this order. */
+      repeated?: true
+    }
+  | {
+      ok: false
+      error: string
+      field?: string
+      /** Nothing can be ordered under this id any more: retry with a new one. */
+      idSpent?: true
+    }
+
+const TRY_AGAIN =
+  'No pudimos procesar el pedido en este momento. Inténtalo de nuevo.'
+
+/** Longer than any attempt takes: past it, nobody is still writing the order. */
+const ATTEMPT_MAX_MS = 60_000
+
+function paymentInput(
+  order: { id: string; short_code: string },
+  amount: number,
+  user: User,
+): CreatePaymentInput {
+  return {
+    orderId: order.id,
+    shortCode: order.short_code,
+    amount,
+    currency: 'COP',
+    customer: {
+      id: user.id,
+      email: user.email ?? null,
+      name: user.user_metadata?.full_name ?? null,
+    },
+    returnUrl: absoluteUrl(`/orders/${order.id}`),
+  }
+}
+
+/**
+ * The answer for an id this customer already sent, or null when none of
+ * their orders has it. Somebody else's order is null too: the insert then
+ * fails on the taken id without a word about whose it is.
+ */
+async function answerForSentOrder(
+  admin: ReturnType<typeof createAdminClient>,
+  orderId: string,
+  user: User,
+): Promise<PlaceOrderResult | null> {
+  const { data: order, error } = await admin
+    .from('orders')
+    .select(
+      'id, short_code, status, total, payment_method, payment_status, payment_ref, created_at',
+    )
+    .eq('id', orderId)
+    .eq('customer_id', user.id)
+    .maybeSingle()
+  if (error) {
+    console.error('Failed to look up a sent order', error)
+    return { ok: false, error: TRY_AGAIN }
+  }
+  if (!order) return null
+
+  let closed = order.status === 'cancelled' || order.status === 'delivered'
+  // The payment reference is the last thing an attempt writes. Without it the
+  // items or the discount may be missing, so the order is never passed off as
+  // the one the customer confirmed.
+  if (order.status === 'pending' && order.payment_ref === null) {
+    if (Date.now() - Date.parse(order.created_at) > ATTEMPT_MAX_MS) {
+      const { data: cancelled } = await admin
+        .from('orders')
+        .update({ status: 'cancelled' })
+        .eq('id', order.id)
+        .eq('status', 'pending')
+        .is('payment_ref', null)
+        .select('id')
+      closed = Boolean(cancelled?.length)
+    }
+    if (!closed)
+      return {
+        ok: false,
+        error:
+          'Todavía estamos registrando tu pedido. Espera un minuto y vuelve a confirmar: no se creará dos veces.',
+      }
+  }
+  if (closed)
+    return {
+      ok: false,
+      error:
+        'Tu intento anterior ya se cerró. Confirma otra vez para crear un pedido nuevo.',
+      idSpent: true,
+    }
+
+  // The payment page may be what the lost answer was carrying.
+  const payment =
+    order.payment_status === 'pending'
+      ? await getPaymentProvider(order.payment_method)?.createPayment(
+          paymentInput(order, Number(order.total), user),
+        )
+      : undefined
+  if (payment?.status === 'failed')
+    return { ok: false, error: payment.message ?? PAYMENT_REJECTED_ERROR }
+  return {
+    ok: true,
+    orderId: order.id,
+    redirectUrl: payment?.redirectUrl,
+    repeated: true,
+  }
+}
 
 /**
  * Creates an order from the client's cart. Prices, fees and availability are
@@ -208,11 +324,7 @@ export async function placeOrder(
     admin = createAdminClient()
   } catch (error) {
     console.error('Admin client unavailable for checkout', error)
-    return {
-      ok: false,
-      error:
-        'No pudimos procesar el pedido en este momento. Inténtalo de nuevo.',
-    }
+    return { ok: false, error: TRY_AGAIN }
   }
 
   const supabase = await createClient()
@@ -221,6 +333,11 @@ export async function placeOrder(
   } = await supabase.auth.getUser()
   if (!user)
     return { ok: false, error: 'Tu sesión expiró. Inicia sesión de nuevo.' }
+
+  // First of all: a store that closed since, or a dish that ran out, does not
+  // undo an order that is already placed.
+  const sent = await answerForSentOrder(admin, values.orderId, user)
+  if (sent) return sent
 
   // A company account pays only for an active member of a company: read
   // their membership with their own session before anything is priced.
@@ -358,6 +475,37 @@ export async function placeOrder(
   })
   const estimatedAt = orderEta({ scheduledAt, etaMinutes, now })
 
+  const limit = await enforceRateLimit(postgresRateLimitStore(admin), [
+    {
+      policy: ORDER_CREATE_POLICY,
+      identifier: rateLimitIdentifier('user', user.id),
+    },
+  ])
+  if (!limit.allowed) {
+    logger.warn('order.rate_limited', { userId: user.id })
+    return {
+      ok: false,
+      error: `Hiciste muchos pedidos en poco tiempo. Vuelve a intentarlo en ${Math.ceil(limit.retryAfterSeconds / 60)} minutos.`,
+    }
+  }
+
+  // The restaurant and the courier read the customer's phone from the
+  // profile, so that is where it has to be before the order exists.
+  if (values.type === 'delivery') {
+    const { error } = await supabase
+      .from('profiles')
+      .update({ phone: colombianMobileSchema.parse(values.phone) })
+      .eq('id', user.id)
+    if (error) {
+      console.error('Failed to save the delivery phone', error)
+      return {
+        ok: false,
+        error: 'No pudimos guardar tu celular. Inténtalo de nuevo.',
+        field: 'phone',
+      }
+    }
+  }
+
   // Written with the service role: everything below was decided on this
   // server (the caller, the address, the prices). The API no longer lets a
   // session insert orders or items itself (20261119000100_lock_order_writes),
@@ -365,6 +513,7 @@ export async function placeOrder(
   const { data: order, error: orderError } = await admin
     .from('orders')
     .insert({
+      id: values.orderId,
       store_id: store.id,
       customer_id: user.id,
       address_id: address?.id ?? null,
@@ -389,10 +538,18 @@ export async function placeOrder(
     .single()
 
   if (orderError || !order) {
+    // Unique violation: the id is taken, by a tap that arrived with this one
+    // or by an order that is not theirs.
+    const taken = orderError?.code === '23505'
+    const twin = taken
+      ? await answerForSentOrder(admin, values.orderId, user)
+      : null
+    if (twin) return twin
     console.error('Failed to create order', orderError)
     return {
       ok: false,
       error: 'No pudimos crear el pedido. Inténtalo de nuevo.',
+      ...(taken && { idSpent: true }),
     }
   }
 
@@ -465,22 +622,18 @@ export async function placeOrder(
 
   // Charge. Payment status is written with the service role because RLS
   // only lets customers cancel their orders.
-  const payment = await provider.createPayment({
-    orderId: order.id,
-    shortCode: order.short_code,
-    amount: chargeTotal,
-    currency: 'COP',
-    customer: {
-      id: user.id,
-      email: user.email ?? null,
-      name: user.user_metadata?.full_name ?? null,
-    },
-    returnUrl: absoluteUrl(`/orders/${order.id}`),
-  })
+  const payment = await provider.createPayment(
+    paymentInput(order, chargeTotal, user),
+  )
 
   const recorded = await recordPaymentResult(admin, order.id, payment)
   if (recorded.failed) {
-    return { ok: false, error: recorded.message, field: 'paymentMethod' }
+    return {
+      ok: false,
+      error: recorded.message,
+      field: 'paymentMethod',
+      idSpent: true,
+    }
   }
 
   // The restaurant hears about the order once nobody has to wait on the

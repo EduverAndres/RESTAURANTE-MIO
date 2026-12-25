@@ -227,6 +227,18 @@ export const COUPON_CHECK_POLICY: RateLimitPolicy = {
 }
 
 /**
+ * Orders created by one account from the checkout. Nobody eats ten times in
+ * an hour, and that still leaves room for several declined cards in a row,
+ * while a script cannot bury a restaurant's board. Resending the same order
+ * does not count.
+ */
+export const ORDER_CREATE_POLICY: RateLimitPolicy = {
+  bucket: 'order_create',
+  limit: 10,
+  windowSeconds: 3600,
+}
+
+/**
  * Reservation requests by one account. Generous for a person planning a few
  * outings, tight enough that nobody can fill a restaurant's book with fake
  * requests (each one holds covers until the store declines it).

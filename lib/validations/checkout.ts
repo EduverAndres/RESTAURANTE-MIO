@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { DISH_COMMENT_MAX } from '@/lib/reviews/dish-rating'
+import { colombianMobileSchema } from '@/lib/validations/auth'
 
 // Shared by the checkout form (client) and the placeOrder action (server).
 // Prices are never accepted from the client: only product ids, option value
@@ -33,11 +34,15 @@ export const SCHEDULE_KINDS = ['asap', 'scheduled'] as const
 
 export const checkoutSchema = z
   .object({
+    /** Becomes orders.id, so sending the same order twice writes it once. */
+    orderId: z.uuid('No pudimos preparar el pedido. Recarga la página.'),
     storeId: z.uuid(),
     type: z.enum(CHECKOUT_TYPES, {
       error: 'Elige cómo quieres recibir el pedido.',
     }),
     addressId: z.uuid().nullable().default(null),
+    /** Who the courier calls; only a delivery needs it. */
+    phone: z.string().default(''),
     schedule: z.enum(SCHEDULE_KINDS).default('asap'),
     scheduledAt: z.string().datetime({ offset: true }).nullable().default(null),
     paymentMethod: z.enum(
@@ -70,6 +75,14 @@ export const checkoutSchema = z
         code: 'custom',
         path: ['addressId'],
         message: 'Selecciona una dirección de entrega.',
+      })
+    }
+    const phone = colombianMobileSchema.safeParse(value.phone)
+    if (value.type === 'delivery' && !phone.success) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['phone'],
+        message: phone.error.issues[0]!.message,
       })
     }
     if (value.paymentMethod === 'corporate' && value.useReward) {

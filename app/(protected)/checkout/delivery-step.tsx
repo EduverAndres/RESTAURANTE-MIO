@@ -10,6 +10,7 @@ import {
 import { OptionCard } from './option-card'
 import { nextQuarterHour } from './steps'
 import type { CheckoutController } from './use-checkout'
+import { FieldError } from '@/components/forms/field-error'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -147,6 +148,35 @@ export function DeliveryStep({
               {store.name} entrega hasta {store.deliveryRadiusKm} km.
             </p>
           ) : null}
+          <div className="space-y-1.5 pt-1">
+            <Label htmlFor="checkout-phone" className="text-sm font-semibold">
+              Celular
+            </Label>
+            <Input
+              id="checkout-phone"
+              type="tel"
+              autoComplete="tel"
+              placeholder="300 123 4567"
+              required
+              value={checkout.phone}
+              onChange={(event) => checkout.setPhone(event.target.value)}
+              onBlur={checkout.checkPhone}
+              aria-invalid={checkout.phoneError !== null}
+              aria-describedby="checkout-phone-hint checkout-phone-error"
+              className="rounded-control h-11"
+            />
+            <p
+              id="checkout-phone-hint"
+              className="text-muted-foreground text-xs"
+            >
+              Para que el restaurante o el domiciliario puedan llamarte. Lo
+              guardamos en tu perfil.
+            </p>
+            <FieldError
+              id="checkout-phone-error"
+              message={checkout.phoneError ?? undefined}
+            />
+          </div>
         </div>
       ) : null}
 
