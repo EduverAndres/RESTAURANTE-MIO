@@ -20,6 +20,7 @@ import {
   PAYOUT_NET_SQL,
   payoutSqlBlocks,
   PAYOUT_ELIGIBLE_RULE,
+  PAYOUT_PERIOD_CONFLICT,
 } from '@/lib/payouts/sql'
 import type { PayoutStatus } from '@/types/app'
 import type {
@@ -216,14 +217,22 @@ describe('the SQL mirror of the commission reversal', () => {
 const SQL_PATH = fileURLToPath(
   new URL(
     // The latest migration that defines public.generate_payouts.
+    '../supabase/migrations/20261225000200_weekly_close.sql',
+    import.meta.url,
+  ),
+)
+
+/** Where the payout windows were introduced and backfilled (v5). */
+const WINDOWS_SQL_PATH = fileURLToPath(
+  new URL(
     '../supabase/migrations/20261202000400_settlement_documents_and_hardening.sql',
     import.meta.url,
   ),
 )
 
 /** Windows checks this file out with CRLF; compare on LF only. */
-function readSql(): string {
-  return readFileSync(SQL_PATH, 'utf8').replace(/\r\n/g, '\n')
+function readSql(path = SQL_PATH): string {
+  return readFileSync(path, 'utf8').replace(/\r\n/g, '\n')
 }
 
 /**
@@ -260,7 +269,7 @@ function block(name: string): string {
   return previous ?? ''
 }
 
-describe('20261202000400 (generate_payouts v5)', () => {
+describe('20261225000200 (generate_payouts v6)', () => {
   it('embeds every generated block verbatim', () => {
     for (const [name, sql] of Object.entries(payoutSqlBlocks())) {
       expect(block(name), name).toBe(sql)
@@ -273,6 +282,8 @@ describe('20261202000400 (generate_payouts v5)', () => {
       'reversal_needed',
       'payout_net',
       'carryable',
+      'period_conflict',
+      'store_period_conflict',
     ]) {
       expect(extract(readSql(), name), name).not.toBeNull()
     }
@@ -297,18 +308,44 @@ describe('20261202000400 (generate_payouts v5)', () => {
     expect(readSql()).toMatch(/coalesce\(lw\.window_end, v_from\),\n {6}v_to,/)
   })
 
-  it('backfills the windows of existing payouts with the UTC days they used', () => {
+  it('refuses a crossed period after taking the lock, with its own code', () => {
+    const lock = readSql().indexOf('perform pg_advisory_xact_lock(')
+    const refusal = readSql().indexOf(
+      `using errcode = '${PAYOUT_PERIOD_CONFLICT}';`,
+    )
+    expect(lock).toBeGreaterThan(-1)
+    expect(refusal).toBeGreaterThan(lock)
+    expect(refusal).toBeLessThan(readSql().indexOf('return query'))
+  })
+
+  it('charges no plan fee for a period before the store existed', () => {
+    expect(readSql()).toContain('and s.created_at < v_to')
+  })
+
+  it('only replaces the function, for the service role alone', () => {
+    expect(readSql()).not.toMatch(/^(update|delete|insert|alter|drop)\b/m)
     expect(readSql()).toContain(
-      "set window_start = (period_start::timestamp at time zone 'UTC'),",
+      'revoke all on function public.generate_payouts(date, date) from public, anon, authenticated;',
     )
     expect(readSql()).toContain(
+      'grant execute on function public.generate_payouts(date, date) to service_role;',
+    )
+    expect(readSql()).toContain("set lock_timeout = '3s';")
+    expect(readSql()).toContain('reset lock_timeout;')
+  })
+
+  it('backfills the windows of existing payouts with the UTC days they used', () => {
+    expect(readSql(WINDOWS_SQL_PATH)).toContain(
+      "set window_start = (period_start::timestamp at time zone 'UTC'),",
+    )
+    expect(readSql(WINDOWS_SQL_PATH)).toContain(
       'add constraint payouts_window_order check (window_end > window_start);',
     )
   })
 
   it('moves the courier payouts to Bogotá days too', () => {
-    const courier = readSql().slice(
-      readSql().indexOf(
+    const courier = readSql(WINDOWS_SQL_PATH).slice(
+      readSql(WINDOWS_SQL_PATH).indexOf(
         'create or replace function public.generate_courier_payouts(',
       ),
     )

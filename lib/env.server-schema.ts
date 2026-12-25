@@ -34,6 +34,12 @@ export const serverEnvSchema = z.object({
   // Wompi and Mercado Pago for customer orders: off unless exactly "true",
   // even with every gateway key set. Webhooks do not look at it.
   ONLINE_PAYMENTS_ENABLED: z.enum(['true', 'false']).optional(),
+  // Lets the server's crontab run the weekly close. The route refuses one
+  // shorter than 32 characters; checked there so a bad value only stops the
+  // close, not the whole site.
+  CRON_SECRET: z.string().min(1).optional(),
+  // Emails payout statements (lib/notifications/email.ts). Absent, none go out.
+  RESEND_API_KEY: z.string().min(1).optional(),
 })
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>

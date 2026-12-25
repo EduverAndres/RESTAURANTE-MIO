@@ -52,15 +52,14 @@ export default async function AdminPayoutsPage() {
           Liquidaciones
         </h1>
         <p className="text-muted-foreground text-sm">
-          Genera las liquidaciones del periodo y marca como pagadas las que ya
-          se transfirieron. A transferir = ventas − comisión − efectivo que el
-          negocio ya cobró − mensualidad del plan + domicilios y propinas que el
-          negocio entregó y se pagaron en línea + saldo anterior. En negativo,
-          la tienda le debe a la plataforma, y esa deuda se descuenta sola de su
-          siguiente liquidación (queda «Arrastrada»). Los reembolsos registrados
-          después de generar un periodo se descuentan como ajuste del siguiente.
-          No generes periodos que se crucen: un pedido o una mensualidad se
-          cobrarían dos veces.
+          Cierra las semanas terminadas y marca como pagadas las liquidaciones
+          que ya se transfirieron. A transferir = ventas − comisión − efectivo
+          que el negocio ya cobró − mensualidad del plan + domicilios y propinas
+          que el negocio entregó y se pagaron en línea + saldo anterior. En
+          negativo, la tienda le debe a la plataforma, y esa deuda se descuenta
+          sola de su siguiente liquidación (queda «Arrastrada»). Los reembolsos
+          registrados después de generar un periodo se descuentan como ajuste
+          del siguiente.
         </p>
         {openDebt > 0 ? (
           <p className="text-destructive text-sm font-medium">
@@ -175,7 +174,7 @@ export default async function AdminPayoutsPage() {
       ) : (
         <EmptyState
           title="No hay liquidaciones todavía"
-          description="Genera la primera liquidación eligiendo un periodo arriba."
+          description="Aparecen aquí cuando termina la primera semana con ventas."
         />
       )}
     </div>

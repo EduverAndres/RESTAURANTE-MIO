@@ -12,12 +12,10 @@ import {
 import type { CourierStatus, VehicleType } from '@/lib/couriers/vocabulary'
 import { isUuid } from '@/lib/dashboard/active-store'
 import { formatCOP } from '@/lib/format'
-import { formatDateCO } from '@/lib/format-date'
 import { logger } from '@/lib/log/logger'
 import {
   courierPayoutNotification,
   fromPush,
-  payoutNotification,
   storeReviewedNotification,
   courierAssignedByAdminNotification,
   courierInterventionNotification,
@@ -28,6 +26,7 @@ import {
 import { notify } from '@/lib/notifications/send'
 import { announcePoolOrder } from '@/lib/orders/delivery-events'
 import { scheduledTime } from '@/lib/orders/schedule'
+import { closeFinishedWeeks, notifyPayout } from '@/lib/payouts/weekly-close'
 import { bogotaDate } from '@/lib/plans'
 import { courierReviewMessage } from '@/lib/push/messages'
 import { recordRefund } from '@/lib/refunds/record'
@@ -60,34 +59,6 @@ export type AdminActionResult = { ok: true } | { ok: false; error: string }
 const GENERIC_ERROR = 'No pudimos completar la acción. Inténtalo de nuevo.'
 const STATE_CHANGED =
   'El pedido cambió mientras lo revisabas. Recarga la página para ver su estado.'
-
-/** "17 nov 2026 – 23 nov 2026", as the payout tables show a period. */
-function periodRange(start: string, end: string): string {
-  const day = (value: string) => formatDateCO(new Date(`${value}T12:00:00`))
-  return `${day(start)} – ${day(end)}`
-}
-
-/** Tells a store owner about one of their payouts. */
-function notifyPayout(
-  stage: 'generated' | 'paid',
-  payout: {
-    store_id: string
-    net: number
-    period_start: string
-    period_end: string
-  },
-) {
-  const net = Number(payout.net)
-  return notify(
-    { storeOwner: payout.store_id },
-    payoutNotification({
-      stage,
-      periodLabel: periodRange(payout.period_start, payout.period_end),
-      amountLabel: formatCOP(Math.abs(net)),
-      owes: net < 0,
-    }),
-  )
-}
 
 // ---------------------------------------------------------------------------
 // Stores
@@ -274,113 +245,34 @@ export type GeneratePayoutsResult =
   { ok: true; created: number; skipped: number } | { ok: false; error: string }
 
 /**
- * Generates one period of payouts.
+ * Closes every finished week that has no payouts yet: the same run the
+ * server's crontab starts on Mondays, for when an admin does not want to wait
+ * or a run failed.
  *
- * ---------------------------------------------------------------------------
- * Why this is one database call
- * ---------------------------------------------------------------------------
- * It used to be five: read the eligible orders, read the pending refunds,
- * read the settled payouts, insert a payout row per store, stamp the refunds
- * that row carried. Every gap between them was a way to lose money.
- *
- *   * A stamp that failed left the deduction applied and the refund still
- *     pending, so `needsReversal` re-matched the same original payout on
- *     every later run and debited the merchant for the same refund every
- *     period, forever.
- *   * The orders snapshot was read before the refunds were. A refund recorded
- *     in that window left the snapshot reading `paid`, so the full sale was
- *     settled while the refund was stamped resolved with no adjustment: the
- *     clawback closed at zero, silently.
- *
- * PostgREST gives each call its own transaction, so those five cannot be made
- * atomic from here — the decisions have to be made where the transaction is.
- * `public.generate_payouts`
- * (`supabase/migrations/20260919000500_money_transactions.sql`) does the
- * whole run in one statement: one snapshot, one commit, eligibility re-read
- * inside it.
- *
- * The cost is that the eligibility and reversal rules exist twice — in
- * `lib/payouts/` and in that function. `lib/payouts/sql.ts` emits the SQL and
- * `tests/payouts-sql-drift.test.ts` fails the build when the two disagree.
- *
- * This action keeps the shape every other admin action has: validate,
- * re-authenticate, call, log, revalidate.
+ * It takes no period on purpose. Choosing one is what let a month be settled
+ * on top of its weeks, or a week be skipped (lib/payouts/weekly-close.ts).
  */
-export async function generatePayouts(
-  periodStart: string,
-  periodEnd: string,
-): Promise<GeneratePayoutsResult> {
-  const parsedStart = periodDateSchema.safeParse(periodStart)
-  const parsedEnd = periodDateSchema.safeParse(periodEnd)
-  if (!parsedStart.success || !parsedEnd.success || periodStart > periodEnd) {
-    return { ok: false, error: 'Selecciona un periodo válido.' }
-  }
-  // A payout row closes its period for good (one per store and range), so a
-  // period that has not ended yet would leave its remaining days unsettled.
-  if (periodEnd >= bogotaDate(new Date())) {
-    return {
-      ok: false,
-      error: 'Ese periodo todavía no termina. Liquida periodos ya cerrados.',
-    }
-  }
-
+export async function generatePayouts(): Promise<GeneratePayoutsResult> {
   await requireRole(['admin'])
-  const admin = createAdminClient()
-  // Payouts this run writes are the ones created from now on: running the
-  // same period again notifies nobody twice.
-  const startedAt = new Date().toISOString()
-
-  const { data, error } = await admin.rpc('generate_payouts', {
-    p_period_start: parsedStart.data,
-    p_period_end: parsedEnd.data,
-  })
-  const row = Array.isArray(data) ? data[0] : data
-  if (error || !row) {
-    // Nothing was written: the run either committed whole or not at all, so
-    // re-running after the cause is fixed is always safe.
-    logger.error('payouts.generate_failed', { periodStart, periodEnd }, error)
-    return {
-      ok: false,
-      error: 'No pudimos generar las liquidaciones. Inténtalo de nuevo.',
-    }
-  }
-
-  logger.info('payouts.generated', {
-    periodStart,
-    periodEnd,
-    created: row.payouts_created,
-    skipped: row.payouts_skipped,
-    // How many refunds produced a negative adjustment, and how many were
-    // closed in total (an adjustment-free refund is still closed, or every
-    // future run would reconsider it forever).
-    reversed: row.refunds_reversed,
-    resolved: row.refunds_resolved,
-  })
+  const run = await closeFinishedWeeks()
 
   revalidatePath('/admin/payouts')
   revalidatePath('/dashboard/payouts')
-  if (Number(row.payouts_created) > 0) {
-    after(async () => {
-      const { data: created, error: loadError } = await createAdminClient()
-        .from('payouts')
-        .select('store_id, net, period_start, period_end')
-        .eq('period_start', parsedStart.data)
-        .eq('period_end', parsedEnd.data)
-        .gte('created_at', startedAt)
-      if (loadError) {
-        logger.error('payouts.notify_load_failed', { periodStart }, loadError)
-        return
-      }
-      await Promise.all(
-        (created ?? []).map((payout) => notifyPayout('generated', payout)),
-      )
-    })
+  if (run.conflict) {
+    return {
+      ok: false,
+      error:
+        'Ese periodo se cruza con otra liquidación o es anterior a ella. No se generó, para no contar los mismos pedidos dos veces. Recarga la página.',
+    }
   }
-  return {
-    ok: true,
-    created: Number(row.payouts_created),
-    skipped: Number(row.payouts_skipped),
+  if (run.failures > 0) {
+    return {
+      ok: false,
+      error:
+        'No pudimos completar las liquidaciones. Revisa la lista e inténtalo de nuevo.',
+    }
   }
+  return { ok: true, created: run.created, skipped: run.skipped }
 }
 
 export async function markPayoutPaid(
@@ -412,7 +304,7 @@ export async function markPayoutPaid(
     return {
       ok: false,
       error:
-        'Esta liquidación ya se pagó, su saldo se arrastró a un periodo posterior o el domiciliario es quien debe (regístralo como consignación).',
+        'Esta liquidación ya se pagó o su saldo se arrastró a un periodo posterior.',
     }
   }
 
@@ -725,7 +617,7 @@ export async function markCourierPayoutPaid(
     return {
       ok: false,
       error:
-        'Esta liquidación ya se pagó o su saldo se arrastró a un periodo posterior.',
+        'Esta liquidación ya se pagó, su saldo se arrastró a un periodo posterior o el domiciliario es quien debe (regístralo como consignación).',
     }
   }
   revalidatePath('/admin/domiciliarios/liquidaciones')

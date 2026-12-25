@@ -2,6 +2,7 @@
 // sent as a web push). Pure. Push texts that already existed live in
 // lib/push/messages.ts and are reused through `fromPush`, so one event never
 // reads two different ways.
+import { formatCOP } from '@/lib/format'
 import type { PushPayload } from '@/lib/push/messages'
 import type {
   NotificationKind,
@@ -86,6 +87,36 @@ export function storeRegisteredNotification(input: {
   }
 }
 
+/** How the weekly close of the stores went. Amounts are never negative. */
+export function weeklyCloseNotification(input: {
+  stores: number
+  owedToStores: number
+  owedByStores: number
+  failures: number
+}): OutgoingNotification {
+  const parts: string[] = []
+  if (input.stores > 0) {
+    parts.push(
+      `${input.stores} ${input.stores === 1 ? 'tienda liquidada' : 'tiendas liquidadas'}. Por transferir a las tiendas: ${formatCOP(input.owedToStores)}. Por cobrar a las tiendas: ${formatCOP(input.owedByStores)}.`,
+    )
+  }
+  if (input.failures > 0) {
+    parts.push(
+      `Fallas: ${input.failures}. Revisa la lista y toca «Generar liquidaciones» para cerrar lo que falte.`,
+    )
+  }
+  return {
+    kind: 'payout',
+    title:
+      input.failures > 0
+        ? 'El cierre semanal tuvo fallas'
+        : 'Cierre semanal listo',
+    body: parts.join(' '),
+    url: '/admin/payouts',
+    tag: 'weekly-close',
+  }
+}
+
 // ---------------------------------------------------------------------------
 // To store owners
 // ---------------------------------------------------------------------------
@@ -136,24 +167,35 @@ export function storeReviewedNotification(input: {
   }
 }
 
+/** `net` is what Cerquita owes the store; negative, what the store owes. */
 export function payoutNotification(input: {
   stage: 'generated' | 'paid'
   periodLabel: string
-  amountLabel: string
-  owes: boolean
+  net: number
 }): OutgoingNotification {
+  const { stage, periodLabel, net } = input
+  const amount = formatCOP(Math.abs(net))
+  const words = {
+    generated: {
+      title: 'Nueva liquidación disponible',
+      owed: `Cerquita te debe ${amount} del periodo ${periodLabel}. Te avisaremos cuando hagamos la transferencia.`,
+      debt: `Periodo ${periodLabel}: tu saldo por pagar a Cerquita es de ${amount}. Se descuenta de tus próximas liquidaciones.`,
+    },
+    paid: {
+      title: net < 0 ? 'Registramos el pago de tu saldo' : 'Liquidación pagada',
+      owed: `Te transferimos ${amount} del periodo ${periodLabel}.`,
+      debt: `Quedó pagado lo que debías a Cerquita del periodo ${periodLabel}: ${amount}.`,
+    },
+  }[stage]
   return {
     kind: 'payout',
-    title:
-      input.stage === 'paid'
-        ? 'Liquidación pagada'
-        : 'Nueva liquidación disponible',
+    title: words.title,
     body:
-      input.stage === 'paid'
-        ? `Te transferimos ${input.amountLabel} del periodo ${input.periodLabel}.`
-        : input.owes
-          ? `Periodo ${input.periodLabel}: tienes un saldo de ${input.amountLabel} con Cerquita.`
-          : `Periodo ${input.periodLabel}: te transferimos ${input.amountLabel}.`,
+      net === 0
+        ? `El periodo ${periodLabel} cerró en cero: no hay nada por transferir ni por pagar.`
+        : net < 0
+          ? words.debt
+          : words.owed,
     url: '/dashboard/payouts',
     tag: 'payout',
   }

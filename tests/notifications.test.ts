@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { formatCOP } from '@/lib/format'
 import {
   adRequestedNotification,
   adStatusNotification,
@@ -47,15 +48,46 @@ describe('notification messages', () => {
     ).toMatch(/actualizó/)
   })
 
-  it('says what a payout means for the merchant', () => {
-    expect(
-      payoutNotification({
-        stage: 'generated',
-        periodLabel: '17–23 nov',
-        amountLabel: '$ 120.000',
-        owes: true,
-      }).body,
-    ).toMatch(/saldo/)
+  // The merchant acts on these words: each must be true for who owes whom,
+  // and only a paid payout may say that money moved.
+  const payout = (stage: 'generated' | 'paid', net: number) =>
+    payoutNotification({ stage, periodLabel: '17–23 nov', net })
+
+  it('promises, not claims, the transfer of a payout just created', () => {
+    const { body } = payout('generated', 120_000)
+    expect(body).toMatch(/^Cerquita te debe/)
+    expect(body).toContain(formatCOP(120_000))
+    expect(body).not.toMatch(/transferimos/i)
+  })
+
+  it('says a created debt is a balance with Cerquita', () => {
+    const { body } = payout('generated', -8_000)
+    expect(body).toMatch(/tu saldo por pagar a Cerquita es de/)
+    expect(body).toContain(formatCOP(8_000))
+    expect(body).not.toMatch(/transfer|te debe/i)
+  })
+
+  it('says the money moved only when a payout in favour was paid', () => {
+    expect(payout('paid', 120_000).body).toBe(
+      `Te transferimos ${formatCOP(120_000)} del periodo 17–23 nov.`,
+    )
+  })
+
+  it('never says we transferred a debt the store settled', () => {
+    const { title, body } = payout('paid', -8_000)
+    expect(title).toMatch(/tu saldo/)
+    expect(body).toMatch(/lo que debías a Cerquita/)
+    expect(body).toContain(formatCOP(8_000))
+    expect(body).not.toMatch(/transfer/i)
+  })
+
+  it('says a payout in zero moves nothing', () => {
+    for (const stage of ['generated', 'paid'] as const) {
+      expect(payout(stage, 0).body).toMatch(/cerró en cero/)
+    }
+  })
+
+  it('says what a paused campaign costs', () => {
     expect(
       adStatusNotification({ change: 'paused', placement: 'Inicio' }).body,
     ).toMatch(/no se muestra ni se cobra/)
@@ -289,6 +321,13 @@ vi.mock('@/lib/push/send', () => ({
   },
 }))
 
+const emailed: (readonly string[])[] = []
+vi.mock('@/lib/notifications/email', () => ({
+  emailUsers: async (_admin: unknown, ids: readonly string[]) => {
+    emailed.push(ids)
+  },
+}))
+
 vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => ({
     from(table: string) {
@@ -327,6 +366,7 @@ describe('notify', () => {
   beforeEach(() => {
     inserted.length = 0
     pushed.length = 0
+    emailed.length = 0
     insertError = null
   })
 
@@ -349,6 +389,14 @@ describe('notify', () => {
     await notify({ storeOwner: 'store-1' }, message)
     await notify({ companyAdmins: 'company-1' }, message)
     expect(pushed.map((entry) => entry.ids)).toEqual([['owner-1'], ['boss-1']])
+  })
+
+  it('emails the same people only when asked to', async () => {
+    const { notify } = await import('@/lib/notifications/send')
+    await notify({ admins: true }, message)
+    expect(emailed).toEqual([])
+    await notify({ admins: true }, message, { email: true })
+    expect(emailed).toEqual([['admin-1', 'admin-2']])
   })
 
   it('still pushes, and never throws, when the inbox write fails', async () => {

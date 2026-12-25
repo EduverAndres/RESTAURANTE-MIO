@@ -53,7 +53,7 @@ async function resolveRecipients(
  * Tells people about an important event, two ways at once: a row in their
  * inbox (`public.notifications`), which the bell receives live through
  * Realtime and which survives a missed push, and a web push for when the
- * app is closed.
+ * app is closed. `email` adds an email, for what a person keeps on record.
  *
  * Best effort by design: it never throws, because the event it reports has
  * already happened. Call it inside `after()` so it never delays the response.
@@ -61,6 +61,7 @@ async function resolveRecipients(
 export async function notify(
   target: NotificationTarget,
   message: OutgoingNotification,
+  { email = false }: { email?: boolean } = {},
 ): Promise<void> {
   let admin: Admin
   try {
@@ -103,5 +104,11 @@ export async function notify(
     })
   } catch (pushError) {
     logger.error('notifications.push_failed', { kind: message.kind }, pushError)
+  }
+
+  if (email) {
+    // Loaded on demand: only the weekly close sends emails.
+    const { emailUsers } = await import('@/lib/notifications/email')
+    await emailUsers(admin, recipients, message)
   }
 }

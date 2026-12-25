@@ -186,3 +186,10 @@ describe('corporateAccountsEnabledFrom', () => {
     ).toBe(true)
   })
 })
+
+describe('CRON_SECRET', () => {
+  it('never stops the site: the route is what refuses a short one', () => {
+    expect(parseServerEnv({ CRON_SECRET: 'short' }).success).toBe(true)
+    expect(parseServerEnv({}).success).toBe(true)
+  })
+})
