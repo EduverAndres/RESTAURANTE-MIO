@@ -59,6 +59,31 @@ export function unlockAudio(): void {
   }
 }
 
+/**
+ * Whether the browser is holding sound back, usually because nobody has
+ * touched the page yet. False when the device has no audio API at all: there
+ * is nothing to unlock.
+ */
+export function audioBlocked(): boolean {
+  try {
+    const context = sharedContext()
+    return context !== null && context.state !== 'running'
+  } catch {
+    return false
+  }
+}
+
+/** Calls `listener` whenever `audioBlocked()` may have changed. */
+export function onAudioStateChange(listener: () => void): () => void {
+  try {
+    const context = sharedContext()
+    context?.addEventListener('statechange', listener)
+    return () => context?.removeEventListener('statechange', listener)
+  } catch {
+    return () => {}
+  }
+}
+
 /** Plays the tone sequence for `event`, if the device supports and allows it. */
 export function playSoundEvent(event: SoundEvent): void {
   try {

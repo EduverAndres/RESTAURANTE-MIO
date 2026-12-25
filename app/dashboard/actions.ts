@@ -3,10 +3,13 @@
 import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { isUuid } from '@/lib/dashboard/active-store'
+import { logger } from '@/lib/log/logger'
+import { fetchPendingBoardOrders } from '@/lib/orders/board-server'
 import {
   announceDelivered,
   announcePoolOrder,
 } from '@/lib/orders/delivery-events'
+import type { BoardOrder } from '@/lib/orders/kanban'
 import { canMerchantTransition } from '@/lib/orders/status'
 import { paymentSettled } from '@/lib/orders/transitions'
 import { orderStatusMessage } from '@/lib/push/messages'
@@ -154,6 +157,41 @@ export async function updateOrderStatus(
   }
 
   return { ok: true }
+}
+
+export type PendingOrdersResult =
+  { ok: true; orders: BoardOrder[] } | { ok: false }
+
+/**
+ * The store's unanswered orders, for the new-order alert. It never redirects:
+ * the alert polls it from pages with unsaved work, and an expired session
+ * must not throw that work away.
+ */
+export async function fetchPendingOrders(
+  storeId: string,
+): Promise<PendingOrdersResult> {
+  if (!isUuid(storeId)) return { ok: false }
+
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return { ok: false }
+
+  const { data: store } = await supabase
+    .from('stores')
+    .select('id')
+    .eq('id', storeId)
+    .eq('owner_id', user.id)
+    .maybeSingle()
+  if (!store) return { ok: false }
+
+  try {
+    return { ok: true, orders: await fetchPendingBoardOrders(storeId) }
+  } catch (error) {
+    logger.error('orders.pending.load_failed', { storeId }, error)
+    return { ok: false }
+  }
 }
 
 // ---------------------------------------------------------------------------
