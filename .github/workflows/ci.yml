@@ -90,8 +90,9 @@ jobs:
           [ -n "$public" ] ||
             { echo "::error::La instancia no tiene ajustes NEXT_PUBLIC_*"; exit 1; }
           recipient=$(ssh-keygen -y -f ~/.ssh/deploy)
-          end=$(uuidgen)
-          printf '%s\n' "public<<$end" "$public" "$end" "recipient=$recipient" >> "$GITHUB_OUTPUT"
+          # Codificado: GitHub descarta los datos que se parecen a una clave,
+          # aunque sean públicos.
+          printf '%s\n' "public=$(printf '%s' "$public" | base64 -w0)" "recipient=$recipient" >> "$GITHUB_OUTPUT"
 
   package:
     needs: settings
@@ -112,7 +113,8 @@ jobs:
         env:
           PUBLIC: ${{ needs.settings.outputs.public }}
         run: |
-          printf '%s\n' "$PUBLIC" > .env.production.local
+          [ -n "$PUBLIC" ] || { echo "::error::GitHub no entregó los ajustes públicos"; exit 1; }
+          printf '%s' "$PUBLIC" | base64 -d > .env.production.local
           npm run build
 
       # Cualquiera puede bajar los archivos de un repositorio público, y Next
