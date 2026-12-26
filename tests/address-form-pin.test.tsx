@@ -3,6 +3,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AddressFormDialog } from '@/components/address/address-form'
 import type { Address } from '@/types/app'
 
+const refresh = vi.fn()
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }))
+const reach = vi.fn()
+vi.stubGlobal('fetch', reach)
 const saveAddress = vi.fn()
 vi.mock('@/app/(protected)/account/address-actions', () => ({
   saveAddress: (...args: unknown[]) => saveAddress(...args),
@@ -57,9 +61,11 @@ vi.stubGlobal(
   },
 )
 
-beforeEach(() =>
-  saveAddress.mockReset().mockResolvedValue({ ok: false, error: 'x' }),
-)
+beforeEach(() => {
+  saveAddress.mockReset().mockResolvedValue({ ok: false, error: 'x' })
+  reach.mockResolvedValue({ ok: true })
+  refresh.mockClear()
+})
 afterEach(cleanup)
 
 it('does not save a pin nobody set, and takes the person to the one step left', async () => {
@@ -122,10 +128,11 @@ it('does not ask again for a saved address, unless it never had a point', async 
   expect(saveAddress).not.toHaveBeenCalled()
 })
 
-it('keeps the form when the answer never arrives', async () => {
+it('keeps the form and refreshes the list when the answer never arrives', async () => {
   saveAddress.mockRejectedValueOnce(new TypeError('Failed to fetch'))
   open()
   await click(CONFIRM, 'switch')
   await save()
   expect(screen.getByLabelText('Dirección')).toHaveValue('Cra 50 # 80-10')
+  expect(refresh).toHaveBeenCalledTimes(1)
 })

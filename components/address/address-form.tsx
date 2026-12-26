@@ -1,6 +1,7 @@
 'use client'
 
 import { LoaderCircleIcon, LocateFixedIcon, SearchIcon } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { saveAddress } from '@/app/(protected)/account/address-actions'
@@ -29,7 +30,7 @@ import {
   searchAddress,
   type GeocodeResult,
 } from '@/lib/geocoding'
-import { orUnconfirmed } from '@/lib/unconfirmed'
+import { orUnconfirmed, refreshWhenReachable } from '@/lib/unconfirmed'
 import type { Address } from '@/types/app'
 
 interface AddressFormDialogProps {
@@ -46,6 +47,7 @@ export function AddressFormDialog({
   address,
   onSaved,
 }: AddressFormDialogProps) {
+  const router = useRouter()
   const { location, locate, gpsSupport } = useVisitorLocation()
   const [label, setLabel] = useState('Casa')
   const [line1, setLine1] = useState('')
@@ -136,6 +138,7 @@ export function AddressFormDialog({
       const result = await orUnconfirmed(request)
       if (!result.ok) {
         toast.error(result.error)
+        void refreshWhenReachable(() => router.refresh())
         return
       }
       toast.success(address ? 'Dirección actualizada.' : 'Dirección guardada.')

@@ -92,6 +92,22 @@ it('leads to the payment of the earlier order when it is unpaid', async () => {
   expect(useCartStore.getState().items).toHaveLength(1)
 })
 
+it.each([
+  [undefined, /Pedido enviado/],
+  ['#pago', /Falta el pago/],
+])(
+  'says it is sent only once nothing is due: %s',
+  async (redirectUrl, says) => {
+    placeTableOrder.mockResolvedValue({
+      ok: true,
+      orderId: 'order-1',
+      redirectUrl,
+    })
+    await confirm()
+    expect(toast.success.mock.calls).toEqual([[expect.stringMatching(says)]])
+  },
+)
+
 it('keeps the cart when a dish was added in between', async () => {
   act(() => addToCart())
   await confirm()

@@ -39,7 +39,7 @@ const APPROVED = {
 let courierProfile: Record<string, unknown> | null = APPROVED
 let claimError: { message: string; code?: string } | null = null
 let claimedRows: Record<string, unknown>[] = []
-let alreadyMine: { id: string } | null = null
+let taken: Record<string, unknown> | null = null
 const patches: Record<string, unknown>[] = []
 vi.mock('@/lib/routing', () => ({
   estimateRoute: async () => ({ durationMin: 10 }),
@@ -61,19 +61,27 @@ vi.mock('@/lib/supabase/server', () => ({
       }
       // update().eq().is().eq().eq().select(): nothing matched, as when
       // another courier was faster.
+      const filters: [string, unknown][] = []
       const chain = {
         update: (patch: Record<string, unknown>) => (
           patches.push(patch),
           chain
         ),
-        eq: () => chain,
+        eq: (column: string, value: unknown) => (
+          filters.push([column, value]),
+          chain
+        ),
         is: () => chain,
         select: () =>
           Object.assign(
             Promise.resolve({ data: claimedRows, error: claimError }),
-            { eq: () => chain },
+            { eq: chain.eq },
           ),
-        maybeSingle: async () => ({ data: alreadyMine }),
+        maybeSingle: async () => ({
+          data: filters.every(([column, value]) => taken?.[column] === value)
+            ? taken
+            : null,
+        }),
       }
       return chain
     },
@@ -88,6 +96,7 @@ describe('claimOrder', () => {
     courierProfile = APPROVED
     claimError = null
     claimedRows = []
+    taken = null
     patches.length = 0
     position = { updatedAt: new Date().toISOString() }
   })
@@ -111,10 +120,22 @@ describe('claimOrder', () => {
       ok: false,
       error: 'Otro domiciliario tomó este pedido.',
     })
-    // Unless their own first try, whose answer was lost, had arrived.
-    alreadyMine = { id: ORDER_ID }
-    expect(await claimOrder(ORDER_ID)).toEqual({ ok: true })
-    alreadyMine = null
+  })
+
+  // Their own first try, whose answer was lost, had arrived.
+  it.each([
+    ['user-1', 'ready', null],
+    ['user-1', 'picked_up', null],
+    ['user-1', 'delivered', /ya no está disponible/],
+    ['user-1', 'cancelled', /ya no está disponible/],
+    ['user-2', 'ready', /Otro domiciliario/],
+  ])('answers a second tap: taken by %s, %s', async (owner, status, error) => {
+    role = 'courier'
+    taken = { id: ORDER_ID, courier_id: owner, status }
+    const { claimOrder } = await import('@/app/courier/actions')
+    expect(await claimOrder(ORDER_ID)).toEqual(
+      error ? { ok: false, error: expect.stringMatching(error) } : { ok: true },
+    )
   })
 
   // The pool is closed by RLS until an admin approves the courier; the action

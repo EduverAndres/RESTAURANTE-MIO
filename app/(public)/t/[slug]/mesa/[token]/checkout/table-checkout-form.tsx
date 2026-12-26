@@ -23,6 +23,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import {
   EARLIER_ORDER_FOUND,
+  ORDER_AWAITS_PAYMENT,
   ORDER_UNCONFIRMED,
   type CartTable,
 } from '@/lib/cart'
@@ -184,7 +185,11 @@ export function TableCheckoutForm({
         paying: result.redirectUrl !== undefined,
       })
       cart.clear()
-      toast.success('¡Pedido enviado! En un momento lo llevamos a tu mesa.')
+      toast.success(
+        result.redirectUrl
+          ? ORDER_AWAITS_PAYMENT
+          : '¡Pedido enviado! En un momento lo llevamos a tu mesa.',
+      )
       if (result.redirectUrl) {
         // Gateway checkout page: a full navigation, not a client route.
         window.location.assign(result.redirectUrl)

@@ -7,7 +7,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/types/database'
 
 type Row = Record<string, unknown>
-type Operation = 'select' | 'insert' | 'update'
+type Operation = 'select' | 'insert' | 'update' | 'delete'
 type Predicate = (row: Row) => boolean
 
 export const ORDER_ID = '11111111-1111-4111-8111-111111111111'
@@ -94,6 +94,7 @@ export class FakePaymentsDb {
     let operation: Operation = 'select'
     let payload: Row = {}
     let max = Infinity
+    const sorts: { column: string; ascending: boolean }[] = []
 
     const run = async (): Promise<{ data: Row[] | null; error: unknown }> => {
       await Promise.resolve()
@@ -111,7 +112,18 @@ export class FakePaymentsDb {
       if (operation === 'insert') return this.insert(table, payload)
       const rows = this.tables[table]
         .filter((row) => predicates.every((matches) => matches(row)))
+        .sort((a, b) => {
+          for (const { column, ascending } of sorts) {
+            const [x, y] = [a[column] as string, b[column] as string]
+            if (x !== y) return x < y === ascending ? -1 : 1
+          }
+          return 0
+        })
         .slice(0, max)
+      if (operation === 'delete')
+        this.tables[table] = this.tables[table].filter(
+          (row) => !rows.includes(row),
+        )
       if (operation === 'update')
         for (const row of rows) this.write(table, row, payload)
       return { data: rows.map((row) => this.embed(table, row)), error: null }
@@ -131,6 +143,10 @@ export class FakePaymentsDb {
       update: (row: Row) => {
         operation = 'update'
         payload = row
+        return chain
+      },
+      delete: () => {
+        operation = 'delete'
         return chain
       },
       eq: (column: string, value: unknown) =>
@@ -155,7 +171,10 @@ export class FakePaymentsDb {
               : row[column] === value
           }),
         ),
-      order: () => chain,
+      order: (column: string, { ascending = true } = {}) => {
+        sorts.push({ column, ascending })
+        return chain
+      },
       limit: (value: number) => {
         max = value
         return chain
@@ -173,11 +192,13 @@ export class FakePaymentsDb {
   }
 
   private insert(table: string, row: Row) {
-    const taken = this.tables[table].some((other) =>
-      ['provider', 'event_id', 'status'].every(
-        (key) => other[key] === row[key],
-      ),
-    )
+    const taken =
+      table === 'payment_events' &&
+      this.tables[table].some((other) =>
+        ['provider', 'event_id', 'status'].every(
+          (key) => other[key] === row[key],
+        ),
+      )
     if (taken)
       return { data: null, error: { code: '23505', message: 'duplicate key' } }
     this.tables[table].push({ applied_at: null, ...row })

@@ -69,15 +69,16 @@ const addToCart = (storeId = 'store-1') =>
   useCartStore.getState().add({ storeId, storeSlug: 'arepa' }, ITEM, 1)
 
 function renderCheckout(phone = '3001234567') {
-  render(
-    <CheckoutForm
-      addresses={[ADDRESS]}
-      phone={phone}
-      paymentOptions={[{ method: 'cash', label: 'Efectivo', description: '' }]}
-      corporateOption={null}
-    />,
-  )
+  return render(checkoutForm([ADDRESS], phone))
 }
+const checkoutForm = (addresses: Address[], phone = '3001234567') => (
+  <CheckoutForm
+    addresses={addresses}
+    phone={phone}
+    paymentOptions={[{ method: 'cash', label: 'Efectivo', description: '' }]}
+    corporateOption={null}
+  />
+)
 const confirm = async () => {
   const button = await screen.findByRole('button', { name: 'Confirmar pedido' })
   await act(async () => {
@@ -110,6 +111,15 @@ describe('a checkout that cannot read the restaurant', () => {
     expect(
       await screen.findByRole('button', { name: 'Confirmar pedido' }),
     ).toBeEnabled()
+  })
+
+  it('lists the address a refresh brings', async () => {
+    const { rerender } = renderCheckout()
+    await screen.findByRole('radio', { name: /Casa/ })
+    const office = { ...ADDRESS, id: 'address-2', label: 'Oficina' }
+    rerender(checkoutForm([ADDRESS, office]))
+    expect(screen.getByRole('radio', { name: /Oficina/ })).toBeVisible()
+    expect(screen.getByRole('radio', { name: /Casa/ })).toBeChecked()
   })
 
   it('tells a closed-down restaurant from an empty cart', async () => {

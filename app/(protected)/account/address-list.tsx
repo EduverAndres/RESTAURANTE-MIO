@@ -26,6 +26,10 @@ export function AddressList({ addresses }: { addresses: Address[] }) {
   const [deleting, setDeleting] = useState<Address | null>(null)
   const [pending, startTransition] = useTransition()
 
+  // Clearing the previous default can fail: then either can be chosen again.
+  const severalDefaults =
+    addresses.filter((address) => address.is_default).length > 1
+
   function openNew() {
     setEditing(null)
     setDialogOpen(true)
@@ -115,7 +119,7 @@ export function AddressList({ addresses }: { addresses: Address[] }) {
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-0.5">
-                {!address.is_default ? (
+                {!address.is_default || severalDefaults ? (
                   <Button
                     type="button"
                     variant="ghost"

@@ -156,15 +156,14 @@ export function OrderBoard({ storeId, initial }: OrderBoardProps) {
     (orderId: string, to: OrderStatus) => {
       const previous = orders.find((order) => order.id === orderId)
       if (!previous) return
+      const moved = { ...previous, status: to }
       setPendingIds((current) => new Set(current).add(orderId))
       setOrders((current) =>
-        current.map((order) =>
-          order.id === orderId ? { ...order, status: to } : order,
-        ),
+        current.map((order) => (order === previous ? moved : order)),
       )
       void orUnconfirmed(
         updateOrderStatus(orderId, to),
-        `No pudimos confirmar el cambio del pedido #${previous.short_code}. Revisa tu conexión y mira en qué columna queda antes de tocarlo otra vez.`,
+        `No pudimos confirmar el cambio del pedido #${previous.short_code}. Cuando vuelva la conexión, el tablero se actualiza solo: mira dónde queda antes de tocarlo otra vez.`,
       ).then((result) => {
         setPendingIds((current) => {
           const next = new Set(current)
@@ -172,12 +171,9 @@ export function OrderBoard({ storeId, initial }: OrderBoardProps) {
           return next
         })
         if (!result.ok) {
+          // Anything the server said meanwhile replaced `moved`, and wins.
           setOrders((current) =>
-            current.map((order) =>
-              order.id === orderId
-                ? { ...order, status: previous.status }
-                : order,
-            ),
+            current.map((order) => (order === moved ? previous : order)),
           )
           toast.error(result.error)
           void refreshWhenReachable(() => router.refresh())

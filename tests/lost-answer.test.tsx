@@ -10,6 +10,7 @@ import { AvailableOrderCard } from '@/components/courier/available-order-card'
 import { CourierDocuments } from '@/components/courier/courier-documents'
 import { OrderBoard } from '@/components/dashboard/orders/order-board'
 import { DeliveryCodePanel } from '@/components/orders/delivery-code-panel'
+import { refreshWhenReachable } from '@/lib/unconfirmed'
 
 // The connection drops: the request may have been applied, nobody knows.
 const { lost, refresh, toast } = vi.hoisted(() => {
@@ -44,7 +45,10 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.clearAllMocks()
   // Refreshing without network would replace the page with an error.
-  reach.mockResolvedValue({}).mockRejectedValueOnce(new TypeError())
+  reach
+    .mockReset()
+    .mockResolvedValue({ ok: true })
+    .mockRejectedValueOnce(new TypeError())
 })
 afterEach(cleanup)
 
@@ -83,6 +87,26 @@ it.each([
   expect(refresh).not.toHaveBeenCalled()
   await act(() => vi.advanceTimersByTimeAsync(3_000))
   expect(refresh).toHaveBeenCalledTimes(1)
+})
+
+it('waits for a server that works, not for one that answers', async () => {
+  reach.mockReset().mockResolvedValue({ ok: false, status: 503 })
+  void refreshWhenReachable(refresh)
+  await vi.advanceTimersByTimeAsync(3_000)
+  expect(reach).toHaveBeenCalledTimes(2)
+  expect(refresh).not.toHaveBeenCalled()
+  reach.mockResolvedValue({ ok: true })
+  await vi.advanceTimersByTimeAsync(3_000)
+  expect(refresh).toHaveBeenCalledTimes(1)
+})
+
+it('offers the star on a default only when there are several', () => {
+  const home = { ...(address as object), is_default: true }
+  const work = { ...home, id: 'a2', label: 'Oficina' }
+  const { rerender } = render(<AddressList addresses={[row(home)]} />)
+  expect(screen.queryByRole('button', { name: /^Usar/ })).toBeNull()
+  rerender(<AddressList addresses={[row(home), row(work)]} />)
+  expect(screen.getAllByRole('button', { name: /^Usar/ })).toHaveLength(2)
 })
 
 it('lets the refreshed board win over the undone move', async () => {

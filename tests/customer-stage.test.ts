@@ -15,6 +15,8 @@ function delivery(
     type: 'delivery',
     courier_id: null,
     estimated_at: null,
+    payment_method: 'cash',
+    payment_status: 'pending',
     ...overrides,
   }
 }
