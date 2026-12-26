@@ -29,6 +29,9 @@ const AWAITING_PAYMENT =
 const COURIER_OWNS_PICKUP =
   'Un domiciliario ya tomó este pedido: él marca la recogida cuando se lo entregues.'
 
+const CHANGED_ELSEWHERE =
+  'El pedido cambió de estado en otro dispositivo. Se actualizará.'
+
 const ORDER_STATUSES: readonly OrderStatus[] = [
   'pending',
   'accepted',
@@ -42,11 +45,14 @@ const ORDER_STATUSES: readonly OrderStatus[] = [
 /**
  * Moves an order along the merchant flow. The transition is re-validated
  * against the current row and the update is guarded by the expected
- * previous status, so two devices cannot apply conflicting moves.
+ * previous status, so two devices cannot apply conflicting moves. With
+ * `from`, the order must still be there: an answer to a new order must not
+ * cancel one that was accepted meanwhile.
  */
 export async function updateOrderStatus(
   orderId: string,
   to: OrderStatus,
+  from?: OrderStatus,
 ): Promise<UpdateOrderStatusResult> {
   if (!isUuid(orderId)) return { ok: false, error: 'Pedido inválido.' }
 
@@ -70,6 +76,9 @@ export async function updateOrderStatus(
   }
   if (!ORDER_STATUSES.includes(to)) {
     return { ok: false, error: 'Estado inválido.' }
+  }
+  if (from && order.status !== from) {
+    return { ok: false, error: CHANGED_ELSEWHERE }
   }
 
   // The same rules the database enforces (`guard_order_transition`), read
@@ -110,10 +119,7 @@ export async function updateOrderStatus(
     return { ok: false, error: 'No pudimos actualizar el pedido.' }
   }
   if (!data || data.length === 0) {
-    return {
-      ok: false,
-      error: 'El pedido cambió de estado en otro dispositivo. Se actualizará.',
-    }
+    return { ok: false, error: CHANGED_ELSEWHERE }
   }
 
   revalidatePath('/dashboard')

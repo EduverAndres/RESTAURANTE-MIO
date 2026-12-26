@@ -17,12 +17,13 @@ import {
   useSyncExternalStore,
 } from 'react'
 import { toast } from 'sonner'
-import { updateOrderStatus } from '@/app/dashboard/actions'
+import type { UpdateOrderStatusResult } from '@/app/dashboard/actions'
 import { useReturnFocus } from '@/components/a11y/use-return-focus'
 import { CancelOrderDialogContent } from '@/components/dashboard/orders/cancel-order-dialog'
 import { useNow } from '@/components/map/use-now'
 import {
   useRealtimeChannel,
+  useRealtimeRefresh,
   useRealtimeStatus,
 } from '@/components/providers/realtime-provider'
 import { AlertDialog, AlertDialogTrigger } from '@/components/ui/alert-dialog'
@@ -54,13 +55,15 @@ import {
 } from '@/lib/sound/player'
 import { useSoundPreferences } from '@/lib/sound/preferences'
 import { speak, stopSpeaking } from '@/lib/sound/speech'
-import type { Order } from '@/types/app'
+import type { Order, OrderStatus } from '@/types/app'
 
 /** Realtime is the fast path; this read is the one that cannot be missed. */
 const POLL_MS = 30_000
 const READ_TIMEOUT_MS = 10_000
 /** An answer slower than this stops holding the screen. */
 const SLOW_ANSWER_MS = 15_000
+/** And after this one it counts as lost, so that it can be sent again. */
+const ANSWER_TIMEOUT_MS = 60_000
 const RING_MS = 10_000
 /** Changing page reopens channels; only a longer gap is worth a notice. */
 const OFFLINE_GRACE_MS = 5_000
@@ -89,7 +92,40 @@ interface Reply {
 }
 
 /** Why the last read brought no orders. */
-type Problem = 'session' | 'network' | 'server'
+type Problem = 'session' | 'account' | 'network' | 'server'
+
+/** The problems that only the merchant can solve, and where. */
+const ACCESS_NOTICES = {
+  session: {
+    title: 'Tu sesión terminó.',
+    text: 'Los pedidos nuevos no te llegan hasta que vuelvas a entrar.',
+    href: '/login?next=/dashboard',
+    link: 'Iniciar sesión',
+  },
+  // Not the login page, which sends back whoever is already signed in.
+  account: {
+    title: 'Entraste con otra cuenta.',
+    text: 'Esa cuenta no administra este restaurante y aquí no llegan sus pedidos. Cierra esa sesión y entra con la cuenta del restaurante.',
+    href: '/account',
+    link: 'Cambiar de cuenta',
+  },
+}
+
+/** Rejects when nobody can tell whether the answer was applied. */
+async function sendAnswer(
+  storeId: string,
+  orderId: string,
+  to: Answer,
+): Promise<UpdateOrderStatusResult> {
+  const response = await fetch(`/api/pending-orders/${storeId}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderId, to }),
+    signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS),
+  })
+  if (!response.ok) throw new Error(`Answer failed: ${response.status}`)
+  return response.json()
+}
 
 const never = () => () => {}
 
@@ -103,10 +139,26 @@ function usePendingOrders(storeId: string) {
     connectedRef.current = connected
   }, [connected])
   const lastRead = useRef(0)
+  const lastApplied = useRef(0)
+  /** The same as `orders`, for code that cannot wait for a render. */
+  const listed = useRef<BoardOrder[]>([])
+  /** What each answered order became, and the last read that may be older. */
+  const closed = useRef(new Map<string, { to?: OrderStatus; read: number }>())
 
-  const remove = useCallback((orderId: string) => {
-    setOrders((current) => current.filter((order) => order.id !== orderId))
+  const show = useCallback((next: BoardOrder[]) => {
+    listed.current = next
+    setOrders(next)
   }, [])
+
+  const remove = useCallback(
+    (orderId: string, to?: OrderStatus) => {
+      if (!closed.current.has(orderId)) {
+        closed.current.set(orderId, { to, read: lastRead.current })
+      }
+      show(listed.current.filter((order) => order.id !== orderId))
+    },
+    [show],
+  )
 
   const load = useCallback(async () => {
     const read = ++lastRead.current
@@ -120,19 +172,26 @@ function usePendingOrders(storeId: string) {
       if (response.ok) {
         found = ((await response.json()) as { orders: BoardOrder[] }).orders
       } else {
-        failure = [401, 403].includes(response.status) ? 'session' : 'server'
+        failure =
+          response.status === 401
+            ? 'session'
+            : response.status === 403
+              ? 'account'
+              : 'server'
       }
     } catch (error) {
-      // `fetch` rejects with a TypeError only when the network fails.
+      // What `fetch` rejects with when it cannot reach the server; nearly
+      // always the network, though a server that is off looks the same.
       failure = error instanceof TypeError ? 'network' : 'server'
     }
-    // Every change starts a read, so an older one may still list an order
-    // that has been answered since.
-    if (read !== lastRead.current) return
+    // Not "only the newest": on a slow link there is always a newer one.
+    if (read < lastApplied.current) return
     setProblem(failure)
     // After a failure what is on screen stays; the next round tries again.
-    if (found) setOrders(found)
-  }, [storeId])
+    if (!found) return
+    lastApplied.current = read
+    show(found.filter(({ id }) => read > (closed.current.get(id)?.read ?? 0)))
+  }, [show, storeId])
 
   useEffect(() => {
     void load()
@@ -162,7 +221,7 @@ function usePendingOrders(storeId: string) {
         row.id &&
         row.status !== 'pending'
       ) {
-        remove(row.id)
+        remove(row.id, row.status)
       }
       void load()
     },
@@ -170,7 +229,7 @@ function usePendingOrders(storeId: string) {
     onResync: () => void load(),
   })
 
-  return { orders, problem, load, remove }
+  return { orders, problem, load, remove, listed, closed }
 }
 
 /** True once realtime has been down for longer than a hiccup. */
@@ -237,7 +296,9 @@ function useOrderSound(queue: readonly BoardOrder[]): boolean {
  * instead of navigating, so whatever the merchant was editing is still there.
  */
 export function NewOrderAlert({ storeId }: { storeId: string }) {
-  const { orders, problem, load, remove } = usePendingOrders(storeId)
+  const { orders, problem, load, remove, listed, closed } =
+    usePendingOrders(storeId)
+  const refresh = useRealtimeRefresh()
   const offline = useOffline()
   const now = useNow(orders.length > 0)
   const [snoozedUntil, setSnoozedUntil] = useState<Record<string, number>>({})
@@ -260,21 +321,43 @@ export function NewOrderAlert({ storeId }: { storeId: string }) {
   const soundBlocked = useOrderSound(queue)
   useReturnFocus(current !== null)
 
+  // One toast per order: what is learnt later replaces what was said first.
+  const tellGone = useCallback(
+    ({ id, short_code }: BoardOrder) => {
+      const cancelled = closed.current.get(id)?.to === 'cancelled'
+      toast(
+        `El pedido #${short_code} ${cancelled ? 'se canceló' : 'ya no espera respuesta'}`,
+        {
+          id,
+          description: cancelled
+            ? 'Lo canceló el cliente o se rechazó desde otro dispositivo.'
+            : 'Ya se respondió o se canceló.',
+          position: TOAST_POSITION,
+        },
+      )
+    },
+    [closed],
+  )
+
   useEffect(() => {
     if (shown?.id === current?.id) return
-    if (
-      shown &&
-      !ownAnswers.has(shown.id) &&
-      !orders.some((order) => order.id === shown.id)
-    ) {
-      toast(`El pedido #${shown.short_code} ya no espera respuesta`, {
-        description: 'Ya se respondió o se canceló.',
-        position: TOAST_POSITION,
-      })
+    if (shown && !orders.some((order) => order.id === shown.id)) {
+      // While an answer from here is on its way, only a cancellation is news.
+      const own = ownAnswers.get(shown.id)
+      const cancelled = closed.current.get(shown.id)?.to === 'cancelled'
+      if (!own || (own === 'accepted' && cancelled)) tellGone(shown)
     }
     screen.current = { orderId: current?.id ?? null, since: Date.now() }
     setShown(current)
-  }, [current, orders, shown])
+  }, [closed, current, orders, shown, tellGone])
+
+  // An answer that fails after a store switch has no screen to say it on.
+  useEffect(
+    () => () => {
+      screen.current = { orderId: null, since: 0 }
+    },
+    [],
+  )
 
   const reply = current ? replies[current.id] : undefined
   const waiting = current !== null && ownAnswers.has(current.id)
@@ -294,32 +377,37 @@ export function NewOrderAlert({ storeId }: { storeId: string }) {
       setReplies((all) => ({ ...all, [order.id]: { to, state, error } }))
     note('sending')
     const slow = setTimeout(() => note('slow'), SLOW_ANSWER_MS)
-    const fail = (state: 'refused' | 'lost', error: string) => {
-      ownAnswers.delete(order.id)
-      note(state, error)
-      // It needs an answer again, even if it was put off meanwhile.
-      setSnoozedUntil((until) => ({ ...until, [order.id]: 0 }))
-      if (screen.current.orderId !== order.id) {
-        toast.error(`Pedido #${order.short_code}: ${error}`, {
-          position: TOAST_POSITION,
-        })
-      }
-    }
+    const about = { id: order.id, position: TOAST_POSITION } as const
+    let result: UpdateOrderStatusResult | null = null
     try {
-      const result = await updateOrderStatus(order.id, to)
-      if (result.ok) {
-        remove(order.id)
-        toast.success(
-          `Pedido #${order.short_code}: ${ORDER_STATUS_LABELS[to]}.`,
-          { position: TOAST_POSITION },
-        )
-      } else {
-        fail('refused', result.error)
-      }
+      result = await sendAnswer(storeId, order.id, to)
     } catch {
-      fail('lost', 'No pudimos confirmar tu respuesta. Envíala otra vez.')
-    } finally {
-      clearTimeout(slow)
+      // It may have been applied: the echo or a fresh read can tell.
+      await load()
+    }
+    clearTimeout(slow)
+    if (result?.ok || closed.current.get(order.id)?.to === to) {
+      remove(order.id, to)
+      toast.success(
+        `Pedido #${order.short_code}: ${ORDER_STATUS_LABELS[to]}.`,
+        about,
+      )
+      refresh()
+    } else {
+      ownAnswers.delete(order.id)
+      if (listed.current.some(({ id }) => id === order.id)) {
+        const error =
+          result?.error ??
+          'No pudimos confirmar tu respuesta. Envíala otra vez.'
+        note(result ? 'refused' : 'lost', error)
+        // It needs an answer again, even if it was put off meanwhile.
+        setSnoozedUntil((until) => ({ ...until, [order.id]: 0 }))
+        if (screen.current.orderId !== order.id) {
+          toast.error(`Pedido #${order.short_code}: ${error}`, about)
+        }
+      } else {
+        tellGone(order)
+      }
     }
     // After a refusal the order may already be gone; the read tells.
     void load()
@@ -336,24 +424,25 @@ export function NewOrderAlert({ storeId }: { storeId: string }) {
   const strayTap = () => Date.now() - screen.current.since < STRAY_TAP_MS
   const scheduled = current ? scheduledTime(current) : null
   // Another tab: the page behind may hold work nobody has saved yet.
-  const sessionEnded = (
+  const access =
+    problem === 'session' || problem === 'account'
+      ? ACCESS_NOTICES[problem]
+      : null
+  const accessNotice = access && (
     <span>
-      <strong>Tu sesión terminó.</strong> Los pedidos nuevos no te llegan hasta
-      que vuelvas a entrar.{' '}
+      <strong>{access.title}</strong> {access.text}{' '}
       <a
-        href="/login?next=/dashboard"
+        href={access.href}
         target="_blank"
         rel="noopener"
         className="font-semibold underline underline-offset-4"
       >
-        Iniciar sesión (se abre en otra pestaña)
+        {access.link} (se abre en otra pestaña)
       </a>
     </span>
   )
   const NoticeIcon =
-    problem === 'session' || problem === 'server'
-      ? TriangleAlertIcon
-      : WifiOffIcon
+    access || problem === 'server' ? TriangleAlertIcon : WifiOffIcon
 
   return (
     <>
@@ -365,8 +454,8 @@ export function NewOrderAlert({ storeId }: { storeId: string }) {
               aria-hidden="true"
               className="text-destructive mt-0.5 size-4 shrink-0"
             />
-            {problem === 'session' ? (
-              sessionEnded
+            {accessNotice ? (
+              accessNotice
             ) : problem === 'server' ? (
               <span>
                 <strong>No pudimos consultar los pedidos.</strong> Reintentando…
@@ -485,9 +574,7 @@ export function NewOrderAlert({ storeId }: { storeId: string }) {
 
             <div className="bg-muted/50 space-y-3 border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8 lg:px-12">
               {/* The notice behind is out of reach while this is open. */}
-              {problem === 'session' ? (
-                <p className="text-lg">{sessionEnded}</p>
-              ) : null}
+              {accessNotice ? <p className="text-lg">{accessNotice}</p> : null}
               {message ? (
                 <p
                   role="alert"

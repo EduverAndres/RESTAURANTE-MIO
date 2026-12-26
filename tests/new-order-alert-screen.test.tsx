@@ -25,6 +25,7 @@ const live = vi.hoisted(() => ({
   status: 'connected',
   channel: null as null | Channel,
   board: null as null | Channel,
+  refresh: vi.fn(),
 }))
 vi.mock('@/app/dashboard/billing-actions', () => ({}))
 vi.mock('@/components/dashboard/orders/history-section', () => ({
@@ -32,9 +33,20 @@ vi.mock('@/components/dashboard/orders/history-section', () => ({
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
 vi.mock('@/app/dashboard/actions', () => server)
+/** Reads go to `read`; answers reach `updateOrderStatus`, as in the route. */
+const network: typeof fetch = async (input, init) => {
+  if (init?.method !== 'POST') return read(input, init)
+  const { orderId, to } = JSON.parse(String(init.body))
+  const late = new Promise<never>((_, reject) =>
+    init.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
+  )
+  return Response.json(
+    await Promise.race([server.updateOrderStatus(orderId, to), late]),
+  )
+}
 vi.mock('@/components/providers/realtime-provider', () => ({
   useRealtimeStatus: () => live.status,
-  useRealtimeRefresh: () => () => {},
+  useRealtimeRefresh: () => live.refresh,
   // Only the alert backfills by itself; the board leaves it to the provider.
   useRealtimeChannel: (options: Channel) => {
     live[options.onResync ? 'channel' : 'board'] = options
@@ -95,12 +107,25 @@ const escape = () => fireEvent.keyDown(document.body, { key: 'Escape' })
 type Result = { ok: true } | { ok: false; error: string }
 /** The next answer hangs until the returned function settles it. */
 function hangAnswer() {
-  let settle!: (result: Result) => void
+  let settle!: (result: Result | Promise<Result>) => void
   server.updateOrderStatus.mockReturnValueOnce(
     new Promise<Result>((resolve) => (settle = resolve)),
   )
-  return (result: Result) => act(async () => settle(result))
+  return async (result: Result | 'lost') => {
+    settle(result === 'lost' ? Promise.reject(new TypeError()) : result)
+    await wait(0)
+  }
 }
+/** The next read hangs until the returned function lands it. */
+function hangRead() {
+  let land!: (response: Response) => void
+  read.mockReturnValueOnce(new Promise((resolve) => (land = resolve)))
+  return async (...orders: BoardOrder[]) => {
+    land(Response.json({ orders }))
+    await wait(0)
+  }
+}
+const resync = () => act(async () => live.channel?.onResync?.())
 
 async function open(...orders: BoardOrder[]) {
   pending(...orders)
@@ -114,7 +139,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime('2026-12-24T17:05:00.000Z')
   server.updateOrderStatus.mockResolvedValue({ ok: true })
-  vi.stubGlobal('fetch', read)
+  vi.stubGlobal('fetch', network)
   // The real one runs on a clock the fake timers do not move.
   vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
     const controller = new AbortController()
@@ -230,7 +255,7 @@ describe('NewOrderAlert', () => {
     await update('o1', 'cancelled')
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(toast).toHaveBeenCalledWith(
-      'El pedido #AB3K7Z ya no espera respuesta',
+      'El pedido #AB3K7Z se canceló',
       expect.anything(),
     )
   })
@@ -330,16 +355,123 @@ describe('NewOrderAlert', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/no está confirmada/)
     escape()
     expect(screen.queryByRole('alertdialog')).toBeNull()
-    // Back from the snooze and still unknown: no second answer is possible.
-    await wait(121_000)
-    expect(screen.getByRole('alert')).toHaveTextContent(/no está confirmada/)
-    expect(button('Aceptar pedido')).toBeDisabled()
-    expect(button('Rechazar')).toBeDisabled()
     pending()
     await settle({ ok: true })
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(toast.success).toHaveBeenCalledTimes(1)
     expect(toast).not.toHaveBeenCalled()
+    // The board behind has no other way to know while realtime is down.
+    expect(live.refresh).toHaveBeenCalled()
+  })
+
+  it('gives up on an answer after a minute and lets it be repeated', async () => {
+    await open(order())
+    hangAnswer()
+    fireEvent.click(button('Aceptar pedido'))
+    await wait(16_000)
+    expect(button('Aceptar pedido')).toBeDisabled()
+    expect(button('Rechazar')).toBeDisabled()
+    fireEvent.click(button('Ver después'))
+    await wait(45_000)
+    expect(screen.getByRole('alert')).toHaveTextContent(/Envíala otra vez/)
+    expect(button('Aceptar pedido')).toBeEnabled()
+    expect(button('Rechazar')).toBeDisabled()
+  })
+
+  it('counts a lost answer as saved when its echo arrived', async () => {
+    await open(order())
+    const settle = hangAnswer()
+    fireEvent.click(button('Aceptar pedido'))
+    pending()
+    await update('o1', 'accepted')
+    await settle('lost')
+    expect(toast.success).toHaveBeenCalledTimes(1)
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(toast).not.toHaveBeenCalled()
+  })
+
+  it('does not ask to resend an order the next read no longer lists', async () => {
+    await open(order())
+    const settle = hangAnswer()
+    fireEvent.click(button('Aceptar pedido'))
+    const land = hangRead()
+    hangRead()
+    await settle('lost')
+    expect(screen.queryByRole('alert')).toBeNull()
+    await land()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(toast).toHaveBeenCalledWith(
+      'El pedido #AB3K7Z ya no espera respuesta',
+      expect.anything(),
+    )
+  })
+
+  it('tells that the order was cancelled while it was being accepted', async () => {
+    await open(order())
+    const settle = hangAnswer()
+    fireEvent.click(button('Aceptar pedido'))
+    pending()
+    await update('o1', 'cancelled')
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(toast).toHaveBeenCalledWith(
+      'El pedido #AB3K7Z se canceló',
+      expect.anything(),
+    )
+    await settle({ ok: false, error: 'Cambió.' })
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('tells about a refused answer after switching store', async () => {
+    pending(order())
+    const view = render(<NewOrderAlert key="s1" storeId="s1" />)
+    await wait(0)
+    await wait(700)
+    const settle = hangAnswer()
+    fireEvent.click(button('Aceptar pedido'))
+    pending()
+    view.rerender(<NewOrderAlert key="s2" storeId="s2" />)
+    await settle({ ok: false, error: 'No se pudo.' })
+    expect(toast.error).toHaveBeenCalledWith(
+      'Pedido #AB3K7Z: No se pudo.',
+      expect.anything(),
+    )
+  })
+
+  it('rings for a read that lands after a newer one has started', async () => {
+    await open()
+    const landFirst = hangRead()
+    await resync()
+    const landSecond = hangRead()
+    await resync()
+    await landFirst(order())
+    expect(screen.getByRole('alertdialog')).toBeVisible()
+    await landSecond(order(), second)
+    expect(screen.getByText('1 de 2')).toBeVisible()
+  })
+
+  it('never goes back to a read older than the one on screen', async () => {
+    await open()
+    const landFirst = hangRead()
+    await resync()
+    pending(order())
+    await resync()
+    await landFirst()
+    expect(screen.getByRole('alertdialog')).toBeVisible()
+  })
+
+  it('says when another account is signed in, not that the session ended', async () => {
+    await open()
+    read.mockImplementation(async () => new Response(null, { status: 403 }))
+    await wait(30_000)
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent(/no administra este restaurante/)
+    expect(status).not.toHaveTextContent(/sesión terminó/)
+    // Not the login page: it bounces whoever is already signed in.
+    expect(
+      screen.getByRole('link', { name: /Cambiar de cuenta/ }),
+    ).toHaveAttribute('href', '/account')
   })
 
   it('brings the order back when a late answer turns out refused', async () => {
@@ -431,15 +563,14 @@ describe('NewOrderAlert', () => {
     'keeps an order answered %s away from a read already in flight',
     async (where) => {
       await open(order())
-      let land!: (response: Response) => void
-      read.mockReturnValueOnce(new Promise((resolve) => (land = resolve)))
-      await act(async () => live.channel?.onResync?.())
-      pending()
+      const land = hangRead()
+      await resync()
+      // The read that knows better has not landed yet.
+      hangRead()
       if (where === 'here') fireEvent.click(button('Aceptar pedido'))
       else await update('o1', 'accepted')
       await wait(0)
-      await act(async () => land(Response.json({ orders: [order()] })))
-      await wait(0)
+      await land(order())
       expect(screen.queryByRole('alertdialog')).toBeNull()
     },
   )
