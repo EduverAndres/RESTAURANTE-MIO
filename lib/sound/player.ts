@@ -15,10 +15,11 @@ import {
 type AudioContextCtor = typeof AudioContext
 
 let shared: AudioContext | null = null
-// When the last event was accepted for playback, epoch milliseconds. A
+// The last event accepted for playback, and when, in epoch milliseconds. A
 // resync backfill can replay several status updates in the same tick, and
 // stacked voices clip; `shouldPlayNow` keeps one tone per `MIN_GAP_MS`.
 let lastPlayedAt: number | null = null
+let lastPlayed: SoundEvent | null = null
 
 function audioContextCtor(): AudioContextCtor | null {
   if (typeof window === 'undefined') return null
@@ -91,10 +92,13 @@ export function playSoundEvent(event: SoundEvent): void {
     const steps = toneSequenceFor(event)
     if (steps.length === 0) return
     const now = Date.now()
-    if (!shouldPlayNow(lastPlayedAt, now)) return
+    // A new order rings over any other tone: it is the one nobody may miss.
+    const overrides = event === 'new_order' && lastPlayed !== 'new_order'
+    if (!overrides && !shouldPlayNow(lastPlayedAt, now)) return
     const context = sharedContext()
     if (!context) return
     lastPlayedAt = now
+    lastPlayed = event
     resumeIfSuspended(context)
     scheduleTones(context, steps, context.currentTime)
   } catch {

@@ -18,6 +18,7 @@ import {
   groupOrdersForBoard,
   type BoardOrder,
 } from '@/lib/orders/kanban'
+import { ownAnswers } from '@/lib/orders/own-answers'
 import { ORDER_STATUS_LABELS } from '@/lib/orders/status'
 import { playSoundEvent } from '@/lib/sound/player'
 import type { Order, OrderStatus } from '@/types/app'
@@ -101,7 +102,8 @@ export function OrderBoard({ storeId, initial }: OrderBoardProps) {
         const updated = payload.new as unknown as Order
         // Only a remote move sounds (a courier picking up, a cancellation).
         // The merchant's own transitions are applied optimistically, so by
-        // the time their echo arrives the local status already matches.
+        // the time their echo arrives the local status already matches; what
+        // they answered on NewOrderAlert is in `ownAnswers`.
         // `accepted` stays silent: only the restaurant accepts, and its tone
         // is the one that means "new order".
         const previous = ordersRef.current.find(
@@ -110,7 +112,8 @@ export function OrderBoard({ storeId, initial }: OrderBoardProps) {
         if (
           previous &&
           previous !== updated.status &&
-          updated.status !== 'accepted'
+          updated.status !== 'accepted' &&
+          updated.status !== ownAnswers.get(updated.id)
         ) {
           playSoundEvent(updated.status)
         }
