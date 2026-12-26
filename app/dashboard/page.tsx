@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { OrderBoard } from '@/components/dashboard/orders/order-board'
+import { PickupOnlyNotice } from '@/components/dashboard/store/pickup-only-notice'
 import { StoreStatusBadge } from '@/components/orders/order-status-badge'
 import { requireActiveStore } from '@/lib/dashboard/store-context'
 import { fetchBoardOrders } from '@/lib/orders/board-server'
@@ -27,6 +28,7 @@ export default async function DashboardPage() {
           </span>
         </div>
       </header>
+      <PickupOnlyNotice store={active} />
       <OrderBoard storeId={active.id} initial={orders} />
     </div>
   )

@@ -16,7 +16,15 @@ import type { Store } from '@/types/app'
 /** Lightweight shape shared with the StoreSwitcher in the dashboard header. */
 export type MerchantStoreSummary = Pick<
   Store,
-  'id' | 'name' | 'slug' | 'status' | 'is_open' | 'plan' | 'founder_until'
+  | 'id'
+  | 'name'
+  | 'slug'
+  | 'status'
+  | 'is_open'
+  | 'plan'
+  | 'founder_until'
+  | 'lat'
+  | 'lng'
 >
 
 /**
@@ -30,7 +38,7 @@ export const getMerchantStores = cache(
     const supabase = await createClient()
     const { data, error } = await supabase
       .from('stores')
-      .select('id, name, slug, status, is_open, plan, founder_until')
+      .select('id, name, slug, status, is_open, plan, founder_until, lat, lng')
       .eq('owner_id', userId)
       .order('created_at', { ascending: true })
     throwOnQueryError(error, 'merchant stores')

@@ -200,8 +200,9 @@ beforeEach(() => {
         status: 'active',
         is_open: true,
         schedule: {},
-        lat: null,
-        lng: null,
+        delivery_fee: 3000,
+        lat: 11,
+        lng: -74.8,
       },
     ],
     products: [
@@ -267,6 +268,53 @@ describe('the phone of a delivery', () => {
     tables.profiles[0].phone = '+573200000021'
     expect(await order({ phone: 'no' })).toMatchObject({ ok: true })
     expect(tables.profiles[0].phone).toBe('+573200000021')
+  })
+})
+
+describe('a store without a location', () => {
+  const REFUSAL = {
+    ok: false,
+    error: expect.stringMatching(/no hace domicilios.*Recoger/),
+    field: 'type',
+  }
+
+  it.each(['lat', 'lng'])(
+    'refuses a delivery when %s is missing, and writes nothing',
+    async (missing) => {
+      tables.stores[0][missing] = null
+      expect(await delivery('3001234567')).toEqual(REFUSAL)
+      expect(tables.orders).toEqual([])
+      expect(tables.profiles[0].phone).toBeNull()
+    },
+  )
+
+  it('says so before a dish or an address they would fix for nothing', async () => {
+    tables.stores[0].lat = null
+    tables.products[0].is_available = false
+    tables.addresses = []
+    expect(await delivery('3001234567')).toEqual(REFUSAL)
+    // Closed comes first: nobody could pick the order up either.
+    tables.stores[0].is_open = false
+    expect(await delivery('3001234567')).toMatchObject({ field: 'scheduledAt' })
+  })
+
+  it('still takes the pickup, without a delivery fee', async () => {
+    tables.stores[0].lat = null
+    expect(await order()).toMatchObject({ ok: true })
+    expect(tables.orders[0]).toMatchObject({ type: 'pickup', delivery_fee: 0 })
+  })
+
+  it('answers a delivery placed before the location was removed', async () => {
+    await delivery('3001234567')
+    expect(tables.orders[0]).toMatchObject({
+      type: 'delivery',
+      delivery_fee: 3000,
+    })
+    tables.stores[0].lat = null
+    expect(await delivery('3001234567')).toMatchObject({
+      ok: true,
+      repeated: true,
+    })
   })
 })
 

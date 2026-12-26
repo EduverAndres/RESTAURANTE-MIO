@@ -4,6 +4,7 @@ import {
   fetchReservationSettings,
   isReservable,
 } from '@/lib/reservations/server'
+import { offersDelivery } from '@/lib/geo'
 import { storeUrl } from '@/lib/site-url'
 import { normalizeTheme } from '@/lib/theme'
 import { serializeJsonLd, storeJsonLd } from '@/lib/seo/store-jsonld'
@@ -36,7 +37,7 @@ export async function generateMetadata({
   const description =
     store.description ??
     theme.hero.tagline ??
-    `${store.name}: mira la carta, reserva tu mesa o pide a domicilio.`
+    `${store.name}: mira la carta, reserva tu mesa o pide ${offersDelivery(store) ? 'a domicilio' : 'para recoger'}.`
   return {
     title: store.name,
     description,

@@ -6,7 +6,7 @@ import { addressSchema, type AddressInput } from '@/lib/validations/checkout'
 import type { Address } from '@/types/app'
 
 export type AddressActionResult =
-  { ok: true; address: Address } | { ok: false; error: string }
+  { ok: true; address: Address; notice?: string } | { ok: false; error: string }
 
 const SESSION_EXPIRED = 'Tu sesión expiró. Inicia sesión de nuevo.'
 const TWO_DEFAULTS =
@@ -147,12 +147,16 @@ export async function saveAddress(
       error: 'No pudimos guardar la dirección. Inténtalo de nuevo.',
     }
   }
-  const leftover = data.is_default
+  const replacesDefault =
+    data.is_default &&
+    existing.some((row) => row.is_default && row.id !== data.id)
+  const leftover = replacesDefault
     ? await clearOtherDefaults(supabase, user.id, data.id)
     : null
 
   revalidateAddressPages()
-  return leftover ? { ok: false, error: leftover } : { ok: true, address: data }
+  // It was saved: checkout must select it even if two stay marked.
+  return { ok: true, address: data, ...(leftover && { notice: leftover }) }
 }
 
 export async function deleteAddress(

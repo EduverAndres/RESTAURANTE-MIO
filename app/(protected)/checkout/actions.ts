@@ -8,7 +8,12 @@ import {
   type CorporateBudget,
 } from '@/lib/companies/server'
 import { CORPORATE_REJECTION_MESSAGES } from '@/lib/companies/vocabulary'
-import { estimateEtaMinutes, haversineKm, isWithinRadius } from '@/lib/geo'
+import {
+  estimateEtaMinutes,
+  haversineKm,
+  isWithinRadius,
+  offersDelivery,
+} from '@/lib/geo'
 import {
   buildOrderTotals,
   fetchCatalogue,
@@ -283,6 +288,14 @@ export async function placeOrder(
       : null
   const timeIssue = orderTimeIssue({ ...store, now }, scheduledAt)
   if (timeIssue) return { ok: false, error: timeIssue, field: 'scheduledAt' }
+  // Once the store is known to be selling, so "pick it up" is advice they can
+  // follow, and before any dish or address they would fix for nothing.
+  if (values.type === 'delivery' && !offersDelivery(store))
+    return {
+      ok: false,
+      error: `${store.name} por ahora no hace domicilios. Elige «Recoger» y pasa por tu pedido al local.`,
+      field: 'type',
+    }
 
   // Re-price every line from the catalogue.
   const catalogue = await fetchCatalogue(

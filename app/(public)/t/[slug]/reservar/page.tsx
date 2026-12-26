@@ -9,6 +9,7 @@ import { StoreImage } from '@/components/store/store-image'
 import { StoreThemeScope } from '@/components/store/store-theme-scope'
 import { Button } from '@/components/ui/button'
 import { getCurrentUser } from '@/lib/auth'
+import { offersDelivery } from '@/lib/geo'
 import {
   fetchHoldingLoad,
   fetchReservationSettings,
@@ -135,8 +136,11 @@ export default async function ReservePage({ params, searchParams }: PageProps) {
               {store.name} no está recibiendo reservas en línea
             </h1>
             <p className="text-muted-foreground">
-              Puedes pedir a domicilio o para recoger, o escribirle al
-              restaurante para apartar tu mesa.
+              Puedes pedir{' '}
+              {offersDelivery(store)
+                ? 'a domicilio o para recoger'
+                : 'para recoger'}
+              , o escribirle al restaurante para apartar tu mesa.
             </p>
             <Button asChild className="rounded-pill">
               <Link href={`/t/${store.slug}`}>Ver la tienda</Link>

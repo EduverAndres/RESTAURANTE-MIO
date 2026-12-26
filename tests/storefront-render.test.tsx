@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HeroSection } from '@/components/store/hero'
+import { CartSheet } from '@/components/store/cart-sheet'
+import { InfoSection } from '@/components/store/sections/info-section'
 import { StoreMenu } from '@/components/store/store-menu'
 import {
   THEME_CATEGORY_NAVS,
@@ -27,6 +29,7 @@ vi.mock('next/navigation', () => ({
 
 // The dish detail fetches its comments through a server action; the render
 // tests stay on the client and need no database.
+vi.mock('@/components/store/store-map', () => ({ StoreMap: () => null }))
 vi.mock('@/app/(public)/actions', () => ({
   getDishReviews: async () => [],
   toggleFavorite: async () => ({ ok: true, favorite: false }),
@@ -113,6 +116,71 @@ function productFixture(
 afterEach(() => {
   cleanup()
   useCartStore.getState().clear()
+})
+
+describe('what a store says about its delivery', () => {
+  const context = contextFor(normalizeTheme({}))
+  const pickupOnly = {
+    ...context,
+    store: { ...STORE, lat: null, lng: null },
+    distanceKm: null,
+  }
+  const fact = (label: string) =>
+    screen.queryByText(label)?.nextElementSibling?.textContent
+
+  it('keeps the fee and the radius of a store with a location', () => {
+    render(<InfoSection context={context} />)
+    expect(fact('Domicilio')).toMatch(/4\.000/)
+    expect(fact('Cobertura')).toBe('5 km')
+    cleanup()
+    render(<HeroSection context={context} />)
+    expect(screen.getByText(/4\.000/)).toBeInTheDocument()
+    expect(screen.queryByText('Solo para recoger')).toBeNull()
+  })
+
+  it('promises none without a location', () => {
+    render(<InfoSection context={pickupOnly} />)
+    expect(fact('Domicilio')).toBe('No disponible')
+    expect(fact('Entrega')).toBe('Para recoger')
+    expect(screen.queryByText('Cobertura')).toBeNull()
+    cleanup()
+    render(<HeroSection context={pickupOnly} />)
+    expect(screen.getByText('Solo para recoger')).toBeInTheDocument()
+    expect(screen.queryByText(/4\.000/)).toBeNull()
+    cleanup()
+    // Seated guests are served there: neither a delivery nor a pickup.
+    const table = { id: 't1', number: 4, token: 'tok' }
+    render(<HeroSection context={{ ...pickupOnly, table }} />)
+    expect(screen.queryByText(/Solo para recoger|4\.000/)).toBeNull()
+  })
+
+  it.each([
+    [true, 'Domicilio y propina'],
+    [false, 'Propina'],
+  ])('names what the cart still adds (delivery: %s)', (delivers, label) => {
+    useCartStore.setState({
+      storeId: 'store-1',
+      storeSlug: STORE.slug,
+      isOpen: true,
+      items: [
+        {
+          key: 'k',
+          productId: 'product-1',
+          name: 'Arepa',
+          unitPrice: 9000,
+          quantity: 1,
+          imageUrl: null,
+          options: [],
+          optionValueIds: [],
+          notes: '',
+        },
+      ],
+    })
+    render(
+      <CartSheet minOrder={null} storeName="Arepa" offersDelivery={delivers} />,
+    )
+    expect(screen.getByText(label)).toBeInTheDocument()
+  })
 })
 
 describe('hero layouts', () => {

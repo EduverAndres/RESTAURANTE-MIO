@@ -16,7 +16,7 @@ import { StoreLive } from '@/components/store/store-live'
 import type { StorefrontContext } from '@/components/store/storefront-context'
 import { TableContextSetter } from '@/components/store/table-context-setter'
 import type { CartTable } from '@/lib/cart'
-import { haversineKm, latLngOf } from '@/lib/geo'
+import { haversineKm, latLngOf, offersDelivery } from '@/lib/geo'
 import { LOCATION_COOKIE, parseLocation } from '@/lib/location'
 import { planOfStore } from '@/lib/plans'
 import { fetchIsFavorite } from '@/lib/store/data'
@@ -236,6 +236,7 @@ export async function Storefront({
       <StoreCart
         minOrder={store.min_order === null ? null : Number(store.min_order)}
         storeName={store.name}
+        offersDelivery={offersDelivery(store)}
         theme={theme}
       />
     </div>
