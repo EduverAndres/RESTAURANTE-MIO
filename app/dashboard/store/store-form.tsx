@@ -12,18 +12,18 @@ import { StoreBasicsFields } from '@/components/dashboard/store/store-basics-fie
 import { StoreLogisticsFields } from '@/components/dashboard/store/store-logistics-fields'
 import { Button } from '@/components/ui/button'
 import {
-  createStoreSchema,
   formToSchedule,
   scheduleSchema,
-  type CreateStoreInput,
-  type CreateStoreValues,
+  storeDetailsSchema,
   type ScheduleForm,
+  type StoreDetailsInput,
+  type StoreDetailsValues,
 } from '@/lib/validations/store'
 import type { WeekDay } from '@/types/app'
 
 interface StoreFormProps {
   storeId: string
-  defaults: CreateStoreInput
+  defaults: StoreDetailsInput
   schedule: ScheduleForm
 }
 
@@ -56,8 +56,8 @@ export function StoreForm({ storeId, defaults, schedule }: StoreFormProps) {
     Partial<Record<WeekDay, string>>
   >({})
 
-  const form = useForm<CreateStoreInput, unknown, CreateStoreValues>({
-    resolver: zodResolver(createStoreSchema),
+  const form = useForm<StoreDetailsInput, unknown, StoreDetailsValues>({
+    resolver: zodResolver(storeDetailsSchema),
     defaultValues: defaults,
   })
 

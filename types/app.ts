@@ -239,6 +239,81 @@ export type ThemeFeaturedLayout = (typeof THEME_FEATURED_LAYOUTS)[number]
 export const THEME_MOTIONS = ['full', 'subtle', 'none'] as const
 export type ThemeMotion = (typeof THEME_MOTIONS)[number]
 
+/**
+ * Copy the page used to fix in code. Every entry is optional: an absent or
+ * empty one shows `fallback`, so a theme saved before it existed looks the
+ * same. Plain text, never markup.
+ */
+export const THEME_TEXTS = {
+  announcement: { label: 'Aviso arriba de la página', max: 120, fallback: '' },
+  menuEyebrow: { label: 'Menú: línea pequeña', max: 40, fallback: 'La carta' },
+  menuTitle: { label: 'Menú: título', max: 60, fallback: 'Nuestro menú' },
+  featuredEyebrow: {
+    label: 'Destacados: línea pequeña',
+    max: 40,
+    fallback: 'La casa recomienda',
+  },
+  storyEyebrow: {
+    label: 'Historia: línea pequeña',
+    max: 40,
+    fallback: 'Nuestra historia',
+  },
+  experienceEyebrow: {
+    label: 'Experiencia: línea pequeña',
+    max: 40,
+    fallback: 'La experiencia',
+  },
+  galleryEyebrow: {
+    label: 'Galería: línea pequeña',
+    max: 40,
+    fallback: 'Galería',
+  },
+  reviewsEyebrow: {
+    label: 'Reseñas: línea pequeña',
+    max: 40,
+    fallback: 'Testimonios',
+  },
+  reviewsTitle: {
+    label: 'Reseñas: título',
+    max: 60,
+    fallback: 'Lo que dicen de nosotros',
+  },
+  reservationsEyebrow: {
+    label: 'Reservas: línea pequeña',
+    max: 40,
+    fallback: 'Reservas',
+  },
+  reservationsTitle: {
+    label: 'Reservas: título',
+    max: 60,
+    fallback: 'Reserva tu mesa',
+  },
+  infoEyebrow: {
+    label: 'Contacto: línea pequeña',
+    max: 40,
+    fallback: 'Ubicación y contacto',
+  },
+  infoTitle: { label: 'Contacto: título', max: 60, fallback: 'Visítanos' },
+  socialEyebrow: {
+    label: 'Redes: línea pequeña',
+    max: 40,
+    fallback: 'Comunidad',
+  },
+  socialTitle: { label: 'Redes: título', max: 60, fallback: 'Síguenos' },
+  seoTitle: { label: 'Título en Google y al compartir', max: 60, fallback: '' },
+  seoDescription: {
+    label: 'Descripción en Google y al compartir',
+    max: 160,
+    fallback: '',
+  },
+} as const satisfies Record<
+  string,
+  { label: string; max: number; fallback: string }
+>
+export type ThemeTextKey = keyof typeof THEME_TEXTS
+export const THEME_TEXT_KEYS = Object.keys(THEME_TEXTS) as ThemeTextKey[]
+export type StoreThemeTexts = Partial<Record<ThemeTextKey, string>>
+
 export interface StoreThemeBanner {
   imageUrl: string | null
   overlayOpacity: number
@@ -384,6 +459,8 @@ export interface StoreTheme {
   gallery: StoreThemeGallery
   social: StoreThemeSocial
   footer: StoreThemeFooter
+  /** Absent until the merchant rewrites one of the fixed texts. */
+  texts?: StoreThemeTexts
 
   // Extras
   motion: ThemeMotion

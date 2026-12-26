@@ -9,6 +9,7 @@ import {
   PaletteIcon,
   RedoIcon,
   RotateCcwIcon,
+  PencilLineIcon,
   SettingsIcon,
   StoreIcon,
   TypeIcon,
@@ -71,7 +72,7 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet'
 import { planHas, type PlanId } from '@/lib/plans'
-import { ensureReadable } from '@/lib/theme'
+import { ensureReadable, themeText } from '@/lib/theme'
 import {
   canRedo,
   canUndo,
@@ -81,12 +82,13 @@ import {
   undo,
   type History,
 } from '@/lib/theme/history'
+import { isOwnStoreImage, themeImages } from '@/lib/theme/images'
 import {
   THEME_PRESETS,
   applyPreset,
   type ThemePreset,
 } from '@/lib/theme/presets'
-import { storeThemeSchema } from '@/lib/validations/theme'
+import { storeThemeSchema, withSection } from '@/lib/validations/theme'
 import {
   THEME_BADGE_STYLES,
   THEME_BANNER_LAYOUTS,
@@ -110,7 +112,10 @@ import {
   THEME_PATTERNS,
   THEME_PRODUCT_HOVERS,
   THEME_SHOW_PRICES,
+  THEME_TEXT_KEYS,
+  THEME_TEXTS,
   type StoreTheme,
+  type ThemeTextKey,
 } from '@/types/app'
 import {
   THEME_BANNER_LAYOUT_LABELS,
@@ -276,8 +281,19 @@ export default function ThemeEditor({
       event.preventDefault()
       event.returnValue = UNSAVED_WARNING
     }
+    // This page links to Tienda, and in-app links never fire beforeunload.
+    function onLeave(event: MouseEvent) {
+      const target = event.target as Element
+      if (!target.closest('a[href="/dashboard/store"]')) return
+      if (!window.confirm(`${UNSAVED_WARNING} ¿Salir sin guardar?`))
+        event.preventDefault()
+    }
     window.addEventListener('beforeunload', onBeforeUnload)
-    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+    window.addEventListener('click', onLeave, true)
+    return () => {
+      window.removeEventListener('beforeunload', onBeforeUnload)
+      window.removeEventListener('click', onLeave, true)
+    }
   }, [dirty])
 
   // Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z, the way every editor behaves.
@@ -305,7 +321,10 @@ export default function ThemeEditor({
       return
     }
     startTransition(async () => {
-      const result = await updateStoreTheme(storeId, theme)
+      const result = await updateStoreTheme(storeId, theme, {
+        logoUrl: saved.logoUrl,
+        coverUrl: saved.banner.imageUrl,
+      })
       if (!result.ok) {
         toast.error(result.error)
         return
@@ -314,6 +333,30 @@ export default function ThemeEditor({
       toast.success('Tema guardado. Tus clientes ya lo ven.')
       router.refresh()
     })
+  }
+
+  function setText(key: ThemeTextKey, value: string) {
+    const texts = { ...theme.texts, [key]: value }
+    if (value.trim() === '') delete texts[key]
+    patch(
+      { texts: Object.keys(texts).length > 0 ? texts : undefined },
+      `texts.${key}`,
+    )
+  }
+
+  /** Whole only with this store's own photos: none would erase the current. */
+  function onImport(imported: StoreTheme) {
+    const known = new Set(themeImages(saved))
+    const photos = themeImages(imported)
+    if (
+      photos.length > 0 &&
+      photos.every((url) => known.has(url) || isOwnStoreImage(url, storeId))
+    ) {
+      commit(imported)
+      return
+    }
+    commit(applyPreset(theme, { theme: imported }))
+    toast.message('Tomamos solo el estilo: las fotos y textos son los tuyos.')
   }
 
   function onPreset(preset: ThemePreset) {
@@ -887,6 +930,29 @@ export default function ThemeEditor({
 
           {/* --------------------------------------------------------- */}
           <EditorSection
+            value="textos"
+            title="Textos"
+            summary="Aviso, títulos de la página y cómo sales en Google"
+            icon={PencilLineIcon}
+          >
+            <p className="text-muted-foreground text-xs">
+              Deja un campo vacío para usar el texto de siempre.
+            </p>
+            {THEME_TEXT_KEYS.map((key) => (
+              <TextField
+                key={key}
+                label={THEME_TEXTS[key].label}
+                value={theme.texts?.[key] ?? ''}
+                maxLength={THEME_TEXTS[key].max}
+                placeholder={themeText({ ...theme, texts: undefined }, key)}
+                error={errors[`texts.${key}`]}
+                onChange={(value) => setText(key, value)}
+              />
+            ))}
+          </EditorSection>
+
+          {/* --------------------------------------------------------- */}
+          <EditorSection
             value="menu"
             lockedFor={canEdit ? undefined : 'mediano'}
             title="Menú"
@@ -1038,7 +1104,12 @@ export default function ThemeEditor({
                 label="Contar tu historia"
                 checked={theme.story.enabled}
                 onChange={(enabled) =>
-                  patch({ story: { ...theme.story, enabled } })
+                  patch({
+                    story: { ...theme.story, enabled },
+                    ...(enabled && {
+                      sectionOrder: withSection(theme.sectionOrder, 'story'),
+                    }),
+                  })
                 }
               />
               {theme.story.enabled ? (
@@ -1082,7 +1153,7 @@ export default function ThemeEditor({
               <p className="text-sm leading-none font-medium">La experiencia</p>
               <p className="text-muted-foreground text-xs">
                 El lugar: el salón, la barra, la terraza. Aparece cuando subes
-                al menos una foto y activas la sección en el orden.
+                al menos una foto y la sección está activa en el orden.
               </p>
               <TextField
                 label="Título"
@@ -1119,7 +1190,16 @@ export default function ThemeEditor({
                 max={THEME_EXPERIENCE_MAX_IMAGES}
                 aspect={4 / 5}
                 onChange={(images) =>
-                  patch({ experience: { ...theme.experience, images } })
+                  patch({
+                    experience: { ...theme.experience, images },
+                    // The first photo switches the band on.
+                    ...(theme.experience.images.length === 0 && {
+                      sectionOrder: withSection(
+                        theme.sectionOrder,
+                        'experience',
+                      ),
+                    }),
+                  })
                 }
               />
             </div>
@@ -1151,7 +1231,12 @@ export default function ThemeEditor({
                 max={THEME_GALLERY_MAX_IMAGES}
                 aspect={1}
                 onChange={(images) =>
-                  patch({ gallery: { ...theme.gallery, images } })
+                  patch({
+                    gallery: { ...theme.gallery, images },
+                    ...(theme.gallery.images.length === 0 && {
+                      sectionOrder: withSection(theme.sectionOrder, 'gallery'),
+                    }),
+                  })
                 }
               />
             </div>
@@ -1280,7 +1365,7 @@ export default function ThemeEditor({
               <ThemeIoControls
                 theme={theme}
                 storeName={storeName}
-                onImport={(imported) => commit(imported)}
+                onImport={onImport}
               />
               <p className="text-muted-foreground text-xs">
                 «Duplicar» copia el tema al portapapeles; ábrelo en otra tienda

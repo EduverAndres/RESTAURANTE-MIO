@@ -547,7 +547,7 @@ export function suggestPresetFor(
  */
 export function applyPreset(
   current: StoreTheme,
-  preset: ThemePreset,
+  preset: Pick<ThemePreset, 'theme'>,
 ): StoreTheme {
   const sectionOrder = [...preset.theme.sectionOrder]
   for (const section of current.sectionOrder) {
@@ -581,6 +581,7 @@ export function applyPreset(
     },
     social: { ...current.social },
     footer: { ...preset.theme.footer, text: current.footer.text },
+    texts: current.texts,
     customCss: current.customCss,
   }
 }

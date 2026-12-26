@@ -430,6 +430,29 @@ export async function uploadProductImage(
   return { ok: true, url }
 }
 
+/** Takes the photo off the product; the menu falls back to its drawing. */
+export async function removeProductImage(
+  storeId: string,
+  productId: string,
+): Promise<Result> {
+  if (!isUuid(productId)) return { ok: false, error: 'Producto inválido.' }
+  const owned = await requireOwnedStore(storeId)
+  if (!owned.ok) return owned
+
+  const { data, error } = await owned.supabase
+    .from('products')
+    .update({ image_url: null })
+    .eq('id', productId)
+    .eq('store_id', storeId)
+    .select('id')
+  if (error || !data || data.length === 0) {
+    console.error('Failed to remove product image', error)
+    return { ok: false, error: 'No pudimos quitar la foto.' }
+  }
+  revalidateMenu(owned.slug)
+  return { ok: true }
+}
+
 // ---------------------------------------------------------------------------
 // Option groups
 // ---------------------------------------------------------------------------

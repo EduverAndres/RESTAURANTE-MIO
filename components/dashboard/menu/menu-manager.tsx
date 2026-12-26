@@ -15,6 +15,7 @@ import {
   setCategoryVisibility,
   setProductAvailability,
   updateProduct,
+  uploadProductImage,
 } from '@/app/dashboard/menu/actions'
 import { CategoryDialog } from '@/components/dashboard/menu/category-dialog'
 import {
@@ -46,7 +47,25 @@ type Deletion =
   | { kind: 'product'; product: ProductWithOptions }
 
 type SheetState =
-  { open: false } | { open: true; product: ProductWithOptions | null }
+  | { open: false }
+  | {
+      open: true
+      product: ProductWithOptions | null
+      failedPhoto?: File | null
+    }
+
+/** Never throws, so a failed photo cannot hide that the product exists. */
+async function sendPhoto(storeId: string, productId: string, photo: File) {
+  const formData = new FormData()
+  formData.set('storeId', storeId)
+  formData.set('productId', productId)
+  formData.set('file', photo)
+  try {
+    return await uploadProductImage(formData)
+  } catch {
+    return { ok: false, error: 'Revisa tu conexión.' } as const
+  }
+}
 
 type ActionResult = { ok: true } | { ok: false; error: string }
 
@@ -98,7 +117,7 @@ export function MenuManager({
     })
   }
 
-  function submitProduct(values: ProductFormValues) {
+  function submitProduct(values: ProductFormValues, photo: File | null) {
     if (!sheet.open) return
     const { options, ...product } = values
     const input = {
@@ -109,6 +128,7 @@ export function MenuManager({
     const editing = sheet.product
     startTransition(async () => {
       let productId = editing?.id ?? null
+      let photoFailed = false
       if (editing) {
         const result = await updateProduct(storeId, editing.id, input)
         if (!result.ok) {
@@ -122,9 +142,21 @@ export function MenuManager({
           return
         }
         productId = result.id
+        const sent = photo ? await sendPhoto(storeId, result.id, photo) : null
+        if (sent && !sent.ok) {
+          photoFailed = true
+          toast.error(`El producto quedó creado, pero sin foto. ${sent.error}`)
+        }
         // The row exists now: switch to edit mode before saving options so a
         // retry after a failure updates this product instead of creating twice.
-        setSheet({ open: true, product: result.product })
+        setSheet({
+          open: true,
+          product: {
+            ...result.product,
+            image_url: sent?.ok ? sent.url : null,
+          },
+          failedPhoto: photoFailed ? photo : null,
+        })
       }
       if (productId && (options.length > 0 || editing)) {
         const result = await saveProductOptions(storeId, productId, options)
@@ -138,12 +170,10 @@ export function MenuManager({
           return
         }
       }
-      toast.success(
-        editing
-          ? 'Producto actualizado.'
-          : 'Producto creado. Ábrelo para subir su imagen.',
-      )
-      setSheet({ open: false })
+      if (!photoFailed) {
+        toast.success(editing ? 'Producto actualizado.' : 'Producto creado.')
+        setSheet({ open: false })
+      }
       if (product.category_id) setSelectedKey(product.category_id)
       else setSelectedKey(UNCATEGORIZED_KEY)
       router.refresh()
@@ -253,6 +283,7 @@ export function MenuManager({
         storeId={storeId}
         categories={categories}
         product={sheet.open ? sheet.product : null}
+        failedPhoto={(sheet.open && sheet.failedPhoto) || null}
         defaultCategoryId={selectedCategory?.id ?? null}
         pending={pending}
         onSubmit={submitProduct}

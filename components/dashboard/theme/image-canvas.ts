@@ -1,4 +1,5 @@
 import { quantizeColors } from '@/lib/theme/extract'
+import { ACCEPTED_IMAGE_TYPES, MAX_IMAGE_BYTES } from '@/lib/uploads/image'
 
 /**
  * The browser half of image handling for the editor: cropping to an aspect
@@ -43,14 +44,17 @@ export function loadImage(
 
 /**
  * Renders the visible part of the crop box into a canvas at the same aspect
- * ratio. The geometry is expressed in box pixels and scaled up by one factor,
- * so what the merchant sees is exactly what gets uploaded.
+ * ratio. The geometry is expressed in box pixels and scaled up to the photo's
+ * own resolution, so what the merchant sees is what gets uploaded, sharp.
  */
 export function cropToCanvas(
   image: HTMLImageElement,
   geometry: CropGeometry,
 ): HTMLCanvasElement {
-  const scale = Math.min(1, MAX_OUTPUT_WIDTH / geometry.boxWidth)
+  const scale = Math.min(
+    image.naturalWidth / geometry.drawWidth,
+    MAX_OUTPUT_WIDTH / geometry.boxWidth,
+  )
   const width = Math.max(1, Math.round(geometry.boxWidth * scale))
   const height = Math.max(1, Math.round(geometry.boxHeight * scale))
 
@@ -79,11 +83,23 @@ export function canvasToFile(
   type: string,
 ): Promise<File> {
   const outputType = type === 'image/png' ? 'image/png' : 'image/jpeg'
+  const context = outputType === 'image/jpeg' ? canvas.getContext('2d') : null
+  if (context) {
+    // JPEG has no transparency: what is see-through would come out black.
+    context.globalCompositeOperation = 'destination-over'
+    context.fillStyle = '#ffffff'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+  }
   return new Promise((resolve, reject) => {
     canvas.toBlob(
       (blob) => {
         if (!blob) {
           reject(new Error('No pudimos preparar la imagen.'))
+          return
+        }
+        // A photo saved as PNG outgrows the upload limit; as JPEG it fits.
+        if (outputType === 'image/png' && blob.size > MAX_IMAGE_BYTES) {
+          resolve(canvasToFile(canvas, name, 'image/jpeg'))
           return
         }
         resolve(new File([blob], name, { type: outputType }))
@@ -92,6 +108,33 @@ export function canvasToFile(
       0.92,
     )
   })
+}
+
+/**
+ * A phone photo is usually over the upload limit: make it smaller instead of
+ * sending the merchant to find an editor. Anything that already fits, or is
+ * not an image we accept, comes back as it was for the validator to judge.
+ */
+export async function shrinkToLimit(file: File): Promise<File> {
+  if (file.size <= MAX_IMAGE_BYTES || !ACCEPTED_IMAGE_TYPES.includes(file.type))
+    return file
+  const url = URL.createObjectURL(file)
+  try {
+    const image = await loadImage(url)
+    const width = image.naturalWidth
+    const height = image.naturalHeight
+    const canvas = cropToCanvas(image, {
+      offsetX: 0,
+      offsetY: 0,
+      drawWidth: width,
+      drawHeight: height,
+      boxWidth: width,
+      boxHeight: height,
+    })
+    return await canvasToFile(canvas, file.name, file.type)
+  } finally {
+    URL.revokeObjectURL(url)
+  }
 }
 
 export type ExtractResult =

@@ -8,6 +8,7 @@ import {
 } from '@/components/store/section-registry'
 import { SiteFooter } from '@/components/layout/site-footer'
 import { reservationHref } from '@/components/store/hero/hero-parts'
+import { StoreAnnouncement } from '@/components/store/store-announcement'
 import { StoreCart } from '@/components/store/store-cart'
 import { LoyaltyStrip } from '@/components/store/loyalty-strip'
 import { StoreFooter } from '@/components/store/store-footer'
@@ -201,6 +202,8 @@ export async function Storefront({
           />
         </>
       ) : null}
+
+      <StoreAnnouncement theme={theme} />
 
       <StoreHeader
         storeId={store.id}

@@ -68,7 +68,13 @@ export default async function ThemePreviewPage({ params }: PreviewPageProps) {
       <PreviewBridge signature={structureSignature(theme)} />
       {/* `stores.theme` is a Json column; the draft is already a valid theme. */}
       <Storefront
-        store={{ ...store, theme: theme as unknown as Store['theme'] }}
+        store={{
+          ...store,
+          theme: theme as unknown as Store['theme'],
+          // The draft already carries the images in use, so an empty one was
+          // removed: the saved column must not bring it back.
+          ...(draft ? { logo_url: null, cover_url: null } : {}),
+        }}
       />
     </div>
   )

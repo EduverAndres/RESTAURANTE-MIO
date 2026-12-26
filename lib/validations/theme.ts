@@ -28,6 +28,8 @@ import {
   THEME_PRODUCT_HOVERS,
   THEME_SECTIONS,
   THEME_SHOW_PRICES,
+  THEME_TEXT_KEYS,
+  THEME_TEXTS,
   type ThemeBannerLayout,
   type ThemeCardStyle,
   type ThemeCategoryNav,
@@ -307,6 +309,20 @@ export const storeThemeSchema = z.object({
       showSchedule: z.boolean().default(true),
     })
     .default(DEFAULT_STORE_THEME.footer),
+  texts: z
+    .partialRecord(z.enum(THEME_TEXT_KEYS), z.string().trim())
+    .superRefine((texts, ctx) => {
+      for (const key of THEME_TEXT_KEYS) {
+        const { max } = THEME_TEXTS[key]
+        if ((texts[key]?.length ?? 0) > max)
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: `Máximo ${max} caracteres.`,
+          })
+      }
+    })
+    .optional(),
 
   // Extras
   motion: z
@@ -317,7 +333,13 @@ export const storeThemeSchema = z.object({
     .max(4096, 'El CSS personalizado no puede superar 4 KB.')
     .nullable()
     .default(null)
-    .transform((value) => sanitizeCustomCss(value)),
+    .transform((value) => sanitizeCustomCss(value))
+    // Scoping makes the CSS longer. Past the limit the next read would drop
+    // all of it, so refuse the save instead of losing the merchant's styles.
+    .refine(
+      (css) => css === null || sanitizeCustomCss(css) !== null,
+      'El CSS supera 4 KB al publicarlo. Acórtalo un poco.',
+    ),
 })
 export type StoreThemeInput = z.input<typeof storeThemeSchema>
 export type StoreThemeValues = z.output<typeof storeThemeSchema>
@@ -394,6 +416,14 @@ export const THEME_MOTION_LABELS: Record<ThemeMotion, string> = {
   full: 'Completas',
   subtle: 'Sutiles',
   none: 'Sin animación',
+}
+
+/** The order with `section` switched on; a band outside it never renders. */
+export function withSection(
+  order: readonly ThemeSection[],
+  section: ThemeSection,
+): ThemeSection[] {
+  return order.includes(section) ? [...order] : [...order, section]
 }
 
 /** Swaps a section with its neighbour; boundaries return the same order. */

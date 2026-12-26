@@ -25,6 +25,8 @@ import {
   THEME_PRODUCT_HOVERS,
   THEME_SECTIONS,
   THEME_SHOW_PRICES,
+  THEME_TEXT_KEYS,
+  THEME_TEXTS,
   type StoreTheme,
   type StoreThemeBadges,
   type StoreThemeBanner,
@@ -37,6 +39,7 @@ import {
   type StoreThemeImage,
   type StoreThemeSocial,
   type StoreThemeStory,
+  type StoreThemeTexts,
   type ThemeBannerLayout,
   type ThemeButtonStyle,
   type ThemeCardStyle,
@@ -47,6 +50,7 @@ import {
   type ThemeMotion,
   type ThemePattern,
   type ThemeSection,
+  type ThemeTextKey,
 } from '@/types/app'
 
 /** Re-exported so callers get colour maths and theme maths from one module. */
@@ -632,6 +636,31 @@ function mergeFooter(input: unknown, base: StoreThemeFooter): StoreThemeFooter {
   }
 }
 
+/** The known texts on one line each; undefined when none is written. */
+function pickTexts(input: unknown): { texts?: StoreThemeTexts } {
+  if (!isRecord(input)) return {}
+  const texts: StoreThemeTexts = {}
+  for (const key of THEME_TEXT_KEYS) {
+    const value = input[key]
+    if (typeof value !== 'string') continue
+    const text = value
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, THEME_TEXTS[key].max)
+    if (text) texts[key] = text
+  }
+  return Object.keys(texts).length > 0 ? { texts } : {}
+}
+
+/** What the page says for `key`: the merchant's words or the usual ones. */
+export function themeText(theme: StoreTheme, key: ThemeTextKey): string {
+  const usual =
+    key === 'featuredEyebrow' && theme.featured.layout === 'signature'
+      ? 'Especialidades'
+      : THEME_TEXTS[key].fallback
+  return theme.texts?.[key] ?? usual
+}
+
 /**
  * The given order first (valid entries only, first occurrence wins, unknowns
  * dropped), then the sections of `fallback` that are still missing. Opt-in
@@ -759,6 +788,7 @@ export function normalizeTheme(raw: unknown): StoreTheme {
     gallery: mergeGallery(partial.gallery, base.gallery),
     social: mergeSocial(partial.social, base.social),
     footer: mergeFooter(partial.footer, base.footer),
+    ...pickTexts(partial.texts),
 
     motion: isOneOf(THEME_MOTIONS, partial.motion)
       ? partial.motion

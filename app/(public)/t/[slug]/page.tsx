@@ -33,12 +33,14 @@ export async function generateMetadata({
   // the generated per-store card in opengraph-image.tsx, which carries the
   // brand colour, the logo and the name instead of a bare cover photo.
   const theme = normalizeTheme(store.theme)
+  const title = theme.texts?.seoTitle ?? store.name
   const description =
+    theme.texts?.seoDescription ??
     store.description ??
     theme.hero.tagline ??
     `${store.name}: mira la carta, reserva tu mesa o pide a domicilio.`
   return {
-    title: store.name,
+    title,
     description,
     // The same storefront answers on `/t/<slug>` and on its subdomain. The
     // canonical is the address the merchant shares from the dashboard, so the
@@ -47,11 +49,11 @@ export async function generateMetadata({
     openGraph: {
       type: 'website',
       locale: 'es_CO',
-      title: store.name,
+      title,
       description,
       url: canonicalOf(store.slug),
     },
-    twitter: { card: 'summary_large_image', title: store.name, description },
+    twitter: { card: 'summary_large_image', title, description },
   }
 }
 

@@ -16,6 +16,7 @@ import {
 } from '@/lib/reservations/server'
 import type { SlotLoad } from '@/lib/reservations/slots'
 import { whatsappUrl } from '@/lib/store/contact'
+import { themeText } from '@/lib/theme'
 
 /**
  * Booking a table without leaving the page: the restaurant's pitch on one
@@ -25,7 +26,7 @@ import { whatsappUrl } from '@/lib/store/contact'
  * transient failure never costs the storefront.
  */
 export async function ReservationsSection({ context }: StoreSectionProps) {
-  const { store, reservable, reservationSettings: settings } = context
+  const { store, theme, reservable, reservationSettings: settings } = context
   if (!reservable || !settings) return null
 
   const config = toReservationConfig(settings)
@@ -66,12 +67,14 @@ export async function ReservationsSection({ context }: StoreSectionProps) {
       />
       <div className="container-page grid gap-12 lg:grid-cols-12 lg:gap-16">
         <Reveal className="min-w-0 space-y-6 lg:col-span-5 lg:pt-4">
-          <p className="store-eyebrow">Reservas</p>
+          <p className="store-eyebrow">
+            {themeText(theme, 'reservationsEyebrow')}
+          </p>
           <h2
             id={headingId}
             className="store-heading store-title text-[var(--store-text)]"
           >
-            Reserva tu mesa
+            {themeText(theme, 'reservationsTitle')}
           </h2>
           <p className="text-lead text-pretty text-[rgb(var(--store-text-rgb)/0.75)]">
             Elige el día, la hora y cuántos vienen. Reservar en {store.name} no

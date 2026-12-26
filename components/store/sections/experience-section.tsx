@@ -2,6 +2,7 @@ import { Reveal } from '@/components/motion/reveal'
 import type { StoreSectionProps } from '@/components/store/storefront-context'
 import { formatAverage } from '@/lib/store/reviews-summary'
 import { SECTION_ANCHORS } from '@/lib/store/sections'
+import { themeText } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import Image from 'next/image'
 
@@ -63,7 +64,9 @@ export function ExperienceSection({ context }: StoreSectionProps) {
     >
       <div className="container-page grid items-center gap-14 lg:grid-cols-12 lg:gap-20">
         <Reveal className="min-w-0 space-y-6 lg:col-span-5">
-          <p className="store-eyebrow">La experiencia</p>
+          <p className="store-eyebrow">
+            {themeText(theme, 'experienceEyebrow')}
+          </p>
           <h2
             id={headingId}
             className="store-heading store-title text-[var(--store-text)]"

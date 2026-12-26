@@ -3,6 +3,7 @@ import { GalleryGrid } from '@/components/store/sections/gallery-grid'
 import { SectionShell } from '@/components/store/sections/section-shell'
 import type { StoreSectionProps } from '@/components/store/storefront-context'
 import { SECTION_ANCHORS } from '@/lib/store/sections'
+import { themeText } from '@/lib/theme'
 
 /**
  * Dishes, drinks and corners of the place, as an editorial mosaic the
@@ -17,7 +18,7 @@ export function GallerySection({ context }: StoreSectionProps) {
   return (
     <SectionShell
       id={SECTION_ANCHORS.gallery}
-      eyebrow="Galería"
+      eyebrow={themeText(theme, 'galleryEyebrow')}
       title={title}
       align="center"
     >

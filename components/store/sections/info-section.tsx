@@ -15,6 +15,7 @@ import { formatCOP } from '@/lib/format'
 import { directionsHref, telHref, whatsappUrl } from '@/lib/store/contact'
 import { weeklySchedule } from '@/lib/store/hours'
 import { SECTION_ANCHORS } from '@/lib/store/sections'
+import { themeText } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 
 /**
@@ -61,8 +62,8 @@ export function InfoSection({ context }: StoreSectionProps) {
   return (
     <SectionShell
       id={SECTION_ANCHORS.info}
-      eyebrow="Ubicación y contacto"
-      title="Visítanos"
+      eyebrow={themeText(theme, 'infoEyebrow')}
+      title={themeText(theme, 'infoTitle')}
       tone="surface"
     >
       <div

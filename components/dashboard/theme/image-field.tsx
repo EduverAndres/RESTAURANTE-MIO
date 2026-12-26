@@ -8,6 +8,7 @@ import {
   cropToCanvas,
   extractColorsFromImage,
   loadImage,
+  shrinkToLimit,
   type CropGeometry,
 } from './image-canvas'
 import { uploadStoreAsset } from '@/app/dashboard/store/actions'
@@ -115,7 +116,8 @@ export function ImageField({
     [boxHeight],
   )
 
-  async function onPick(file: File) {
+  async function onPick(picked: File) {
+    const file = await shrinkToLimit(picked).catch(() => picked)
     const check = validateImageFile(file)
     if (!check.ok) {
       toast.error(check.error)
@@ -152,6 +154,8 @@ export function ImageField({
       body.set('storeId', storeId)
       body.set('kind', kind)
       body.set('file', file)
+      // Published by "Guardar", with the rest of the design.
+      body.set('draft', 'true')
 
       const result = await uploadStoreAsset(body)
       if (!result.ok) {
@@ -160,7 +164,7 @@ export function ImageField({
       }
       onChange(result.url)
       setDraft(null)
-      toast.success('Imagen actualizada.')
+      toast.success('Imagen lista. Se verá en tu tienda cuando guardes.')
     } catch {
       toast.error('No pudimos subir la imagen. Inténtalo de nuevo.')
     } finally {
