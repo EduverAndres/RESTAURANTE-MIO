@@ -20,7 +20,11 @@ import {
 } from '@/lib/orders/kanban'
 import { ORDER_TYPE_LABELS } from '@/lib/orders/status'
 import { supportWhatsAppUrl } from '@/lib/marketplace/support'
-import { canRecordRefund, isRefundable } from '@/lib/refunds/plan'
+import {
+  canRecordRefund,
+  isRefundable,
+  isRefundedByPlatform,
+} from '@/lib/refunds/plan'
 
 interface HistorySectionProps {
   orders: BoardOrder[]
@@ -99,7 +103,12 @@ export function HistorySection({ orders }: HistorySectionProps) {
                     shortCode={order.short_code}
                     total={order.total}
                   />
-                ) : isRefundable(order) ? (
+                ) : isRefundedByPlatform(order) ? (
+                  <span className="text-muted-foreground text-xs">
+                    Cerquita le devuelve este pago al cliente. No tienes que
+                    hacer nada.
+                  </span>
+                ) : order.payment_method === 'cash' && isRefundable(order) ? (
                   <CashRefundHelp shortCode={order.short_code} />
                 ) : null}
               </div>

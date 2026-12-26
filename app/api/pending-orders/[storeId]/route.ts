@@ -10,8 +10,8 @@ import { createClient } from '@/lib/supabase/server'
 //
 // A route and not server actions: Next sends actions one at a time, so a read
 // or an answer that hangs would hold back the next answer. It never redirects
-// either, so the alert can tell an ended session (401) and another account
-// (403) from a failure (503).
+// either: a read tells an ended session (401) and an account that does not own
+// the store (403) from a failure (503). An answer says why in its body.
 export const dynamic = 'force-dynamic'
 
 const HEADERS = { 'Cache-Control': 'no-store' }
@@ -54,7 +54,11 @@ export async function GET(
   }
 }
 
-/** Answers one order; `updateOrderStatus` checks the session and the owner. */
+/**
+ * Answers one order. `updateOrderStatus` checks the session and that the user
+ * owns the order's store, whichever of theirs it is: the `storeId` of the
+ * address is not compared.
+ */
 export async function POST(request: Request) {
   // Another site cannot send JSON without a preflight, which nothing grants.
   if (request.headers.get('Content-Type') !== 'application/json') {

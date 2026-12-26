@@ -17,6 +17,7 @@ import { formatCOP } from '@/lib/format'
 import { formatDateCO } from '@/lib/format-date'
 import { paymentStatusLabel } from '@/lib/orders/status'
 import {
+  STUCK_EVENTS_LIMIT,
   countActionable,
   fetchStuckPaymentEvents,
 } from '@/lib/payments/stuck-events'
@@ -24,26 +25,64 @@ import {
   UNAPPLIED_EVENT_REASON_HINTS,
   UNAPPLIED_EVENT_REASON_LABELS,
   UNAPPLIED_EVENT_REASON_TONES,
+  compareUnappliedEvents,
 } from '@/lib/payments/unapplied-events'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { throwOnQueryError } from '@/lib/supabase/query-error'
 
-export const metadata: Metadata = { title: 'Pagos sin aplicar' }
+export const metadata: Metadata = { title: 'Pagos por revisar' }
 export const dynamic = 'force-dynamic'
 
 export default async function AdminPaymentsPage() {
   await requireRole(['admin'], '/admin/payments')
-  const { rows, total, truncated } = await fetchStuckPaymentEvents()
-  const actionable = countActionable(rows)
+  const stuck = await fetchStuckPaymentEvents()
+  // `isRefundedByPlatform`: cancelled after a normal payment, it has no event.
+  const { data, count, error } = await createAdminClient()
+    .from('orders')
+    .select(
+      'id, short_code, payment_method, payment_status, payment_ref, total, created_at, stores(name)',
+      { count: 'exact' },
+    )
+    .eq('status', 'cancelled')
+    .eq('payment_status', 'paid')
+    .neq('payment_method', 'cash')
+    .neq('payment_method', 'corporate')
+    .order('created_at', { ascending: true })
+    .limit(STUCK_EVENTS_LIMIT)
+  throwOnQueryError(error, 'admin refunds due')
+  const read = data ?? []
+  const listed = stuck.rows.filter((row) => row.reason === 'refund_due')
+  const owed = read
+    .filter(({ id }) => !listed.some((row) => row.orderId === id))
+    .map(({ id, short_code: shortCode, total, ...order }) => ({
+      id,
+      reason: 'refund_due' as const,
+      orderId: id,
+      shortCode,
+      store: order.stores?.name,
+      paymentStatus: order.payment_status,
+      total,
+      reference: order.payment_ref ?? '—',
+      amount: total,
+      gatewayStatus: '—',
+      provider: order.payment_method,
+      received_at: order.created_at,
+      refundable: { orderId: id, shortCode, total },
+    }))
+  const rows = [...stuck.rows, ...owed].sort(compareUnappliedEvents)
+  const total = stuck.total + owed.length + (count ?? read.length) - read.length
+  const actionable = countActionable(stuck.rows) + owed.length
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <header className="space-y-1">
         <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-          Pagos sin aplicar
+          Pagos por revisar
         </h1>
         <p className="text-muted-foreground text-sm">
-          {total === 0
-            ? 'Eventos que la pasarela entregó y que nunca se reflejaron en su pedido.'
-            : `${total} evento${total === 1 ? '' : 's'} que la pasarela entregó y que nunca se reflejaron en su pedido.`}{' '}
+          {total > 0 ? `${total} sin cerrar en total. ` : ''}
+          Aquí aparecen los cobros que no llegaron a su pedido, los pagos por
+          devolver y los cobros repetidos.{' '}
           {actionable === 0
             ? 'Ninguno de los mostrados requiere intervención en este momento.'
             : `${actionable} de los mostrados requiere${actionable === 1 ? '' : 'n'} revisión manual.`}
@@ -53,7 +92,7 @@ export default async function AdminPaymentsPage() {
           the whole point: an operator who reads a truncated list as the
           complete one concludes the backlog is 200 when it is thousands.
         */}
-        {truncated ? (
+        {total > rows.length ? (
           <p className="text-destructive text-sm font-medium">
             Se muestran los {rows.length} más antiguos de {total}. Faltan{' '}
             {total - rows.length} por revisar; resuelve estos y vuelve a cargar
@@ -101,6 +140,9 @@ export default async function AdminPaymentsPage() {
                             className="size-3"
                           />
                         </Link>
+                        {'store' in row ? (
+                          <span className="block text-xs">{row.store}</span>
+                        ) : null}
                         <span className="text-muted-foreground block text-xs">
                           {paymentStatusLabel(row.paymentStatus ?? '')}
                           {row.total === null
@@ -153,8 +195,8 @@ export default async function AdminPaymentsPage() {
         </div>
       ) : (
         <EmptyState
-          title="No hay pagos sin aplicar"
-          description="Todos los eventos recibidos se reflejaron en su pedido."
+          title="No hay pagos por revisar"
+          description="No hay avisos de la pasarela sin cerrar ni pedidos cancelados por devolver."
         />
       )}
     </div>

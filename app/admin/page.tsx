@@ -86,14 +86,14 @@ export default async function AdminOverviewPage() {
       hint: 'Pendientes de pago',
     },
     {
-      label: 'Pagos sin aplicar',
+      label: 'Pagos por revisar',
       href: '/admin/payments',
       icon: TriangleAlertIcon,
       value: String(stuck),
       hint:
         stuckEvents.total === 0
           ? 'Todo conciliado'
-          : `${stuckEvents.total} sin aplicar en total`,
+          : `${stuckEvents.total} sin cerrar en total`,
       alert: stuck > 0 || stuckEvents.truncated,
     },
     {

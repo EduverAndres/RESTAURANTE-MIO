@@ -86,7 +86,7 @@ const ADMIN_ITEMS: DashboardNavItem[] = [
   },
   { label: 'Publicidad', href: '/admin/publicidad', icon: MegaphoneIcon },
   {
-    label: 'Pagos sin aplicar',
+    label: 'Pagos por revisar',
     href: '/admin/payments',
     icon: TriangleAlertIcon,
   },

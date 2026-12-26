@@ -108,10 +108,13 @@ it('applies an answer to a pending order of the owner only', async () => {
   expect(db.updates).toHaveLength(1)
 })
 
-it('never flips or repeats an answer already applied', async () => {
+it('never flips or repeats an answer already applied, and says which', async () => {
   orderIs('accepted')
   for (const to of ['accepted', 'cancelled']) {
-    expect(await (await post(to)).json()).toMatchObject({ ok: false })
+    expect(await (await post(to)).json()).toMatchObject({
+      ok: false,
+      status: 'accepted',
+    })
   }
   expect(db.updates).toEqual([])
 })

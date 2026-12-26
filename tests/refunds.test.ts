@@ -271,6 +271,29 @@ describe('canRecordRefund', () => {
     expect(canRecordRefund(paidOnline, 'admin')).toBe(true)
   })
 
+  it('leaves a paid order that was cancelled to Cerquita', () => {
+    const owed = order({ status: 'cancelled', payment_method: 'wompi' })
+    expect(canRecordRefund(owed, 'merchant')).toBe(false)
+    expect(canRecordRefund(owed, 'admin')).toBe(true)
+    const input = {
+      reason: 'customer_request',
+      method: 'cash',
+      note: null,
+    } as const
+    expect(planRefund(owed, input, 'merchant')).toEqual({
+      ok: false,
+      error: 'platform_refunds',
+    })
+    expect(planRefund(owed, input, 'admin').ok).toBe(true)
+  })
+
+  it('has the merchant cancel a live order, not refund it', () => {
+    const alive = order({ status: 'ready', payment_method: 'wompi' })
+    const refused = { ok: false, error: 'not_delivered' }
+    expect(planRefund(alive, INPUT, 'merchant')).toEqual(refused)
+    expect(planRefund(alive, INPUT, 'admin').ok).toBe(true)
+  })
+
   it('lets the merchant credit a delivered corporate order (an abono for the company)', () => {
     const corporate = {
       status: 'delivered',

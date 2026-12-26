@@ -59,14 +59,16 @@ export interface PlannedRefund {
 }
 
 /**
- * Who is recording the refund. It matters for one case only — see
- * `isCashRefundForbidden` — but it is a required argument everywhere so no
- * caller can forget to say which side of that rule it is on.
+ * Who is recording the refund. It matters for two cases only — see
+ * `isCashRefundForbidden` and `canRecordRefund` — but it is a required
+ * argument everywhere so no caller can forget to say which side it is on.
  */
 export type RefundActor = 'merchant' | 'admin'
 
 export type RefundRejection =
   | 'cash_admin_only'
+  | 'platform_refunds'
+  | 'not_delivered'
   | 'already_refunded'
   | 'not_refundable'
   | 'transition_forbidden'
@@ -86,6 +88,9 @@ export type RefundPlan =
 export const REFUND_REJECTION_MESSAGES: Record<RefundRejection, string> = {
   cash_admin_only:
     'Los reembolsos de pedidos en efectivo los registra el equipo de Cerquita. Escríbenos y lo revisamos contigo.',
+  platform_refunds: 'Cerquita devuelve el dinero de este pedido.',
+  not_delivered:
+    'Este pedido sigue en curso. Si no se va a entregar, cancélalo o pídele a Cerquita que lo cancele, y le devolvemos el dinero al cliente.',
   already_refunded: 'Este pedido ya tiene un reembolso registrado.',
   not_refundable: 'Este pedido no registró un pago que se pueda devolver.',
   transition_forbidden:
@@ -128,7 +133,7 @@ export function isRefundable(order: RefundableOrder): boolean {
  * required. The platform still records genuine cash refunds from
  * `/admin/orders` after looking at the case.
  *
- * Orders paid online stay with the merchant: there the platform holds the
+ * Orders paid online and served stay with the merchant: the platform holds the
  * money, so a refund costs the merchant the sale and gains them nothing.
  */
 function isCashRefundForbidden(
@@ -138,12 +143,29 @@ function isCashRefundForbidden(
   return actor === 'merchant' && order.payment_method === 'cash'
 }
 
+/**
+ * Paid online and never served: Cerquita holds the customer's money and gives
+ * it back itself. A merchant marking it refunded would tell the customer so,
+ * and take it off the platform's list, with nothing returned.
+ */
+export function isRefundedByPlatform(order: RefundableOrder): boolean {
+  return (
+    order.status === 'cancelled' &&
+    order.payment_method !== 'cash' &&
+    isRefundable(order)
+  )
+}
+
 /** Whether `actor` should be offered the "record a refund" control at all. */
 export function canRecordRefund(
   order: RefundableOrder,
   actor: RefundActor,
 ): boolean {
-  return isRefundable(order) && !isCashRefundForbidden(order, actor)
+  return (
+    isRefundable(order) &&
+    !isCashRefundForbidden(order, actor) &&
+    (actor === 'admin' || order.status === 'delivered')
+  )
 }
 
 export function planRefund(
@@ -163,6 +185,12 @@ export function planRefund(
   }
   if (!isRefundable(order)) {
     return { ok: false, error: 'not_refundable' }
+  }
+  if (actor === 'merchant' && isRefundedByPlatform(order)) {
+    return { ok: false, error: 'platform_refunds' }
+  }
+  if (!canRecordRefund(order, actor)) {
+    return { ok: false, error: 'not_delivered' }
   }
   if (!canApplyPaymentStatus(order.payment_status, 'refunded')) {
     return { ok: false, error: 'transition_forbidden' }

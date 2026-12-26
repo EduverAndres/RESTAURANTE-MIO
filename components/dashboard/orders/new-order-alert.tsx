@@ -139,6 +139,7 @@ function usePendingOrders(storeId: string) {
     connectedRef.current = connected
   }, [connected])
   const lastRead = useRef(0)
+  const lastSettled = useRef(0)
   const lastApplied = useRef(0)
   /** The same as `orders`, for code that cannot wait for a render. */
   const listed = useRef<BoardOrder[]>([])
@@ -184,11 +185,13 @@ function usePendingOrders(storeId: string) {
       // always the network, though a server that is off looks the same.
       failure = error instanceof TypeError ? 'network' : 'server'
     }
-    // Not "only the newest": on a slow link there is always a newer one.
-    if (read < lastApplied.current) return
-    setProblem(failure)
+    if (read > lastSettled.current) {
+      lastSettled.current = read
+      setProblem(failure)
+    }
     // After a failure what is on screen stays; the next round tries again.
-    if (!found) return
+    // Not "only the newest": on a slow link there is always a newer one.
+    if (!found || read < lastApplied.current) return
     lastApplied.current = read
     show(found.filter(({ id }) => read > (closed.current.get(id)?.read ?? 0)))
   }, [show, storeId])
@@ -330,7 +333,7 @@ export function NewOrderAlert({ storeId }: { storeId: string }) {
         {
           id,
           description: cancelled
-            ? 'Lo canceló el cliente o se rechazó desde otro dispositivo.'
+            ? 'No hace falta prepararlo.'
             : 'Ya se respondió o se canceló.',
           position: TOAST_POSITION,
         },
@@ -378,14 +381,25 @@ export function NewOrderAlert({ storeId }: { storeId: string }) {
     note('sending')
     const slow = setTimeout(() => note('slow'), SLOW_ANSWER_MS)
     const about = { id: order.id, position: TOAST_POSITION } as const
+    const isListed = () => listed.current.some(({ id }) => id === order.id)
     let result: UpdateOrderStatusResult | null = null
+    let unreachable = false
     try {
       result = await sendAnswer(storeId, order.id, to)
     } catch {
       // It may have been applied: the echo or a fresh read can tell.
       await load()
+      // Answered, but nobody said how. Sending it again changes nothing by
+      // now, and the refusal brings the status.
+      if (!isListed() && !closed.current.has(order.id)) {
+        result = await sendAnswer(storeId, order.id, to).catch((error) => {
+          unreachable = /^(Type|Timeout)Error$/.test(error?.name)
+          return null
+        })
+      }
     }
     clearTimeout(slow)
+    if (result && !result.ok && result.status) remove(order.id, result.status)
     if (result?.ok || closed.current.get(order.id)?.to === to) {
       remove(order.id, to)
       toast.success(
@@ -395,7 +409,7 @@ export function NewOrderAlert({ storeId }: { storeId: string }) {
       refresh()
     } else {
       ownAnswers.delete(order.id)
-      if (listed.current.some(({ id }) => id === order.id)) {
+      if (isListed()) {
         const error =
           result?.error ??
           'No pudimos confirmar tu respuesta. Envíala otra vez.'
@@ -407,6 +421,8 @@ export function NewOrderAlert({ storeId }: { storeId: string }) {
         }
       } else {
         tellGone(order)
+        // Without network Next turns a failed refresh into a full page load.
+        if (!unreachable) refresh()
       }
     }
     // After a refusal the order may already be gone; the read tells.

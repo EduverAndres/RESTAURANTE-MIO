@@ -21,7 +21,9 @@ import type { OrderStatus } from '@/types/app'
 import type { Database } from '@/types/database'
 
 export type UpdateOrderStatusResult =
-  { ok: true } | { ok: false; error: string }
+  | { ok: true }
+  /** `status`: what the order already was, when `from` no longer held. */
+  | { ok: false; error: string; status?: OrderStatus }
 
 const SESSION_EXPIRED = 'Tu sesión expiró. Inicia sesión de nuevo.'
 const AWAITING_PAYMENT =
@@ -78,7 +80,7 @@ export async function updateOrderStatus(
     return { ok: false, error: 'Estado inválido.' }
   }
   if (from && order.status !== from) {
-    return { ok: false, error: CHANGED_ELSEWHERE }
+    return { ok: false, error: CHANGED_ELSEWHERE, status: order.status }
   }
 
   // The same rules the database enforces (`guard_order_transition`), read
