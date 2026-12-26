@@ -42,6 +42,32 @@ function isOutcome(value: unknown): value is RecordRefundOutcome {
 }
 
 /**
+ * A payment that arrived for a cancelled order waits in the admin queue until
+ * the money goes back (lib/payments/settle.ts). It just did. Only the charge
+ * that paid the order is closed: a second one is still owed. Best effort, the
+ * refund itself is already committed.
+ */
+async function closeRefundedCharge(
+  admin: ReturnType<typeof createAdminClient>,
+  orderId: string,
+): Promise<void> {
+  const { data: order, error: readError } = await admin
+    .from('orders')
+    .select('payment_ref')
+    .eq('id', orderId)
+    .maybeSingle()
+  const { error } = order?.payment_ref
+    ? await admin
+        .from('payment_events')
+        .update({ applied_at: new Date().toISOString() })
+        .eq('order_id', orderId)
+        .eq('event_id', order.payment_ref)
+        .is('applied_at', null)
+    : { error: readError }
+  if (error) logger.error('refunds.close_charge_failed', { orderId }, error)
+}
+
+/**
  * Writes the bookkeeping record that money went back to a customer and moves
  * the order to `refunded`.
  *
@@ -82,6 +108,10 @@ export async function recordRefund({
     return { ok: false, error: REFUND_REJECTION_MESSAGES[plan.error] }
   }
 
+  // Paid online and never served: Cerquita holds the money, not the merchant.
+  if (actor === 'merchant' && order.status === 'cancelled') {
+    return { ok: false, error: 'Cerquita devuelve el dinero de este pedido.' }
+  }
   const admin = createAdminClient()
   const { data, error } = await admin.rpc('record_refund', {
     p_order_id: plan.refund.order_id,
@@ -117,6 +147,8 @@ export async function recordRefund({
     })
     return { ok: false, error: REFUND_REJECTION_MESSAGES[rejection] }
   }
+
+  if (actor === 'admin') await closeRefundedCharge(admin, order.id)
 
   // The seam. It does nothing today; calling it here rather than leaving a
   // comment keeps the ordering contract (bookkeeping first, gateway second)

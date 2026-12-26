@@ -12,13 +12,27 @@ import {
   unappliedEventCaseSql,
   unappliedEventWhereSql,
   type UnappliedEventInput,
+  type UnappliedEventOrder,
 } from '@/lib/payments/unapplied-events'
+
+function order(
+  overrides: Partial<UnappliedEventOrder> = {},
+): UnappliedEventOrder {
+  return {
+    status: 'delivered',
+    payment_status: 'paid',
+    payment_ref: 'tx_1',
+    total: 10000,
+    ...overrides,
+  }
+}
 
 function event(overrides: Partial<UnappliedEventInput>): UnappliedEventInput {
   return {
+    event_id: 'tx_1',
     gateway_status: 'APPROVED',
     amount_in_cents: 1_000_000,
-    order: { payment_status: 'paid', total: 10000 },
+    order: order({ payment_status: 'paid', total: 10000 }),
     ...overrides,
   }
 }
@@ -40,7 +54,10 @@ describe('classifyUnappliedEvent', () => {
   it('reports an amount mismatch when cents and total disagree', () => {
     expect(
       classifyUnappliedEvent(
-        event({ amount_in_cents: 999_999, order: { payment_status: 'paid', total: 10000 } }),
+        event({
+          amount_in_cents: 999_999,
+          order: order({ payment_status: 'paid', total: 10000 }),
+        }),
       ),
     ).toBe('amount_mismatch')
   })
@@ -48,7 +65,10 @@ describe('classifyUnappliedEvent', () => {
   it('ignores the amount when the gateway did not send one', () => {
     expect(
       classifyUnappliedEvent(
-        event({ amount_in_cents: null, order: { payment_status: 'paid', total: 10000 } }),
+        event({
+          amount_in_cents: null,
+          order: order({ payment_status: 'paid', total: 10000 }),
+        }),
       ),
     ).toBe('apply_pending')
   })
@@ -56,7 +76,10 @@ describe('classifyUnappliedEvent', () => {
   it('rounds the order total to cents before comparing', () => {
     expect(
       classifyUnappliedEvent(
-        event({ amount_in_cents: 1_050_050, order: { payment_status: 'paid', total: 10500.499 } }),
+        event({
+          amount_in_cents: 1_050_050,
+          order: order({ payment_status: 'paid', total: 10500.499 }),
+        }),
       ),
     ).toBe('apply_pending')
   })
@@ -66,7 +89,7 @@ describe('classifyUnappliedEvent', () => {
       classifyUnappliedEvent(
         event({
           gateway_status: 'APPROVED',
-          order: { payment_status: 'pending', total: 10000 },
+          order: order({ payment_status: 'pending', total: 10000 }),
         }),
       ),
     ).toBe('approved_not_paid')
@@ -77,7 +100,7 @@ describe('classifyUnappliedEvent', () => {
       classifyUnappliedEvent(
         event({
           gateway_status: 'DECLINED',
-          order: { payment_status: 'pending', total: 10000 },
+          order: order({ payment_status: 'pending', total: 10000 }),
         }),
       ),
     ).toBe('declined_still_open')
@@ -88,7 +111,7 @@ describe('classifyUnappliedEvent', () => {
       classifyUnappliedEvent(
         event({
           gateway_status: 'ERROR',
-          order: { payment_status: 'pending', total: 10000 },
+          order: order({ payment_status: 'pending', total: 10000 }),
         }),
       ),
     ).toBe('declined_still_open')
@@ -103,8 +126,38 @@ describe('classifyUnappliedEvent', () => {
       classifyUnappliedEvent(
         event({
           gateway_status: 'DECLINED',
-          order: { payment_status: 'failed', total: 10000 },
+          order: order({ payment_status: 'failed', total: 10000 }),
         }),
+      ),
+    ).toBe('apply_pending')
+  })
+})
+
+describe('charges on an order that is already settled', () => {
+  it('reports a paid order that is cancelled as money to give back', () => {
+    expect(
+      classifyUnappliedEvent(event({ order: order({ status: 'cancelled' }) })),
+    ).toBe('refund_due')
+  })
+
+  it.each(['paid', 'refunded'] as const)(
+    'reports another charge on a %s order as charged twice',
+    (payment_status) => {
+      expect(
+        classifyUnappliedEvent(
+          event({
+            event_id: 'tx_2',
+            order: order({ status: 'cancelled', payment_status }),
+          }),
+        ),
+      ).toBe('charged_twice')
+    },
+  )
+
+  it('asks nothing once the charge that paid the order was refunded', () => {
+    expect(
+      classifyUnappliedEvent(
+        event({ order: order({ payment_status: 'refunded' }) }),
       ),
     ).toBe('apply_pending')
   })

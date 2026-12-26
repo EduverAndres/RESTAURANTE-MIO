@@ -1,48 +1,21 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { applyGatewayStatus } from '@/lib/payments/wompi/apply-status'
-import type { Database } from '@/types/database'
+import {
+  applyGatewayStatus,
+  type GatewayOrder,
+} from '@/lib/payments/wompi/apply-status'
+import type { PaymentStatus } from '@/types/app'
+import { FakePaymentsDb, orderRow } from './helpers/fake-payments-db'
 
-interface Written {
-  payload: Record<string, unknown>
-  value: string
-}
-
-/**
- * Minimal service-role client: records the update and its filters, and
- * answers `error`, or no row when another writer got there first (`raced`).
- */
-function fakeAdmin(
-  error: { message: string } | null = null,
-  { raced = false }: { raced?: boolean } = {},
-) {
-  const writes: Written[] = []
-  const filters: [string, unknown][] = []
-  const admin = {
-    from() {
-      return {
-        update(payload: Record<string, unknown>) {
-          const chain = {
-            eq: (column: string, value: string) => {
-              filters.push([column, value])
-              if (column === 'id') writes.push({ payload, value })
-              return chain
-            },
-            select: async () => ({
-              data: error || raced ? [] : [{ id: 'order-1' }],
-              error,
-            }),
-          }
-          return chain
-        },
-      }
-    },
-  }
-  return {
-    admin: admin as unknown as SupabaseClient<Database>,
-    writes,
-    filters,
-  }
+/** The row as stored and the snapshot the caller read before deciding. */
+function setup(overrides: Record<string, unknown> = {}) {
+  const db = new FakePaymentsDb(orderRow(overrides))
+  const snapshot = {
+    ...db.order,
+    stores: db.tables.stores[0],
+  } as unknown as GatewayOrder
+  const apply = (to: PaymentStatus, transactionId: string | null = 'tx_1') =>
+    applyGatewayStatus(db.client, snapshot, to, transactionId)
+  return { db, apply }
 }
 
 afterEach(() => {
@@ -51,165 +24,118 @@ afterEach(() => {
 
 describe('applyGatewayStatus', () => {
   it('stores an approved payment without touching the order status', async () => {
-    const { admin, writes } = fakeAdmin()
-    const result = await applyGatewayStatus(
-      admin,
-      { id: 'order-1', status: 'pending', payment_status: 'pending' },
-      'paid',
-    )
-    expect(result).toEqual({
+    const { db, apply } = setup()
+    expect(await apply('paid')).toEqual({
       outcome: 'applied',
       reopened: false,
       newlyPaid: true,
     })
-    expect(writes).toEqual([
-      { payload: { payment_status: 'paid' }, value: 'order-1' },
+    expect(db.orderWrites).toEqual([
+      { payment_status: 'paid', payment_ref: 'tx_1' },
     ])
   })
 
-  it('writes only over the payment status it read', async () => {
-    const { admin, filters } = fakeAdmin()
-    await applyGatewayStatus(
-      admin,
-      { id: 'order-1', status: 'pending', payment_status: 'pending' },
-      'paid',
-    )
-    expect(filters).toEqual([
-      ['id', 'order-1'],
-      ['payment_status', 'pending'],
-    ])
-  })
-
-  it('lets the first of two racing writers win, so the merchant hears once', async () => {
+  it('decides again when another writer moved the order after the read', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => {})
-    const { admin } = fakeAdmin(null, { raced: true })
-    const result = await applyGatewayStatus(
-      admin,
-      { id: 'order-1', status: 'pending', payment_status: 'pending' },
-      'paid',
-    )
-    expect(result).toEqual({ outcome: 'skipped' })
+    const { db, apply } = setup()
+    // The same charge got there first: nothing left to write or announce.
+    Object.assign(db.order, { payment_status: 'paid', payment_ref: 'tx_1' })
+    expect(await apply('paid')).toEqual({ outcome: 'skipped' })
+    expect(db.orderWrites).toEqual([])
+  })
+
+  it('gives up as a failed write when it keeps losing the race', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { db, apply } = setup()
+    const flip = () => {
+      db.order.status = db.order.status === 'accepted' ? 'pending' : 'accepted'
+    }
+    for (let i = 0; i < 3; i++) db.before('orders', 'update', flip)
+    expect(await apply('paid')).toEqual({ outcome: 'write_failed' })
   })
 
   it('does not announce a payment that was already confirmed', async () => {
-    const { admin } = fakeAdmin()
-    const result = await applyGatewayStatus(
-      admin,
-      { id: 'order-1', status: 'pending', payment_status: 'paid' },
-      'paid',
-    )
-    expect(result).toEqual({
-      outcome: 'applied',
-      reopened: false,
-      newlyPaid: false,
+    const { db, apply } = setup({
+      payment_status: 'paid',
+      payment_ref: 'tx_1',
     })
+    expect(await apply('paid')).toEqual({ outcome: 'skipped' })
+    expect(db.orderWrites).toEqual([])
   })
 
   it('reopens an auto-cancelled order when a late approval arrives', async () => {
-    const { admin, writes } = fakeAdmin()
-    const result = await applyGatewayStatus(
-      admin,
-      { id: 'order-1', status: 'cancelled', payment_status: 'failed' },
-      'paid',
-    )
-    expect(result).toEqual({
+    const { db, apply } = setup({
+      status: 'cancelled',
+      payment_status: 'failed',
+    })
+    expect(await apply('paid')).toEqual({
       outcome: 'applied',
       reopened: true,
       newlyPaid: true,
     })
-    expect(writes).toEqual([
-      {
-        payload: { payment_status: 'paid', status: 'pending' },
-        value: 'order-1',
-      },
+    expect(db.orderWrites).toEqual([
+      { payment_status: 'paid', payment_ref: 'tx_1', status: 'pending' },
     ])
   })
 
   it('leaves a delivered order alone when the payment is approved', async () => {
-    const { admin, writes } = fakeAdmin()
-    const result = await applyGatewayStatus(
-      admin,
-      { id: 'order-1', status: 'delivered', payment_status: 'pending' },
-      'paid',
-    )
+    const { db, apply } = setup({ status: 'delivered' })
     // Not waiting for the restaurant any more: nobody to tell.
-    expect(result).toEqual({
+    expect(await apply('paid')).toEqual({
       outcome: 'applied',
       reopened: false,
       newlyPaid: false,
     })
-    expect(writes).toEqual([
-      { payload: { payment_status: 'paid' }, value: 'order-1' },
-    ])
+    expect(db.order.status).toBe('delivered')
   })
 
   it('reports write_failed rather than a silent no-reopen when the write fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { admin } = fakeAdmin({ message: 'permission denied' })
-    const result = await applyGatewayStatus(
-      admin,
-      { id: 'order-1', status: 'cancelled', payment_status: 'failed' },
-      'paid',
-    )
-    expect(result).toEqual({ outcome: 'write_failed' })
+    const { db, apply } = setup({
+      status: 'cancelled',
+      payment_status: 'failed',
+    })
+    db.failOnce('orders', 'update')
+    expect(await apply('paid')).toEqual({ outcome: 'write_failed' })
   })
 
   it('cancels a still-pending order when the payment failed', async () => {
-    const { admin, writes } = fakeAdmin()
-    await applyGatewayStatus(
-      admin,
-      { id: 'order-1', status: 'pending', payment_status: 'pending' },
-      'failed',
-    )
-    expect(writes).toEqual([
-      {
-        payload: { payment_status: 'failed', status: 'cancelled' },
-        value: 'order-1',
-      },
+    const { db, apply } = setup()
+    await apply('failed')
+    expect(db.orderWrites).toEqual([
+      { payment_status: 'failed', status: 'cancelled' },
     ])
   })
 
   it('does not re-cancel an order that already moved past pending', async () => {
-    const { admin, writes } = fakeAdmin()
-    await applyGatewayStatus(
-      admin,
-      { id: 'order-1', status: 'accepted', payment_status: 'pending' },
-      'failed',
-    )
-    expect(writes).toEqual([
-      { payload: { payment_status: 'failed' }, value: 'order-1' },
-    ])
+    const { db, apply } = setup({ status: 'accepted' })
+    await apply('failed')
+    expect(db.orderWrites).toEqual([{ payment_status: 'failed' }])
   })
 
   it('skips a forbidden transition and never writes', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { admin, writes } = fakeAdmin()
-    const result = await applyGatewayStatus(
-      admin,
-      { id: 'order-1', status: 'delivered', payment_status: 'paid' },
-      'failed',
-    )
-    expect(result).toEqual({ outcome: 'skipped' })
-    expect(writes).toEqual([])
+    const { db, apply } = setup({
+      status: 'delivered',
+      payment_status: 'paid',
+      payment_ref: 'tx_1',
+    })
+    expect(await apply('failed')).toEqual({ outcome: 'skipped' })
+    expect(db.orderWrites).toEqual([])
     expect(log).toHaveBeenCalled()
   })
 
   it('logs a database error without throwing', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const error = { message: 'permission denied' }
-    const { admin } = fakeAdmin(error)
-    await expect(
-      applyGatewayStatus(
-        admin,
-        { id: 'order-1', status: 'pending', payment_status: 'pending' },
-        'paid',
-      ),
-    ).resolves.toEqual({ outcome: 'write_failed' })
+    const { db, apply } = setup()
+    db.failOnce('orders', 'update')
+    await expect(apply('paid')).resolves.toEqual({ outcome: 'write_failed' })
     const record = JSON.parse(log.mock.calls[0]?.[0] as string) as {
       event: string
       error?: { message?: string }
     }
     expect(record.event).toBe('payments.gateway_status.write_failed')
-    expect(record.error?.message).toBe(error.message)
+    expect(record.error?.message).toBe('outage')
   })
 })

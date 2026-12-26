@@ -74,6 +74,32 @@ export function orderStatusMessage(
   return { ...builder(shortCode), url, tag: orderTag(orderId) }
 }
 
+/** To the customer: nobody finished paying, so the order was closed. */
+export function abandonedPaymentMessage(
+  shortCode: string,
+  orderId: string,
+): PushPayload {
+  return {
+    title: 'Pedido cancelado',
+    body: `No recibimos el pago de tu pedido #${shortCode} y lo cancelamos. No se hizo ningún cobro. Puedes volver a pedir cuando quieras.`,
+    url: orderUrl(orderId),
+    tag: orderTag(orderId),
+  }
+}
+
+/** To the customer: the payment arrived for an order that stays cancelled. */
+export function refundDueMessage(
+  shortCode: string,
+  orderId: string,
+): PushPayload {
+  return {
+    title: 'Te devolveremos tu pago',
+    body: `Recibimos el pago de tu pedido #${shortCode}, pero el pedido está cancelado y no se va a preparar. El equipo de Cerquita te devuelve el valor completo por el mismo medio de pago.`,
+    url: orderUrl(orderId),
+    tag: orderTag(orderId),
+  }
+}
+
 /** Merchant-facing push for a freshly placed order, linking to the dashboard. */
 export function newOrderMessage(
   shortCode: string,

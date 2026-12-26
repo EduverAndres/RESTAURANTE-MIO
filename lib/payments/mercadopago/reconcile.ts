@@ -3,28 +3,59 @@ import 'server-only'
 import { after } from 'next/server'
 import { mercadopagoConfigured } from '@/lib/env.server'
 import { logger } from '@/lib/log/logger'
-import { paidAmountMatches } from '@/lib/payments/amount'
+import { fetchMercadoPagoPayments } from '@/lib/payments/mercadopago/search'
 import { mercadopagoProvider } from '@/lib/payments/providers/mercadopago'
+import {
+  settleGatewayTransaction,
+  type GatewayTransaction,
+} from '@/lib/payments/settle'
 import type { PaymentResult } from '@/lib/payments/types'
-import { applyGatewayStatus } from '@/lib/payments/wompi/apply-status'
-import { newOrderMessage } from '@/lib/push/messages'
-import { sendPushToStoreOwner } from '@/lib/push/send'
+import {
+  GATEWAY_ORDER_SELECT,
+  PAYMENT_WINDOW_MS,
+} from '@/lib/payments/wompi/apply-status'
 import { createAdminClient } from '@/lib/supabase/admin'
+import type { Json } from '@/types/database'
 import type { PaymentStatus } from '@/types/app'
 
 export interface MercadoPagoReconcileResult {
   paymentStatus: PaymentStatus
-  /** True when the status could not be written; the webhook retries then. */
+  /** True when our database failed; the webhook asks for a retry then. */
   writeFailed?: boolean
 }
 
 export interface MercadoPagoReconcileDependencies {
   /** Gateway lookup; injectable so the flow is testable without a network. */
   verifyPayment?: (paymentId: string) => Promise<PaymentResult>
+  findPayments?: typeof fetchMercadoPagoPayments
 }
 
 /** Mercado Pago payment ids are numeric. Anything else is not worth a call. */
 const PAYMENT_ID_PATTERN = /^\d{1,20}$/
+
+/** Mercado Pago's outcome in the words `payment_events` is classified by. */
+const EVENT_STATUS: Record<PaymentStatus, string> = {
+  paid: 'APPROVED',
+  failed: 'DECLINED',
+  refunded: 'VOIDED',
+  pending: 'PENDING',
+}
+
+/** One Mercado Pago payment, ready for `settleGatewayTransaction`. */
+export function mercadoPagoTransaction(
+  paymentId: string,
+  payment: PaymentResult,
+): GatewayTransaction {
+  return {
+    provider: 'mercadopago',
+    id: paymentId,
+    reference: payment.reference,
+    status: EVENT_STATUS[payment.status],
+    paymentStatus: payment.status,
+    amountInCents: payment.amountCents ?? null,
+    payload: payment as unknown as Json,
+  }
+}
 
 /**
  * Re-checks a Mercado Pago payment from the order return page
@@ -43,6 +74,7 @@ export async function reconcileMercadoPagoPayment(
   paymentId: string,
   {
     verifyPayment = (id) => mercadopagoProvider.verifyPayment(id),
+    findPayments = fetchMercadoPagoPayments,
   }: MercadoPagoReconcileDependencies = {},
 ): Promise<MercadoPagoReconcileResult | null> {
   if (!mercadopagoConfigured()) return null
@@ -56,14 +88,17 @@ export async function reconcileMercadoPagoPayment(
     return null
   }
 
-  const { data: order } = await admin
+  const { data: order, error } = await admin
     .from('orders')
-    .select(
-      'id, status, payment_status, payment_method, total, store_id, short_code, stores(name)',
-    )
+    .select(GATEWAY_ORDER_SELECT)
     .eq('id', orderId)
+    .eq('payment_method', 'mercadopago')
     .maybeSingle()
-  if (!order || order.payment_method !== 'mercadopago') return null
+  if (error) {
+    logger.error('mercadopago.reconcile.order_read_failed', { orderId }, error)
+    return { paymentStatus: 'pending', writeFailed: true }
+  }
+  if (!order) return null
 
   const payment = await verifyPayment(paymentId)
   if (payment.reference !== order.short_code) {
@@ -75,48 +110,22 @@ export async function reconcileMercadoPagoPayment(
   }
   // `pending` is where the order already is: nothing to write.
   if (payment.status === 'pending') return { paymentStatus: 'pending' }
-  // A payment for another amount never settles this order.
-  if (
-    payment.status === 'paid' &&
-    !paidAmountMatches(order.total, payment.amountCents)
-  ) {
-    logger.error('mercadopago.reconcile.amount_mismatch', {
-      orderId,
-      expectedTotal: order.total,
-      receivedCents: payment.amountCents ?? null,
-    })
-    return null
-  }
 
-  const applied = await applyGatewayStatus(admin, order, payment.status)
-  if (applied.outcome === 'write_failed') {
+  // Only a late notice needs the approval time, which a plain read omits.
+  const late = Date.now() - Date.parse(order.created_at) > PAYMENT_WINDOW_MS
+  const found = late ? await findPayments(order.short_code) : null
+  const approvedAt = found?.find(({ id }) => id === paymentId)?.approvedAt
+
+  // The order keeps Mercado Pago's payment id, which a refund needs; the
+  // merchant is told after the response is sent.
+  const { outcome } = await settleGatewayTransaction(
+    admin,
+    order,
+    { ...mercadoPagoTransaction(paymentId, payment), approvedAt },
+    after,
+  )
+  if (outcome === 'amount_mismatch') return null
+  if (outcome === 'store_failed' || outcome === 'apply_failed')
     return { paymentStatus: payment.status, writeFailed: true }
-  }
-  if (applied.outcome !== 'applied') return { paymentStatus: payment.status }
-
-  // Same as the webhook: the order keeps Mercado Pago's payment id, which a
-  // refund needs. Best-effort, the status is already right.
-  const { error: refError } = await admin
-    .from('orders')
-    .update({ payment_ref: paymentId })
-    .eq('id', order.id)
-  if (refError) {
-    logger.error(
-      'mercadopago.reconcile.ref_write_failed',
-      { orderId },
-      refError,
-    )
-  }
-
-  if (applied.newlyPaid) {
-    // The payment of an order waiting for the restaurant was just confirmed
-    // (on time, or late on an auto-cancelled order now back to `pending`):
-    // the merchant hears about it as a new order, after the page is sent.
-    const { store_id: storeId, short_code: shortCode } = order
-    const storeName = order.stores?.name ?? 'Tu tienda'
-    after(() =>
-      sendPushToStoreOwner(storeId, newOrderMessage(shortCode, storeName)),
-    )
-  }
   return { paymentStatus: payment.status }
 }

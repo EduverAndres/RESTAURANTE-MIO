@@ -3,16 +3,15 @@ import 'server-only'
 import { after } from 'next/server'
 import { wompiConfigured } from '@/lib/env.server'
 import { logger } from '@/lib/log/logger'
-import { paidAmountMatches } from '@/lib/payments/amount'
-import { applyGatewayStatus } from '@/lib/payments/wompi/apply-status'
+import { settleGatewayTransaction } from '@/lib/payments/settle'
+import { GATEWAY_ORDER_SELECT } from '@/lib/payments/wompi/apply-status'
 import {
   fetchWompiTransaction,
   type WompiTransactionData,
 } from '@/lib/payments/wompi/provider'
-import { mapWompiStatus } from '@/lib/payments/wompi/status'
-import { newOrderMessage } from '@/lib/push/messages'
-import { sendPushToStoreOwner } from '@/lib/push/send'
+import { mapWompiStatus, paymentReference } from '@/lib/payments/wompi/status'
 import { createAdminClient } from '@/lib/supabase/admin'
+import type { Json } from '@/types/database'
 import type { PaymentStatus } from '@/types/app'
 
 export interface ReconcileResult {
@@ -48,48 +47,45 @@ export async function reconcileWompiTransaction(
     return null
   }
 
-  const { data: order } = await admin
+  const { data: order, error } = await admin
     .from('orders')
-    .select(
-      'id, status, payment_status, payment_ref, payment_method, total, store_id, short_code, stores(name)',
-    )
+    .select(GATEWAY_ORDER_SELECT)
     .eq('id', orderId)
+    .eq('payment_method', 'wompi')
     .maybeSingle()
-  if (!order || order.payment_method !== 'wompi') return null
+  if (error)
+    logger.error('wompi.reconcile.order_read_failed', { orderId }, error)
+  if (!order) return null
 
   const transaction = await fetchTransaction(transactionId)
   if (!transaction) return null
-  if (transaction.reference !== order.payment_ref) {
+  if (transaction.reference !== paymentReference(order.id)) {
     logger.error('wompi.reconcile.reference_mismatch', {
       orderId,
       transactionReference: transaction.reference,
-      orderReference: order.payment_ref,
     })
     return null
   }
 
-  // Same check as the webhook: a transaction for another amount never
-  // settles this order, whatever its status says.
-  if (!paidAmountMatches(order.total, transaction.amount_in_cents)) {
-    logger.error('wompi.reconcile.amount_mismatch', {
-      orderId,
-      expectedTotal: order.total,
-      receivedCents: transaction.amount_in_cents,
-    })
-    return null
-  }
+  const { paymentStatus } = mapWompiStatus(transaction.status)
+  // `pending` is where the order already is: nothing to write.
+  if (paymentStatus === 'pending') return { paymentStatus }
 
-  const mapped = mapWompiStatus(transaction.status)
-  const applied = await applyGatewayStatus(admin, order, mapped.paymentStatus)
-  if (applied.outcome === 'applied' && applied.newlyPaid) {
-    // Runs after the page response is sent: the payment of an order waiting
-    // for the restaurant was just confirmed (on time, or late on an order
-    // back to `pending`), so the merchant is told about it as a new order.
-    const { store_id: storeId, short_code: shortCode } = order
-    const storeName = order.stores?.name ?? 'Tu tienda'
-    after(() =>
-      sendPushToStoreOwner(storeId, newOrderMessage(shortCode, storeName)),
-    )
-  }
-  return { paymentStatus: mapped.paymentStatus }
+  // The merchant is told after the page response is sent.
+  const { outcome } = await settleGatewayTransaction(
+    admin,
+    order,
+    {
+      provider: 'wompi',
+      id: transaction.id,
+      reference: transaction.reference,
+      status: transaction.status,
+      paymentStatus,
+      amountInCents: transaction.amount_in_cents,
+      approvedAt: Date.parse(transaction.finalized_at ?? ''),
+      payload: transaction as unknown as Json,
+    },
+    after,
+  )
+  return outcome === 'amount_mismatch' ? null : { paymentStatus }
 }

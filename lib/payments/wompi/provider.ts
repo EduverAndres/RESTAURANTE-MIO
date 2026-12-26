@@ -42,10 +42,7 @@ export interface WompiTransactionData {
   currency: string
   payment_method_type?: string
   status_message?: string | null
-}
-
-interface WompiTransactionResponse {
-  data?: WompiTransactionData
+  finalized_at?: string | null
 }
 
 /** Upper bound for a transaction lookup; a hung gateway must not hang a page. */
@@ -55,15 +52,14 @@ export const WOMPI_REQUEST_TIMEOUT_MS = 6000
 export const CHECKOUT_TTL_MS = 30 * 60 * 1000
 
 /**
- * Raw GET of a transaction by id; used by verifyPayment and reconciliation.
- * Returns null on any failure (non-2xx, network error, timeout) so callers
- * treat "unknown" and "unreachable" the same way. `fetchImpl` is injectable
- * for tests.
+ * Authenticated GET. Returns null on any failure (non-2xx, network error,
+ * timeout) so callers treat "unknown" and "unreachable" the same way.
  */
-export async function fetchWompiTransaction(
-  transactionId: string,
-  fetchImpl: typeof fetch = fetch,
-): Promise<WompiTransactionData | null> {
+async function wompiGet<T>(
+  path: string,
+  context: Record<string, unknown>,
+  fetchImpl: typeof fetch,
+): Promise<T | null> {
   const { WOMPI_PUBLIC_KEY: publicKey, WOMPI_PRIVATE_KEY: privateKey } =
     serverEnv
   if (!publicKey || !privateKey) return null
@@ -71,28 +67,65 @@ export async function fetchWompiTransaction(
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), WOMPI_REQUEST_TIMEOUT_MS)
   try {
-    const response = await fetchImpl(
-      `${wompiBaseUrl(publicKey)}/transactions/${transactionId}`,
-      {
-        headers: { Authorization: `Bearer ${privateKey}` },
-        signal: controller.signal,
-      },
-    )
+    const response = await fetchImpl(`${wompiBaseUrl(publicKey)}${path}`, {
+      headers: { Authorization: `Bearer ${privateKey}` },
+      signal: controller.signal,
+    })
     if (!response.ok) {
       logger.error('wompi.provider.lookup_failed', {
         httpStatus: response.status,
-        transactionId,
+        ...context,
       })
       return null
     }
-    const body = (await response.json()) as WompiTransactionResponse
+    const body = (await response.json()) as { data?: T }
     return body.data ?? null
   } catch (error) {
-    logger.error('wompi.provider.unreachable', { transactionId }, error)
+    logger.error('wompi.provider.unreachable', context, error)
     return null
   } finally {
     clearTimeout(timer)
   }
+}
+
+/**
+ * Raw GET of a transaction by id; used by verifyPayment and reconciliation.
+ * `fetchImpl` is injectable for tests.
+ */
+export function fetchWompiTransaction(
+  transactionId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<WompiTransactionData | null> {
+  return wompiGet(
+    `/transactions/${encodeURIComponent(transactionId)}`,
+    { transactionId },
+    fetchImpl,
+  )
+}
+
+/**
+ * Every transaction Wompi has for one of our references. An empty list means
+ * nobody was charged, so anything that is not clearly the answer to this
+ * question (no list, or other references in it) is null: "we do not know".
+ */
+export async function fetchWompiTransactionsByReference(
+  reference: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<WompiTransactionData[] | null> {
+  const found = await wompiGet<WompiTransactionData[]>(
+    `/transactions?reference=${encodeURIComponent(reference)}`,
+    { reference },
+    fetchImpl,
+  )
+  if (!found) return null
+  if (
+    !Array.isArray(found) ||
+    found.some((transaction) => transaction.reference !== reference)
+  ) {
+    logger.error('wompi.provider.unexpected_search_answer', { reference })
+    return null
+  }
+  return found
 }
 
 export const wompiProvider: PaymentProvider = {

@@ -39,6 +39,10 @@
 --                              is NOT paid. This is the one that costs money:
 --                              the customer was charged and we never delivered
 --                              the state. Reconcile against the gateway.
+--   * 'refund_due'          -> the customer paid and the order is cancelled.
+--                              Give the money back and record the refund.
+--   * 'charged_twice'       -> another transaction already paid the order, or
+--                              was refunded on it. Give this one back.
 --   * 'declined_still_open' -> the gateway declined and the order is still
 --                              awaiting payment. Usually harmless (the
 --                              customer retried), worth a glance in bulk.
@@ -72,7 +76,14 @@ case
     when e.amount_in_cents is not null
       and e.amount_in_cents <> round(o.total * 100)
       then 'amount_mismatch'
-    when e.status = 'APPROVED' and o.payment_status <> 'paid'
+    when e.status = 'APPROVED' and o.payment_status in ('paid', 'refunded')
+      and e.event_id is distinct from o.payment_ref
+      and coalesce(o.payment_ref, '') not like 'ord_%'
+      then 'charged_twice'
+    when e.status = 'APPROVED' and o.payment_status = 'paid'
+      and o.status = 'cancelled'
+      then 'refund_due'
+    when e.status = 'APPROVED' and o.payment_status in ('pending', 'failed')
       then 'approved_not_paid'
     when e.status in ('DECLINED', 'ERROR') and o.payment_status = 'pending'
       then 'declined_still_open'
@@ -86,15 +97,16 @@ where
 (o.id is null)
   or (e.amount_in_cents is not null
       and e.amount_in_cents <> round(o.total * 100))
-  or (e.status = 'APPROVED' and o.payment_status <> 'paid')
+  or (e.status = 'APPROVED' and o.payment_status in ('paid', 'refunded')
+      and e.event_id is distinct from o.payment_ref
+      and coalesce(o.payment_ref, '') not like 'ord_%')
+  or (e.status = 'APPROVED' and o.payment_status = 'paid'
+      and o.status = 'cancelled')
+  or (e.status = 'APPROVED' and o.payment_status in ('pending', 'failed'))
   or (e.status in ('DECLINED', 'ERROR') and o.payment_status = 'pending')
 -- codegen:end(filter)
 order by
-  -- Money first: an approved charge with an unpaid order is the expensive
-  -- case, and the oldest one has been wrong the longest.
-  case
-    when e.status = 'APPROVED' and (o.id is null or o.payment_status <> 'paid')
-      then 0
-    else 1
-  end,
+  -- Money first: an approved charge that disagrees with its order is the
+  -- expensive case, and the oldest one has been wrong the longest.
+  case when e.status = 'APPROVED' then 0 else 1 end,
   e.received_at;

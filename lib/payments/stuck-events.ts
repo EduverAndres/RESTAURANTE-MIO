@@ -8,11 +8,7 @@ import {
   type UnappliedEventReason,
 } from '@/lib/payments/unapplied-events'
 import { createClient } from '@/lib/supabase/server'
-import type {
-  OrderStatus,
-  PaymentMethod,
-  PaymentStatus,
-} from '@/types/app'
+import type { OrderStatus, PaymentMethod, PaymentStatus } from '@/types/app'
 
 /**
  * Nobody works through a queue of thousands, and the point of the screen is
@@ -90,7 +86,7 @@ export async function fetchStuckPaymentEvents(): Promise<StuckPaymentSnapshot> {
   const { data, count } = await supabase
     .from('payment_events')
     .select(
-      'id, provider, status, reference, amount_in_cents, received_at, orders(id, short_code, status, payment_method, payment_status, total)',
+      'id, provider, event_id, status, reference, amount_in_cents, received_at, orders(id, short_code, status, payment_method, payment_status, payment_ref, total)',
       { count: 'exact' },
     )
     .is('applied_at', null)
@@ -101,10 +97,18 @@ export async function fetchStuckPaymentEvents(): Promise<StuckPaymentSnapshot> {
     .map((event) => {
       const order = event.orders
         ? {
+            status: event.orders.status,
             payment_status: event.orders.payment_status,
+            payment_ref: event.orders.payment_ref,
             total: Number(event.orders.total),
           }
         : null
+      const reason = classifyUnappliedEvent({
+        event_id: event.event_id,
+        gateway_status: event.status,
+        amount_in_cents: event.amount_in_cents,
+        order,
+      })
       return {
         id: event.id,
         provider: event.provider,
@@ -113,19 +117,19 @@ export async function fetchStuckPaymentEvents(): Promise<StuckPaymentSnapshot> {
         amount:
           event.amount_in_cents === null ? null : event.amount_in_cents / 100,
         received_at: event.received_at,
-        reason: classifyUnappliedEvent({
-          gateway_status: event.status,
-          amount_in_cents: event.amount_in_cents,
-          order,
-        }),
+        reason,
         orderId: event.orders?.id ?? null,
         shortCode: event.orders?.short_code ?? null,
         orderStatus: event.orders?.status ?? null,
         paymentMethod: event.orders?.payment_method ?? null,
         paymentStatus: order?.payment_status ?? null,
         total: order?.total ?? null,
+        // Recording a refund closes the whole order; a second charge has to
+        // go back without touching the one that paid it.
         refundable:
-          event.orders && isRefundable(event.orders)
+          event.orders &&
+          reason !== 'charged_twice' &&
+          isRefundable(event.orders)
             ? {
                 orderId: event.orders.id,
                 shortCode: event.orders.short_code,

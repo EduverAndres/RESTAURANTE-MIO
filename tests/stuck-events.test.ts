@@ -46,6 +46,7 @@ function event(overrides: Record<string, unknown> = {}) {
   return {
     id: 'event-1',
     provider: 'wompi',
+    event_id: 'tx_1',
     status: 'APPROVED',
     reference: 'ref-1',
     amount_in_cents: 1_000_000,
@@ -56,6 +57,7 @@ function event(overrides: Record<string, unknown> = {}) {
       status: 'delivered',
       payment_method: 'wompi',
       payment_status: 'pending',
+      payment_ref: 'ref-1',
       total: 10000,
     },
     ...overrides,
@@ -73,9 +75,8 @@ afterEach(() => {
 })
 
 async function fetchSnapshot() {
-  const { fetchStuckPaymentEvents } = await import(
-    '@/lib/payments/stuck-events'
-  )
+  const { fetchStuckPaymentEvents } =
+    await import('@/lib/payments/stuck-events')
   return fetchStuckPaymentEvents()
 }
 
@@ -149,5 +150,31 @@ describe('fetchStuckPaymentEvents', () => {
       'new-approved',
       'declined',
     ])
+  })
+
+  it('offers the refund of an order paid after it was cancelled', async () => {
+    const order = {
+      ...event().orders,
+      status: 'cancelled',
+      payment_status: 'paid',
+      payment_ref: 'tx_1',
+    }
+    response = { data: [event({ orders: order })], count: 1 }
+    const [row] = (await fetchSnapshot()).rows
+    expect(row.reason).toBe('refund_due')
+    expect(row.refundable).toMatchObject({ orderId: 'order-1' })
+  })
+
+  it('never offers to refund the order for its second charge', async () => {
+    // That would undo the charge that legitimately paid the order.
+    const order = {
+      ...event().orders,
+      payment_status: 'paid',
+      payment_ref: 'another-tx',
+    }
+    response = { data: [event({ orders: order })], count: 1 }
+    const [row] = (await fetchSnapshot()).rows
+    expect(row.reason).toBe('charged_twice')
+    expect(row.refundable).toBeNull()
   })
 })
