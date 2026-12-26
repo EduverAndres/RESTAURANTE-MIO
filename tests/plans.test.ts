@@ -152,24 +152,40 @@ describe('billableDays / planFeeForPeriod', () => {
   const week = { periodStart: '2026-11-02', periodEnd: '2026-11-08' }
 
   it('bills every day of the period when there is no founder date', () => {
-    expect(billableDays(week, null)).toBe(7)
-    expect(planFeeForPeriod(129_900, week, null)).toBe(30_310)
+    expect(billableDays(week, null, week.periodStart)).toBe(7)
+    expect(planFeeForPeriod(129_900, week, null, week.periodStart)).toBe(30_310)
   })
 
   it('bills only the days after the founder period', () => {
-    expect(billableDays(week, '2026-11-05')).toBe(3)
-    expect(planFeeForPeriod(49_900, week, '2026-11-05')).toBe(4_990)
+    expect(billableDays(week, '2026-11-05', week.periodStart)).toBe(3)
+    expect(planFeeForPeriod(49_900, week, '2026-11-05', week.periodStart)).toBe(
+      4_990,
+    )
   })
 
   it('bills nothing while the whole period is covered', () => {
-    expect(billableDays(week, '2026-11-08')).toBe(0)
-    expect(billableDays(week, '2027-02-01')).toBe(0)
-    expect(planFeeForPeriod(129_900, week, '2027-02-01')).toBe(0)
+    expect(billableDays(week, '2026-11-08', week.periodStart)).toBe(0)
+    expect(billableDays(week, '2027-02-01', week.periodStart)).toBe(0)
+    expect(
+      planFeeForPeriod(129_900, week, '2027-02-01', week.periodStart),
+    ).toBe(0)
+  })
+
+  it('bills from the first active day, never for the days before it', () => {
+    // Approved on Wednesday: Wednesday to Sunday.
+    expect(billableDays(week, null, '2026-11-04')).toBe(5)
+    expect(planFeeForPeriod(30_000, week, null, '2026-11-04')).toBe(5_000)
+    expect(billableDays(week, null, '2026-10-01')).toBe(7)
+    expect(billableDays(week, null, '2026-11-09')).toBe(0)
+    // Founder until Friday, approved on Wednesday: the later one rules.
+    expect(billableDays(week, '2026-11-06', '2026-11-04')).toBe(2)
   })
 
   it('charges a full month for a thirty-day period and nothing on Normal', () => {
     const month = { periodStart: '2026-11-01', periodEnd: '2026-11-30' }
-    expect(planFeeForPeriod(49_900, month, null)).toBe(49_900)
-    expect(planFeeForPeriod(0, month, null)).toBe(0)
+    expect(planFeeForPeriod(49_900, month, null, month.periodStart)).toBe(
+      49_900,
+    )
+    expect(planFeeForPeriod(0, month, null, month.periodStart)).toBe(0)
   })
 })

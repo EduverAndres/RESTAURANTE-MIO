@@ -12,6 +12,15 @@ export type NotificationTarget =
   | { storeOwner: string }
   | { companyAdmins: string }
 
+/** What the caller can still act on after a best-effort notice. */
+export interface NotifyResult {
+  /** The inbox row was written, or there was nobody to tell. */
+  delivered: boolean
+  emailsFailed: number
+}
+
+const NOT_DELIVERED: NotifyResult = { delivered: false, emailsFailed: 0 }
+
 type Admin = ReturnType<typeof createAdminClient>
 
 async function resolveRecipients(
@@ -53,7 +62,7 @@ async function resolveRecipients(
  * Tells people about an important event, two ways at once: a row in their
  * inbox (`public.notifications`), which the bell receives live through
  * Realtime and which survives a missed push, and a web push for when the
- * app is closed.
+ * app is closed. `email` adds an email, for what a person keeps on record.
  *
  * Best effort by design: it never throws, because the event it reports has
  * already happened. Call it inside `after()` so it never delays the response.
@@ -61,13 +70,14 @@ async function resolveRecipients(
 export async function notify(
   target: NotificationTarget,
   message: OutgoingNotification,
-): Promise<void> {
+  { email = false }: { email?: boolean } = {},
+): Promise<NotifyResult> {
   let admin: Admin
   try {
     admin = createAdminClient()
   } catch (error) {
     logger.error('notifications.no_admin_client', { kind: message.kind }, error)
-    return
+    return NOT_DELIVERED
   }
 
   let recipients: string[]
@@ -75,9 +85,9 @@ export async function notify(
     recipients = await resolveRecipients(admin, target)
   } catch (error) {
     logger.error('notifications.resolve_failed', { kind: message.kind }, error)
-    return
+    return NOT_DELIVERED
   }
-  if (recipients.length === 0) return
+  if (recipients.length === 0) return { delivered: true, emailsFailed: 0 }
 
   const { error } = await admin.from('notifications').insert(
     recipients.map((recipientId) => ({
@@ -103,5 +113,14 @@ export async function notify(
     })
   } catch (pushError) {
     logger.error('notifications.push_failed', { kind: message.kind }, pushError)
+  }
+
+  if (error) return NOT_DELIVERED
+  if (!email) return { delivered: true, emailsFailed: 0 }
+  // Loaded on demand: only the weekly close sends emails.
+  const { emailUsers } = await import('@/lib/notifications/email')
+  return {
+    delivered: true,
+    emailsFailed: await emailUsers(admin, recipients, message),
   }
 }

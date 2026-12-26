@@ -31,6 +31,8 @@ const parsed = parseServerEnv({
   SENTRY_ENVIRONMENT: process.env.SENTRY_ENVIRONMENT,
   CORPORATE_ACCOUNTS_ENABLED: process.env.CORPORATE_ACCOUNTS_ENABLED,
   ONLINE_PAYMENTS_ENABLED: process.env.ONLINE_PAYMENTS_ENABLED,
+  CRON_SECRET: process.env.CRON_SECRET,
+  RESEND_API_KEY: process.env.RESEND_API_KEY,
 })
 
 if (!parsed.success) {

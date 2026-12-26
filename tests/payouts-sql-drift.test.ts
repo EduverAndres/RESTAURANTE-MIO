@@ -20,6 +20,7 @@ import {
   PAYOUT_NET_SQL,
   payoutSqlBlocks,
   PAYOUT_ELIGIBLE_RULE,
+  PAYOUT_PERIOD_CONFLICT,
 } from '@/lib/payouts/sql'
 import type { PayoutStatus } from '@/types/app'
 import type {
@@ -216,14 +217,29 @@ describe('the SQL mirror of the commission reversal', () => {
 const SQL_PATH = fileURLToPath(
   new URL(
     // The latest migration that defines public.generate_payouts.
+    '../supabase/migrations/20261225000200_weekly_close.sql',
+    import.meta.url,
+  ),
+)
+
+const ROLLBACK_SQL_PATH = fileURLToPath(
+  new URL(
+    '../supabase/rollbacks/20261225000200_weekly_close.down.sql',
+    import.meta.url,
+  ),
+)
+
+/** Where the payout windows were introduced and backfilled (v5). */
+const WINDOWS_SQL_PATH = fileURLToPath(
+  new URL(
     '../supabase/migrations/20261202000400_settlement_documents_and_hardening.sql',
     import.meta.url,
   ),
 )
 
 /** Windows checks this file out with CRLF; compare on LF only. */
-function readSql(): string {
-  return readFileSync(SQL_PATH, 'utf8').replace(/\r\n/g, '\n')
+function readSql(path = SQL_PATH): string {
+  return readFileSync(path, 'utf8').replace(/\r\n/g, '\n')
 }
 
 /**
@@ -260,7 +276,7 @@ function block(name: string): string {
   return previous ?? ''
 }
 
-describe('20261202000400 (generate_payouts v5)', () => {
+describe('20261225000200 (generate_payouts v6)', () => {
   it('embeds every generated block verbatim', () => {
     for (const [name, sql] of Object.entries(payoutSqlBlocks())) {
       expect(block(name), name).toBe(sql)
@@ -273,6 +289,8 @@ describe('20261202000400 (generate_payouts v5)', () => {
       'reversal_needed',
       'payout_net',
       'carryable',
+      'period_conflict',
+      'store_period_conflict',
     ]) {
       expect(extract(readSql(), name), name).not.toBeNull()
     }
@@ -297,18 +315,104 @@ describe('20261202000400 (generate_payouts v5)', () => {
     expect(readSql()).toMatch(/coalesce\(lw\.window_end, v_from\),\n {6}v_to,/)
   })
 
-  it('backfills the windows of existing payouts with the UTC days they used', () => {
+  it('refuses a crossed period after taking the lock, with its own code', () => {
+    const lock = readSql().indexOf('perform pg_advisory_xact_lock(')
+    const refusal = readSql().indexOf(
+      `using errcode = '${PAYOUT_PERIOD_CONFLICT}';`,
+    )
+    expect(lock).toBeGreaterThan(-1)
+    expect(refusal).toBeGreaterThan(lock)
+    expect(refusal).toBeLessThan(readSql().indexOf('return query'))
+  })
+
+  it('stamps the first active day itself, whoever writes the column', () => {
+    // The owner may update their own store: a date they chose would let them
+    // skip the plan.
     expect(readSql()).toContain(
-      "set window_start = (period_start::timestamp at time zone 'UTC'),",
+      'before insert or update of status, active_since on public.stores',
+    )
+    expect(readSql()).toContain('new.active_since := old.active_since;')
+    // Saving an active store again must not restart its count.
+    expect(readSql()).toContain(
+      "elsif new.status = 'active' and old.status <> 'active' then",
     )
     expect(readSql()).toContain(
+      'revoke all on function public.stamp_store_active_since() from public, anon, authenticated;',
+    )
+  })
+
+  it('keeps from stores and couriers which admin recorded a payment', () => {
+    const grants = [...readSql().matchAll(/grant select \(([^)]+)\)/g)]
+    expect(grants).toHaveLength(2)
+    for (const [, columns] of grants) expect(columns).not.toContain('paid_by')
+    expect(readSql().match(/^revoke select on public/gm)).toHaveLength(2)
+  })
+
+  it.each([
+    ['app/admin/payouts/page.tsx', 'payouts'],
+    ['app/dashboard/payouts/page.tsx', 'payouts'],
+    ['app/courier/ganancias/page.tsx', 'courier_payouts'],
+  ])('lets %s read every column it asks for', (page, table) => {
+    const source = readFileSync(
+      fileURLToPath(new URL(`../${page}`, import.meta.url)),
+      'utf8',
+    )
+    const asked = source
+      .match(
+        new RegExp(`from\\('${table}'\\)\\s*\\.select\\(\\s*'([^']+)'`),
+      )![1]!
+      .replace(/, \w+\(.*\)$/, '')
+      .split(', ')
+    const granted = readSql()
+      .match(
+        new RegExp(`grant select \\(([^)]+)\\)\\s+on public\\.${table} to`),
+      )![1]!
+      .split(', ')
+    expect(granted).toEqual(expect.arrayContaining(asked))
+  })
+
+  it('takes the payouts that already exist as announced', () => {
+    expect(readSql()).toContain(
+      'add column announced_at timestamptz default now(),',
+    )
+    expect(readSql()).toContain('alter column announced_at drop default;')
+  })
+
+  it('has a rollback for everything it adds', () => {
+    const added = [...readSql().matchAll(/add column (\w+)/g)].map(([, c]) => c)
+    expect(added.length).toBeGreaterThan(0)
+    for (const column of added) {
+      expect(readSql(ROLLBACK_SQL_PATH)).toContain(`drop column ${column}`)
+    }
+    expect(readSql(ROLLBACK_SQL_PATH)).toContain(
+      'drop function public.stamp_store_active_since();',
+    )
+  })
+
+  it('writes no row, and stays for the service role alone', () => {
+    expect(readSql()).not.toMatch(/^(update|delete|insert|drop)\b/m)
+    expect(readSql()).toContain(
+      'revoke all on function public.generate_payouts(date, date) from public, anon, authenticated;',
+    )
+    expect(readSql()).toContain(
+      'grant execute on function public.generate_payouts(date, date) to service_role;',
+    )
+    expect(readSql()).toContain("set lock_timeout = '3s';")
+    expect(readSql()).toContain('reset lock_timeout;')
+  })
+
+  it('backfills the windows of existing payouts with the UTC days they used', () => {
+    expect(readSql(WINDOWS_SQL_PATH)).toContain(
+      "set window_start = (period_start::timestamp at time zone 'UTC'),",
+    )
+    expect(readSql(WINDOWS_SQL_PATH)).toContain(
       'add constraint payouts_window_order check (window_end > window_start);',
     )
   })
 
   it('moves the courier payouts to Bogotá days too', () => {
-    const courier = readSql().slice(
-      readSql().indexOf(
+    const courier = readSql(WINDOWS_SQL_PATH).slice(
+      readSql(WINDOWS_SQL_PATH).indexOf(
         'create or replace function public.generate_courier_payouts(',
       ),
     )

@@ -2,6 +2,8 @@
 // sent as a web push). Pure. Push texts that already existed live in
 // lib/push/messages.ts and are reused through `fromPush`, so one event never
 // reads two different ways.
+import { formatCOP } from '@/lib/format'
+import { paymentLabel, type PayoutPayment } from '@/lib/payouts/labels'
 import type { PushPayload } from '@/lib/push/messages'
 import type {
   NotificationKind,
@@ -86,6 +88,48 @@ export function storeRegisteredNotification(input: {
   }
 }
 
+/** How the weekly close of the stores went. Amounts are never negative. */
+export function weeklyCloseNotification(input: {
+  stores: number
+  owedToStores: number
+  owedByStores: number
+  /** A week could not be closed, or could not even be looked up. */
+  closeFailed: boolean
+  /** A payout notice did not arrive, or the list could not be read. */
+  noticesPending: boolean
+  emailsFailed: number
+}): OutgoingNotification {
+  const { stores, closeFailed, noticesPending, emailsFailed } = input
+  const parts: string[] = []
+  if (stores > 0) {
+    parts.push(
+      `${stores} ${stores === 1 ? 'tienda liquidada' : 'tiendas liquidadas'}. Por transferir a las tiendas: ${formatCOP(input.owedToStores)}. Por cobrar a las tiendas: ${formatCOP(input.owedByStores)}.`,
+    )
+  }
+  if (closeFailed) {
+    parts.push('El cierre falló y puede haber semanas sin cerrar.')
+  }
+  if (noticesPending) parts.push('Puede haber tiendas sin avisar.')
+  if (closeFailed || noticesPending) {
+    parts.push('Toca «Generar liquidaciones» para completar lo que falte.')
+  }
+  if (emailsFailed > 0) {
+    parts.push(
+      `${emailsFailed} ${emailsFailed === 1 ? 'correo no salió' : 'correos no salieron'}; el aviso sí está en la app.`,
+    )
+  }
+  return {
+    kind: 'payout',
+    title:
+      closeFailed || noticesPending
+        ? 'El cierre semanal tuvo fallas'
+        : 'Cierre semanal listo',
+    body: parts.join(' '),
+    url: '/admin/payouts',
+    tag: 'weekly-close',
+  }
+}
+
 // ---------------------------------------------------------------------------
 // To store owners
 // ---------------------------------------------------------------------------
@@ -136,24 +180,38 @@ export function storeReviewedNotification(input: {
   }
 }
 
+/** `net` is what Cerquita owes the store; negative, what the store owes. */
 export function payoutNotification(input: {
   stage: 'generated' | 'paid'
   periodLabel: string
-  amountLabel: string
-  owes: boolean
+  net: number
+  /** How it was paid, when `stage` is 'paid'. */
+  payment?: PayoutPayment
 }): OutgoingNotification {
+  const { stage, periodLabel, net } = input
+  const amount = formatCOP(Math.abs(net))
+  const proof = input.payment ? ` ${paymentLabel(input.payment)}.` : ''
+  const words = {
+    generated: {
+      title: 'Nueva liquidación disponible',
+      owed: `Cerquita te debe ${amount} del periodo ${periodLabel}. Te avisaremos cuando hagamos la transferencia.`,
+      debt: `Periodo ${periodLabel}: tu saldo por pagar a Cerquita es de ${amount}. Se descuenta de tus próximas liquidaciones.`,
+    },
+    paid: {
+      title: net < 0 ? 'Registramos el pago de tu saldo' : 'Liquidación pagada',
+      owed: `Te pagamos ${amount} del periodo ${periodLabel}.${proof}`,
+      debt: `Quedó pagado lo que debías a Cerquita del periodo ${periodLabel}: ${amount}.${proof}`,
+    },
+  }[stage]
   return {
     kind: 'payout',
-    title:
-      input.stage === 'paid'
-        ? 'Liquidación pagada'
-        : 'Nueva liquidación disponible',
+    title: words.title,
     body:
-      input.stage === 'paid'
-        ? `Te transferimos ${input.amountLabel} del periodo ${input.periodLabel}.`
-        : input.owes
-          ? `Periodo ${input.periodLabel}: tienes un saldo de ${input.amountLabel} con Cerquita.`
-          : `Periodo ${input.periodLabel}: te transferimos ${input.amountLabel}.`,
+      net === 0
+        ? `El periodo ${periodLabel} cerró en cero: no hay nada por transferir ni por pagar.`
+        : net < 0
+          ? words.debt
+          : words.owed,
     url: '/dashboard/payouts',
     tag: 'payout',
   }
@@ -166,6 +224,8 @@ export function payoutNotification(input: {
 export function courierPayoutNotification(input: {
   stage: 'generated' | 'paid' | 'deposit'
   amountLabel: string
+  /** How it was paid, when `stage` is 'paid'. */
+  payment?: PayoutPayment
 }): OutgoingNotification {
   const titles = {
     generated: 'Nueva liquidación de tus entregas',
@@ -174,7 +234,7 @@ export function courierPayoutNotification(input: {
   } as const
   const bodies = {
     generated: `Revisa el detalle en Ganancias: ${input.amountLabel}.`,
-    paid: `Te transferimos ${input.amountLabel}.`,
+    paid: `Te pagamos ${input.amountLabel}.${input.payment ? ` ${paymentLabel(input.payment)}.` : ''}`,
     deposit: `Abonamos ${input.amountLabel} a tu saldo de efectivo.`,
   } as const
   return {

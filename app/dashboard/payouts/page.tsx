@@ -15,7 +15,11 @@ import { requireActiveStoreRow } from '@/lib/dashboard/store-context'
 import { formatCOP } from '@/lib/format'
 import { formatDateCO } from '@/lib/format-date'
 import { openDebtByStore, payoutDisplayStatus } from '@/lib/payouts/carry'
-import { PAYOUT_STATUS_LABELS, PAYOUT_STATUS_TONES } from '@/lib/payouts/labels'
+import {
+  paymentOf,
+  PAYOUT_STATUS_LABELS,
+  PAYOUT_STATUS_TONES,
+} from '@/lib/payouts/labels'
 import { isDebtToPlatform } from '@/lib/payouts/reversal'
 import { fetchPlanFees } from '@/lib/plans-server'
 import { createClient } from '@/lib/supabase/server'
@@ -32,7 +36,7 @@ export default async function DashboardPayoutsPage() {
     supabase
       .from('payouts')
       .select(
-        'id, store_id, period_start, period_end, gross, commission, cash_collected, plan_fee, ads_fee, delivery_and_tips, carried_in, carried_into_payout_id, net, status, paid_at',
+        'id, store_id, period_start, period_end, gross, commission, cash_collected, plan_fee, ads_fee, delivery_and_tips, carried_in, carried_into_payout_id, net, status, paid_at, paid_method, paid_reference',
       )
       .eq('store_id', store.id)
       .order('period_start', { ascending: false })
@@ -52,12 +56,12 @@ export default async function DashboardPayoutsPage() {
           Plan y liquidaciones
         </h1>
         <p className="text-muted-foreground text-sm text-pretty">
-          Lo que te transferimos por periodo: tus ventas, menos la comisión,
-          menos lo que ya cobraste en efectivo (eso ya está en tu caja), la
-          mensualidad de tu plan y los días de publicidad que estuvieron al
-          aire. Si tú mismo entregas o despachas un pedido pagado en línea, el
-          domicilio y la propina también son tuyos y te llegan aquí; si lo lleva
-          un domiciliario de Cerquita, son para él. Si vendes sobre todo en
+          Lo que te pagamos por periodo: tus ventas, menos la comisión, menos lo
+          que ya cobraste en efectivo (eso ya está en tu caja), la mensualidad
+          de tu plan y los días de publicidad que estuvieron al aire. Si tú
+          mismo entregas o despachas un pedido pagado en línea, el domicilio y
+          la propina también son tuyos y te llegan aquí; si lo lleva un
+          domiciliario de Cerquita, son para él. Si vendes sobre todo en
           efectivo, el periodo puede salir en negativo: es lo que le debes a la
           plataforma, y se descuenta de tu siguiente liquidación.
         </p>
@@ -89,7 +93,7 @@ export default async function DashboardPayoutsPage() {
                   Domicilios y propinas
                 </TableHead>
                 <TableHead className="text-right">Saldo anterior</TableHead>
-                <TableHead className="text-right">Te transferimos</TableHead>
+                <TableHead className="text-right">Te pagamos</TableHead>
                 <TableHead>Estado</TableHead>
               </TableRow>
             </TableHeader>
@@ -140,6 +144,11 @@ export default async function DashboardPayoutsPage() {
                         label={PAYOUT_STATUS_LABELS[status]}
                         tone={PAYOUT_STATUS_TONES[status]}
                       />
+                      {paymentOf(payout) ? (
+                        <span className="text-muted-foreground mt-1 block text-xs">
+                          {paymentOf(payout)}
+                        </span>
+                      ) : null}
                       {status === 'carried' ? (
                         <span className="text-muted-foreground mt-1 block text-xs">
                           Se descontó en una liquidación posterior

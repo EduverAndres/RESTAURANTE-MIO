@@ -112,7 +112,7 @@ export async function announcePickup(ref: DeliveryRef): Promise<void> {
 export async function announceDelivered(
   ref: DeliveryRef & { closedBy: DeliveryClosedBy },
 ): Promise<void> {
-  const tasks: Promise<void>[] = []
+  const tasks: Promise<unknown>[] = []
   if (ref.customerId && ref.closedBy !== 'customer') {
     const delivered = orderStatusMessage(
       'delivered',

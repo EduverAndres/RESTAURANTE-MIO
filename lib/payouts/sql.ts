@@ -169,6 +169,19 @@ export const CARRYABLE_RULE = {
 export const PAYOUT_NET_SQL =
   't.gross - t.commission - t.cash_collected - t.plan_fee - t.ads_fee + t.delivery_and_tips + coalesce(ct.carried_in, 0)'
 
+/** SQLSTATE `generate_payouts` raises for a period it refuses. */
+export const PAYOUT_PERIOD_CONFLICT = 'CQ001'
+
+/**
+ * Whether payout `other` makes the period impossible to settle: a different
+ * period that ends on or after its first day, so it overlaps it or came later.
+ * Its window already covered those orders. Used against every store to refuse
+ * the run, and per store so repeating a period never adds a row to a store
+ * that was settled past it.
+ */
+export const PERIOD_CONFLICT_SQL =
+  'other.period_end >= p_period_start and (other.period_start, other.period_end) <> (p_period_start, p_period_end)'
+
 // ---------------------------------------------------------------------------
 // Paid placements (supabase/migrations/20261124000900_ad_campaigns.sql)
 // ---------------------------------------------------------------------------
@@ -292,6 +305,8 @@ export function payoutSqlBlocks(): Record<string, string> {
     carryable_lock: CARRYABLE_RULE.sql,
     carryable: CARRYABLE_RULE.sql,
     payout_net: PAYOUT_NET_SQL,
+    period_conflict: PERIOD_CONFLICT_SQL,
+    store_period_conflict: PERIOD_CONFLICT_SQL,
     // Paid placements (v4): what the period charges, and what is on the air.
     ad_billed_statuses: AD_BILLED_STATUSES_SQL,
     ad_billable_days: AD_BILLABLE_DAYS_RULE.sql,

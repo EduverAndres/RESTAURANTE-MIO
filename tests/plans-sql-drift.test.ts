@@ -56,17 +56,19 @@ describe('the SQL mirror of platformFeePct', () => {
 })
 
 describe('the SQL mirror of billableDays', () => {
-  it('agrees for founder dates before, inside and after the period', () => {
+  it('agrees for founder and approval dates around the period', () => {
     const period = { periodStart: '2026-11-02', periodEnd: '2026-11-08' }
     const founders: (string | null)[] = [null]
     for (let day = 25; day <= 30; day++) founders.push(`2026-10-${day}`)
     for (let day = 1; day <= 12; day++)
       founders.push(`2026-11-${String(day).padStart(2, '0')}`)
     for (const founderUntil of founders) {
-      expect(
-        BILLABLE_DAYS_RULE.matches(period, founderUntil),
-        String(founderUntil),
-      ).toBe(billableDays(period, founderUntil))
+      for (const activeSince of ['2026-10-30', '2026-11-04', '2026-11-09']) {
+        expect(
+          BILLABLE_DAYS_RULE.matches(period, founderUntil, activeSince),
+          `${founderUntil} / ${activeSince}`,
+        ).toBe(billableDays(period, founderUntil, activeSince))
+      }
     }
   })
 })

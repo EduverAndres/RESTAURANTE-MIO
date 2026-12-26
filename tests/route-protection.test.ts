@@ -54,6 +54,8 @@ const SELF_GUARDED_PAGES: Record<string, RegExp> = {
 const ROUTE_HANDLERS: Record<string, string> = {
   '/api/ads/click/[campaignId]':
     'public sponsored-click redirect; counts via record_ad_click (service role), skips bots, rate-limited per address; returns no data',
+  '/api/cron/weekly-close':
+    'Bearer CRON_SECRET (32+ characters), compared in constant time; returns counts only',
   '/api/health': 'public liveness probe; returns no data',
   '/api/pending-orders/[storeId]':
     'signed-in user who owns the store; 401 or 403 otherwise, answers no other store; POST goes through updateOrderStatus, which checks the same',

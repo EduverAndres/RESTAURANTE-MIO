@@ -15,7 +15,11 @@ import { requireRole } from '@/lib/auth'
 import { formatCOP } from '@/lib/format'
 import { formatDateCO } from '@/lib/format-date'
 import { payoutDisplayStatus } from '@/lib/payouts/carry'
-import { PAYOUT_STATUS_LABELS, PAYOUT_STATUS_TONES } from '@/lib/payouts/labels'
+import {
+  paymentOf,
+  PAYOUT_STATUS_LABELS,
+  PAYOUT_STATUS_TONES,
+} from '@/lib/payouts/labels'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { throwOnQueryError } from '@/lib/supabase/query-error'
 
@@ -36,9 +40,7 @@ export default async function AdminCourierPayoutsPage() {
     await Promise.all([
       admin
         .from('courier_payouts')
-        .select(
-          'id, courier_id, period_start, period_end, deliveries, earnings, cash_collected, adjustments, carried_in, carried_into_payout_id, net, status, paid_at',
-        )
+        .select('*')
         .order('period_start', { ascending: false })
         .limit(200),
       admin.from('profiles').select('id, full_name').eq('role', 'courier'),
@@ -140,6 +142,7 @@ export default async function AdminCourierPayoutsPage() {
                       ) : (
                         <span className="text-muted-foreground text-xs">
                           {payout.paid_at ? formatDateCO(payout.paid_at) : '—'}
+                          <span className="block">{paymentOf(payout)}</span>
                         </span>
                       )}
                     </TableCell>

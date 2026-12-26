@@ -248,7 +248,10 @@ export interface CarryInput {
   carried_in: number
 }
 
-/** One store's plan fee for the period, from `planFeeForPeriod`. */
+/**
+ * One store's plan fee for the period, from `planFeeForPeriod`: only the days
+ * since the store was last activated.
+ */
 export interface PlanFeeInput {
   store_id: string
   plan_fee: number

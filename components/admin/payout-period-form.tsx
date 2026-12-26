@@ -36,7 +36,10 @@ function boundsFor(option: PeriodOption, now: Date) {
   return monthBounds(previous)
 }
 
-/** Who the period is settled for: stores (default) or couriers. */
+/**
+ * Couriers are settled for the period chosen here. Stores (default) have no
+ * choice to make: every finished week still open is closed, in order.
+ */
 export function PayoutPeriodForm({
   target = 'stores',
 }: {
@@ -51,9 +54,10 @@ export function PayoutPeriodForm({
     event.preventDefault()
     const bounds = boundsFor(option, new Date())
     startTransition(async () => {
-      const generate =
-        target === 'couriers' ? generateCourierPayouts : generatePayouts
-      const result = await generate(bounds.start, bounds.end)
+      const result =
+        target === 'couriers'
+          ? await generateCourierPayouts(bounds.start, bounds.end)
+          : await generatePayouts()
       if (!result.ok) {
         toast.error(result.error)
         return
@@ -75,30 +79,37 @@ export function PayoutPeriodForm({
       onSubmit={onSubmit}
       className="rounded-card border-border bg-card shadow-soft flex flex-wrap items-end gap-3 border p-4"
     >
-      <div className="space-y-1.5">
-        <Label htmlFor="payout-period">Periodo a liquidar</Label>
-        <Select
-          value={option}
-          onValueChange={(value) => setOption(value as PeriodOption)}
-        >
-          <SelectTrigger
-            id="payout-period"
-            className="rounded-control h-10 w-48"
+      {target === 'couriers' ? (
+        <div className="space-y-1.5">
+          <Label htmlFor="payout-period">Periodo a liquidar</Label>
+          <Select
+            value={option}
+            onValueChange={(value) => setOption(value as PeriodOption)}
           >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {PERIOD_OPTIONS.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <p className="text-muted-foreground text-xs">
-          {preview.start} a {preview.end}
+            <SelectTrigger
+              id="payout-period"
+              className="rounded-control h-10 w-48"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PERIOD_OPTIONS.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-muted-foreground text-xs">
+            {preview.start} a {preview.end}
+          </p>
+        </div>
+      ) : (
+        <p className="text-muted-foreground max-w-prose text-sm">
+          Cierra las semanas terminadas que falten, de lunes a domingo y de la
+          más antigua a la más reciente.
         </p>
-      </div>
+      )}
       <Button type="submit" disabled={pending} className="rounded-pill">
         {pending ? (
           <LoaderCircleIcon aria-hidden="true" className="animate-spin" />

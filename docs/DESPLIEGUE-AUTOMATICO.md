@@ -85,6 +85,50 @@ Cuando hay archivos de `supabase/migrations` sin aplicar:
 La instancia necesita `SUPABASE_DB_URL` en su `.env.local`: sin ese dato no se
 puede comparar y no se publica nada.
 
+## Cierre semanal de las tiendas
+
+Cada lunes a las 2:00 de Bogotá la instancia cierra las semanas terminadas (de
+lunes a domingo) que falten, de la más antigua a la más reciente, y avisa a los
+negocios y a los administradores. Repetirlo no cambia nada ni avisa dos veces.
+
+Se activa una sola vez, en la instancia, con la base de datos ya actualizada:
+
+1. Crea la clave. Queda guardada sin mostrarse:
+
+   ```bash
+   cd ~/RESTAURANTE-MIO
+   printf '\nCRON_SECRET=%s\n' "$(openssl rand -hex 32)" >> .env.local
+   ```
+
+   Para enviar también correos, agrega ahí `RESEND_API_KEY=` con la clave de
+   Resend. Sin ella los avisos salen solo en la app.
+
+2. Publica con _Run workflow_ en `main`: la app lee la copia de `.env.local` que
+   deja cada publicación.
+3. Pruébalo: `bash scripts/cierre-semanal.sh`. Es un cierre real: crea las
+   liquidaciones pendientes y envía los avisos.
+4. Mira la hora de la instancia con `date`. Si está en UTC, agrega esta línea con
+   `crontab -e` (7:00 UTC son las 2:00 en Bogotá):
+
+   ```
+   0 7 * * 1 bash $HOME/RESTAURANTE-MIO/scripts/cierre-semanal.sh >> $HOME/cierre-semanal.log 2>&1
+   ```
+
+   Si `date` muestra la hora de Colombia, empieza con `0 2 * * 1`. Si el puerto no
+   es 3000, escribe `PORT=<puerto>` antes de `bash`.
+
+Si la app corrió el cierre y algo falló, los administradores reciben un aviso
+que dice qué faltó: cerrar semanas, avisar a tiendas o enviar correos. Lo que
+falte se completa con «Generar liquidaciones» en _Administración_ →
+_Liquidaciones_, o el lunes siguiente (los correos no se repiten: el aviso ya
+está en la app).
+
+**Nadie recibe aviso si el cierre no llegó a la app**: estaba apagada, la clave
+o el puerto no eran los correctos, o el crontab no corrió. Para notarlo, abre
+_Liquidaciones_ los lunes: muestra la última semana cerrada y, desde las 3:00,
+una alerta si quedó una semana con ventas sin cerrar. La causa está en
+`~/cierre-semanal.log`.
+
 ## Si algo sale mal
 
 - **Ver el detalle:** `cat ~/cerquita-deploy.log` en la instancia. No aparece
@@ -105,4 +149,5 @@ puede comparar y no se publica nada.
   `feat/compilar-en-github` en `main` y repetir el paso manual de "La primera
   publicación".
 - **Apagarlo:** borrar la variable `DEPLOY_HOST` en GitHub.
-- **A mano:** `git pull --ff-only origin main && bash scripts/deploy-lightsail.sh`.
+- **A mano:** `git pull --ff-only origin main && npm run db:push && bash scripts/deploy-lightsail.sh`.
+  Las migraciones van primero: la app nueva falla si la base no las tiene.

@@ -6,7 +6,11 @@ import { requireRole } from '@/lib/auth'
 import { formatCOP } from '@/lib/format'
 import { formatDateCO } from '@/lib/format-date'
 import { payoutDisplayStatus } from '@/lib/payouts/carry'
-import { PAYOUT_STATUS_LABELS, PAYOUT_STATUS_TONES } from '@/lib/payouts/labels'
+import {
+  paymentOf,
+  PAYOUT_STATUS_LABELS,
+  PAYOUT_STATUS_TONES,
+} from '@/lib/payouts/labels'
 import { createClient } from '@/lib/supabase/server'
 import { throwOnQueryError } from '@/lib/supabase/query-error'
 import { cn } from '@/lib/utils'
@@ -50,7 +54,7 @@ export default async function CourierEarningsPage() {
     supabase
       .from('courier_payouts')
       .select(
-        'id, period_start, period_end, deliveries, earnings, cash_collected, adjustments, carried_in, carried_into_payout_id, net, status, paid_at',
+        'id, period_start, period_end, deliveries, earnings, carried_into_payout_id, net, status, paid_method, paid_reference',
       )
       .eq('courier_id', user.id)
       .order('period_start', { ascending: false })
@@ -242,6 +246,9 @@ export default async function CourierEarningsPage() {
                       {payout.deliveries} entrega
                       {payout.deliveries === 1 ? '' : 's'} · ganaste{' '}
                       {formatCOP(Number(payout.earnings))}
+                    </p>
+                    <p className="text-muted-foreground text-xs">
+                      {paymentOf(payout)}
                     </p>
                   </div>
                   <div className="flex items-center gap-3">

@@ -173,15 +173,15 @@ export async function settleGatewayTransaction(
     logger.error(`payments.settle.${applied.outcome}`, context)
     const { customer_id: customerId } = order
     if (applied.outcome === 'refund_due' && applied.newlyPaid && customerId) {
-      await defer(() =>
-        notify(
+      await defer(async () => {
+        await notify(
           { userIds: [customerId] },
           fromPush(
             'order_update',
             refundDueMessage(order.short_code, order.id),
           ),
-        ),
-      )
+        )
+      })
     }
     return { outcome: applied.outcome }
   }
