@@ -4,6 +4,7 @@ import {
   CHECKOUT_TTL_MS,
   WOMPI_REQUEST_TIMEOUT_MS,
   fetchWompiTransaction,
+  fetchWompiTransactionsByReference,
   wompiProvider,
 } from '@/lib/payments/wompi/provider'
 import { integritySignature } from '@/lib/payments/wompi/signature'
@@ -159,5 +160,30 @@ describe('wompiProvider.createPayment', () => {
         secret: 'integrity-secret',
       }),
     )
+  })
+})
+
+describe('fetchWompiTransactionsByReference', () => {
+  const search = (body: unknown, status = 200) =>
+    fetchWompiTransactionsByReference(TRANSACTION.reference, async (url) => {
+      expect(String(url)).toBe(
+        `https://sandbox.wompi.co/v1/transactions?reference=${TRANSACTION.reference}`,
+      )
+      return jsonResponse(body, status)
+    })
+
+  it('returns the transactions, or an empty list when nobody paid', async () => {
+    expect(await search({ data: [TRANSACTION] })).toEqual([TRANSACTION])
+    expect(await search({ data: [] })).toEqual([])
+  })
+
+  it('never reads a doubtful answer as "nobody paid"', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(await search({ error: 'down' }, 500)).toBeNull()
+    expect(await search({})).toBeNull()
+    expect(await search({ data: {} })).toBeNull()
+    expect(
+      await search({ data: [{ ...TRANSACTION, reference: 'other' }] }),
+    ).toBeNull()
   })
 })

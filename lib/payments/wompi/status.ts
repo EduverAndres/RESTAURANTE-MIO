@@ -26,9 +26,14 @@ export function mapWompiStatus(status: string): MappedStatus {
   }
 }
 
+/** Which world a public key belongs to, in the words Wompi's events use. */
+export function wompiEnvironment(publicKey: string): 'test' | 'prod' {
+  return publicKey.startsWith('pub_test_') ? 'test' : 'prod'
+}
+
 /** Sandbox for `pub_test_...` keys, production otherwise. */
 export function wompiBaseUrl(publicKey: string): string {
-  return publicKey.startsWith('pub_test_')
+  return wompiEnvironment(publicKey) === 'test'
     ? 'https://sandbox.wompi.co/v1'
     : 'https://production.wompi.co/v1'
 }
