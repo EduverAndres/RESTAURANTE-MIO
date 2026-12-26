@@ -171,15 +171,34 @@ export function notifyPayout(
   )
 }
 
+/** Longer than telling one owner takes, retried emails included. */
+const CLAIM_MS = 10 * 60 * 1000
+
 /**
  * Tells each owner what their payout says and the admins how it went.
  *
  * It works from the payouts nobody announced yet, not from what this run
  * wrote, so a notice lost with a dead process goes out on the next run. Each
- * one is claimed first (`announced_at`), so of two runs only one sends it. A debt
- * carried into a later payout is left out, because the later one includes it.
+ * one is claimed first (`announcing_at`), so of two runs only one sends it; the
+ * claim of a process that died expires (`CLAIM_MS`). A debt carried into a later
+ * payout is left out, because the later one includes it.
  */
 async function announce(admin: Admin, closeFailed: boolean): Promise<void> {
+  if (closeFailed) {
+    // Right away: telling every owner can take many minutes.
+    await notify(
+      { admins: true },
+      weeklyCloseNotification({
+        stores: 0,
+        owedToStores: 0,
+        owedByStores: 0,
+        closeFailed,
+        noticesPending: false,
+        emailsFailed: 0,
+      }),
+      { email: true },
+    )
+  }
   const { data, error } = await fetchAllRows((from, to) =>
     admin
       .from('payouts')
@@ -198,24 +217,31 @@ async function announce(admin: Admin, closeFailed: boolean): Promise<void> {
   // One at a time: the email provider limits requests per second.
   for (const payout of data) {
     try {
+      const expired = new Date(Date.now() - CLAIM_MS).toISOString()
       const claim = await admin
         .from('payouts')
-        .update({ announced_at: new Date().toISOString() })
+        .update({ announcing_at: new Date().toISOString() })
         .eq('id', payout.id)
+        .eq('status', 'pending')
+        .is('carried_into_payout_id', null)
         .is('announced_at', null)
+        .or(`announcing_at.is.null,announcing_at.lt.${expired}`)
         .select('id')
       if (claim.error) throw claim.error
       if (claim.data.length === 0) continue
-      announced.push(payout)
       const result = await notifyPayout('generated', payout)
       emailsFailed += result.emailsFailed
-      if (result.delivered) continue
-      noticesPending = true
-      const release = await admin
+      if (result.delivered) announced.push(payout)
+      else noticesPending = true
+      const settled = await admin
         .from('payouts')
-        .update({ announced_at: null })
+        .update(
+          result.delivered
+            ? { announced_at: new Date().toISOString() }
+            : { announcing_at: null },
+        )
         .eq('id', payout.id)
-      if (release.error) throw release.error
+      if (settled.error) throw settled.error
     } catch (failure) {
       noticesPending = true
       logger.error(
@@ -225,7 +251,7 @@ async function announce(admin: Admin, closeFailed: boolean): Promise<void> {
       )
     }
   }
-  if (announced.length === 0 && !closeFailed && !noticesPending) return
+  if (announced.length === 0 && !noticesPending) return
 
   const nets = announced.map((payout) => Number(payout.net))
   const sum = (values: number[]) =>

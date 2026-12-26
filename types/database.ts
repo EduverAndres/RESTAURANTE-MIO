@@ -1544,6 +1544,7 @@ export type Database = {
       payouts: {
         Row: {
           announced_at: string | null
+          announcing_at: string | null
           paid_method: string | null
           paid_reference: string | null
           paid_by: string | null
@@ -1569,6 +1570,7 @@ export type Database = {
         }
         Insert: {
           announced_at?: string | null
+          announcing_at?: string | null
           paid_method?: string | null
           paid_reference?: string | null
           paid_by?: string | null
@@ -1594,6 +1596,7 @@ export type Database = {
         }
         Update: {
           announced_at?: string | null
+          announcing_at?: string | null
           paid_method?: string | null
           paid_reference?: string | null
           paid_by?: string | null

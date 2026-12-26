@@ -319,6 +319,7 @@ alter table public.stores drop column active_since;
 
 alter table public.payouts
   drop column announced_at,
+  drop column announcing_at,
   drop column paid_method,
   drop column paid_reference,
   drop column paid_by;
@@ -326,5 +327,7 @@ alter table public.courier_payouts
   drop column paid_method,
   drop column paid_reference,
   drop column paid_by;
+grant select on public.payouts to anon, authenticated;
+grant select on public.courier_payouts to authenticated;
 
 reset lock_timeout;

@@ -159,8 +159,9 @@ function dayNumber(dateOnly: string): number {
 
 /**
  * Days of the period the plan is billed for: from the first day the store was
- * active (`stores.active_since`, a Bogotá date) and after the founder period
- * ends. A store waiting for approval or suspended is not billed for it.
+ * active without interruption (`stores.active_since`, a Bogotá date) and after
+ * the founder period ends. Never too many: a reactivation forgives the active
+ * days before it, and a store not active when the week closes pays nothing.
  * MIRRORED IN SQL (`generate_payouts`).
  */
 export function billableDays(

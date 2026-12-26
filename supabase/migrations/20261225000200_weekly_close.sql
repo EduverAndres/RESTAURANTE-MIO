@@ -11,7 +11,9 @@
 --      many were skipped.
 --   2. Repeating a period never adds a row to a store settled past it.
 --   3. The plan is charged from `stores.active_since`, the day the store was
---      approved or reactivated. v5 charged the whole week to a store approved on
+--      approved or reactivated. It never overcharges, and forgives the days it
+--      was active before a suspension in a week still open: exact days would
+--      need a history table. v5 charged the whole week to a store approved on
 --      Friday and, catching up, weeks it spent pending or suspended.
 --
 -- The refusal is `PERIOD_CONFLICT_SQL` in lib/payouts/sql.ts, pinned by
@@ -22,13 +24,13 @@
 --
 --   * stores.active_since. Nothing recorded an approval until now, so the stores
 --     that already exist count from the day this runs, never earlier.
---   * payouts.announced_at: when the owner was told. A payout without it is
---     announced on the next run, so a notice lost with a dead process still
---     arrives. The payouts that already exist count as announced.
+--   * payouts.announced_at: when the owner was told, and announcing_at: when a
+--     run started to. A payout without the first is announced on the next run,
+--     even if a process died halfway: its claim expires in 10 minutes. The payouts that already exist count as announced.
 --   * paid_method, paid_reference and paid_by on both payout tables: how the
 --     money moved and which admin recorded it. The app requires them; there is
 --     no constraint because the version still online while this runs does not
---     send them.
+--     send them. Stores and couriers cannot read paid_by.
 --
 -- No existing value changes.
 --
@@ -40,7 +42,7 @@ alter table public.stores
   add column active_since timestamptz not null default now();
 
 comment on column public.stores.active_since is
-  'Last time the store became active (its creation until it is approved). Written by trigger only: the plan is billed from here.';
+  'Last time the store became active (its creation until it is approved). Written by trigger only: the plan is billed from here, so earlier active days are forgiven.';
 
 create or replace function public.stamp_store_active_since()
 returns trigger
@@ -68,6 +70,7 @@ create trigger stores_stamp_active_since
 
 alter table public.payouts
   add column announced_at timestamptz default now(),
+  add column announcing_at timestamptz,
   add column paid_method text,
   add column paid_reference text,
   add column paid_by uuid references public.profiles (id) on delete set null;
@@ -77,6 +80,14 @@ alter table public.courier_payouts
   add column paid_method text,
   add column paid_reference text,
   add column paid_by uuid references public.profiles (id) on delete set null;
+
+-- Every column but paid_by and the notice ones; a new one needs its own grant.
+revoke select on public.payouts from anon, authenticated;
+grant select (id, store_id, period_start, period_end, window_start, window_end, gross, commission, cash_collected, plan_fee, ads_fee, delivery_and_tips, carried_in, carried_into_payout_id, net, status, paid_at, paid_method, paid_reference, created_at, updated_at)
+  on public.payouts to authenticated;
+revoke select on public.courier_payouts from authenticated;
+grant select (id, courier_id, period_start, period_end, deliveries, earnings, cash_collected, adjustments, carried_in, carried_into_payout_id, net, status, paid_at, paid_method, paid_reference, created_at, updated_at)
+  on public.courier_payouts to authenticated;
 
 comment on column public.payouts.announced_at is
   'When the owner was told about this payout. Null: the next weekly close tells them.';

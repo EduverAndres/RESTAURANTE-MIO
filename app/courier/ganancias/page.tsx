@@ -53,7 +53,9 @@ export default async function CourierEarningsPage() {
       .limit(ENTRY_LIMIT),
     supabase
       .from('courier_payouts')
-      .select('*')
+      .select(
+        'id, period_start, period_end, deliveries, earnings, carried_into_payout_id, net, status, paid_method, paid_reference',
+      )
       .eq('courier_id', user.id)
       .order('period_start', { ascending: false })
       .limit(24),

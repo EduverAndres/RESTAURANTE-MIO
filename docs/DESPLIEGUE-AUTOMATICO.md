@@ -149,4 +149,5 @@ una alerta si quedó una semana con ventas sin cerrar. La causa está en
   `feat/compilar-en-github` en `main` y repetir el paso manual de "La primera
   publicación".
 - **Apagarlo:** borrar la variable `DEPLOY_HOST` en GitHub.
-- **A mano:** `git pull --ff-only origin main && bash scripts/deploy-lightsail.sh`.
+- **A mano:** `git pull --ff-only origin main && npm run db:push && bash scripts/deploy-lightsail.sh`.
+  Las migraciones van primero: la app nueva falla si la base no las tiene.

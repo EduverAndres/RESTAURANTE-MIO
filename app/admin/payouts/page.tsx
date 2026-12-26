@@ -34,7 +34,9 @@ export default async function AdminPayoutsPage() {
 
   const { data: payouts, error } = await supabase
     .from('payouts')
-    .select('*, stores(name, slug)')
+    .select(
+      'id, store_id, period_start, period_end, gross, commission, cash_collected, plan_fee, ads_fee, delivery_and_tips, carried_in, carried_into_payout_id, net, status, paid_at, paid_method, paid_reference, stores(name, slug)',
+    )
     .order('period_start', { ascending: false })
     .limit(200)
   throwOnQueryError(error, 'admin payouts')
@@ -75,8 +77,8 @@ export default async function AdminPayoutsPage() {
         {overdue ? (
           <p role="alert" className="text-destructive text-sm font-medium">
             La semana {periodRange(overdue.start, overdue.end)} tiene ventas y
-            no se cerró. Toca «Generar liquidaciones» y revisa en el servidor
-            por qué no corrió el cierre del lunes.
+            el cierre no la cerró. Toca «Generar liquidaciones»; si sigue
+            abierta, revisa los registros de la app.
           </p>
         ) : null}
         {openDebt > 0 ? (

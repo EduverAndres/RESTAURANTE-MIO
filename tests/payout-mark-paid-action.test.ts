@@ -15,17 +15,25 @@ const notify = vi.fn(async (..._args: unknown[]) => ({
 vi.mock('@/lib/notifications/send', () => ({ notify }))
 
 let updates: { table: string; values: Record<string, unknown> }[]
+/** What the filters see. */
+let row: Record<string, unknown>
 vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => ({
     from(table: string) {
+      let found = true
+      const only = (test: boolean) => {
+        found &&= test
+        return chain
+      }
       const chain = {
         update: (values: Record<string, unknown>) => {
           updates.push({ table, values })
           return chain
         },
-        eq: () => chain,
-        is: () => chain,
-        gt: () => chain,
+        eq: (column: string, value: unknown) => only(row[column] === value),
+        is: (column: string, value: unknown) => only(row[column] === value),
+        gt: (column: string, value: number) =>
+          only(Number(row[column]) > value),
         select: async () => ({
           data: [
             {
@@ -36,7 +44,7 @@ vi.mock('@/lib/supabase/admin', () => ({
               period_start: '2026-12-14',
               period_end: '2026-12-20',
             },
-          ],
+          ].filter(() => found),
           error: null,
         }),
       }
@@ -53,6 +61,7 @@ const PAYMENT = { method: 'nequi', reference: '  M1234567 ' } as const
 
 beforeEach(() => {
   updates = []
+  row = { id: ID, status: 'pending', carried_into_payout_id: null, net: 1 }
   notify.mockClear()
 })
 
@@ -82,6 +91,15 @@ describe.each([
     expect(body).toContain(`Te pagamos ${formatCOP(120_000)}`)
     expect(body).toContain('Nequi, referencia M1234567.')
   })
+
+  it.each([{ status: 'paid' }, { carried_into_payout_id: 'later' }])(
+    'refuses a row already closed: %o',
+    async (closed) => {
+      Object.assign(row, closed)
+      expect((await markPaid(ID, PAYMENT)).ok).toBe(false)
+      expect(notify).not.toHaveBeenCalled()
+    },
+  )
 
   const invalid: [string, { method: string; reference: string }][] = [
     ['a blank reference', { method: 'nequi', reference: '   ' }],

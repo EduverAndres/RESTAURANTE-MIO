@@ -35,7 +35,9 @@ export default async function DashboardPayoutsPage() {
   const [{ data: payouts, error }, fees] = await Promise.all([
     supabase
       .from('payouts')
-      .select('*')
+      .select(
+        'id, store_id, period_start, period_end, gross, commission, cash_collected, plan_fee, ads_fee, delivery_and_tips, carried_in, carried_into_payout_id, net, status, paid_at, paid_method, paid_reference',
+      )
       .eq('store_id', store.id)
       .order('period_start', { ascending: false })
       .limit(100),
@@ -54,12 +56,12 @@ export default async function DashboardPayoutsPage() {
           Plan y liquidaciones
         </h1>
         <p className="text-muted-foreground text-sm text-pretty">
-          Lo que te transferimos por periodo: tus ventas, menos la comisión,
-          menos lo que ya cobraste en efectivo (eso ya está en tu caja), la
-          mensualidad de tu plan y los días de publicidad que estuvieron al
-          aire. Si tú mismo entregas o despachas un pedido pagado en línea, el
-          domicilio y la propina también son tuyos y te llegan aquí; si lo lleva
-          un domiciliario de Cerquita, son para él. Si vendes sobre todo en
+          Lo que te pagamos por periodo: tus ventas, menos la comisión, menos lo
+          que ya cobraste en efectivo (eso ya está en tu caja), la mensualidad
+          de tu plan y los días de publicidad que estuvieron al aire. Si tú
+          mismo entregas o despachas un pedido pagado en línea, el domicilio y
+          la propina también son tuyos y te llegan aquí; si lo lleva un
+          domiciliario de Cerquita, son para él. Si vendes sobre todo en
           efectivo, el periodo puede salir en negativo: es lo que le debes a la
           plataforma, y se descuenta de tu siguiente liquidación.
         </p>
@@ -91,7 +93,7 @@ export default async function DashboardPayoutsPage() {
                   Domicilios y propinas
                 </TableHead>
                 <TableHead className="text-right">Saldo anterior</TableHead>
-                <TableHead className="text-right">Te transferimos</TableHead>
+                <TableHead className="text-right">Te pagamos</TableHead>
                 <TableHead>Estado</TableHead>
               </TableRow>
             </TableHeader>

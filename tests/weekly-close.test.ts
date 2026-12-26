@@ -146,6 +146,8 @@ function from(table: string) {
     gte: (column: string, value: string) =>
       keep((row) => String(row[column]) >= value),
     or: (filter: string) => {
+      const old = filter.split('announcing_at.is.null,announcing_at.lt.')[1]
+      if (old) return keep((row) => String(row.announcing_at ?? '') < old)
       expect(filter).toBe('payment_status.eq.paid,payment_method.eq.cash')
       return keep(
         (row) => row.payment_status === 'paid' || row.payment_method === 'cash',
@@ -431,7 +433,11 @@ describe('closeFinishedWeeks: notices', () => {
     expect(new Set(bodies).size).toBe(2)
   })
 
-  it('leaves alone a payout another run announced since it was read', async () => {
+  it.each([
+    { announced_at: 'by another run' },
+    { status: 'paid' },
+    { carried_into_payout_id: 'later' },
+  ])('leaves alone a payout that got %o since it was read', async (change) => {
     payouts = [closed('2026-12-07', '2026-12-13')]
     nets = { 'store-1': 1000, 'store-2': 7000 }
     await closeFinishedWeeks(MONDAY)
@@ -441,7 +447,7 @@ describe('closeFinishedWeeks: notices', () => {
       if (!updating && ++reads === 1) {
         queueMicrotask(() => {
           const row = payouts.find((item) => item.store_id === 'store-2')
-          if (row) row.announced_at = 'other run'
+          if (row) Object.assign(row, change)
         })
       }
       return false
@@ -468,6 +474,32 @@ describe('closeFinishedWeeks: notices', () => {
     expect(adminReports()).toHaveLength(1)
   })
 
+  it('takes over a payout whose run died while announcing it', async () => {
+    payouts = [closed('2026-12-07', '2026-12-13')]
+    await closeFinishedWeeks(MONDAY)
+    const minutesAgo = (minutes: number) =>
+      new Date(Date.now() - minutes * 60_000).toISOString()
+    // It may still be at work...
+    payouts[1].announcing_at = minutesAgo(9)
+    await drain()
+    expect(sent).toEqual([])
+    // ...but not after this long. Once told, never again.
+    for (let run = 0; run < 2; run++) {
+      payouts[1].announcing_at = minutesAgo(11)
+      await runClose()
+      expect(ownerNotices()).toHaveLength(1)
+    }
+  })
+
+  it('tells the admins about unclosed weeks before the owners', async () => {
+    payouts = [closed('2026-11-30', '2026-12-06')]
+    failOn = { '2026-12-14': { message: 'deadlock detected' } }
+    await runClose()
+    const order = sent.map(({ to }) => (to.admins ? 'admins' : 'owner'))
+    expect(order).toEqual(['admins', 'owner', 'admins'])
+    expect(sent[0].message.body).toMatch(/semanas sin cerrar/)
+  })
+
   it('tries again later a notice that did not arrive, and says so', async () => {
     payouts = [closed('2026-12-07', '2026-12-13')]
     outcome = { 'store-1': { delivered: false, emailsFailed: 0 } }
@@ -475,7 +507,8 @@ describe('closeFinishedWeeks: notices', () => {
     expect(adminReports()[0].message.body).toMatch(
       /Puede haber tiendas sin avisar\. Toca «Generar liquidaciones»/,
     )
-    expect(adminReports()[0].message.body).not.toMatch(/semanas sin cerrar/)
+    // Counted once, by the run that delivers it.
+    expect(adminReports()[0].message.body).not.toMatch(/sin cerrar|liquidada/)
 
     outcome = {}
     await runClose()

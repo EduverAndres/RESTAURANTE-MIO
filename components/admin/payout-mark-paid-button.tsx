@@ -79,8 +79,8 @@ export function PayoutMarkPaidButton({
           <DialogHeader>
             <DialogTitle>Registrar el pago</DialogTitle>
             <DialogDescription>
-              Queda guardado con tu usuario y se le envía a quien recibe la
-              liquidación.
+              Queda guardado con tu usuario. Quien recibe la liquidación verá el
+              medio y la referencia.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">

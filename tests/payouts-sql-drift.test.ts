@@ -332,9 +332,20 @@ describe('20261225000200 (generate_payouts v6)', () => {
       'before insert or update of status, active_since on public.stores',
     )
     expect(readSql()).toContain('new.active_since := old.active_since;')
+    // Saving an active store again must not restart its count.
+    expect(readSql()).toContain(
+      "elsif new.status = 'active' and old.status <> 'active' then",
+    )
     expect(readSql()).toContain(
       'revoke all on function public.stamp_store_active_since() from public, anon, authenticated;',
     )
+  })
+
+  it('keeps from stores and couriers which admin recorded a payment', () => {
+    const grants = [...readSql().matchAll(/grant select \(([^)]+)\)/g)]
+    expect(grants).toHaveLength(2)
+    for (const [, columns] of grants) expect(columns).not.toContain('paid_by')
+    expect(readSql().match(/^revoke select on public/gm)).toHaveLength(2)
   })
 
   it('takes the payouts that already exist as announced', () => {
