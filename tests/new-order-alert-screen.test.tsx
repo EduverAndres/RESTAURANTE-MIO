@@ -104,7 +104,7 @@ const update = (id: string, status: string) =>
   )
 const escape = () => fireEvent.keyDown(document.body, { key: 'Escape' })
 
-type Result = { ok: true } | { ok: false; error: string }
+type Result = { ok: true } | { ok: false; error: string; status?: string }
 /** The next answer hangs until the returned function settles it. */
 function hangAnswer() {
   let settle!: (result: Result | Promise<Result>) => void
@@ -390,7 +390,11 @@ describe('NewOrderAlert', () => {
     expect(toast).not.toHaveBeenCalled()
   })
 
-  it('does not ask to resend an order the next read no longer lists', async () => {
+  it.each([
+    ['accepted', 'Pedido #AB3K7Z: Aceptado.'],
+    ['cancelled', 'El pedido #AB3K7Z se canceló'],
+    ['preparing', 'El pedido #AB3K7Z ya no espera respuesta'],
+  ])('finds out a lost answer left the order %s', async (status, said) => {
     await open(order())
     const settle = hangAnswer()
     fireEvent.click(button('Aceptar pedido'))
@@ -398,13 +402,51 @@ describe('NewOrderAlert', () => {
     hangRead()
     await settle('lost')
     expect(screen.queryByRole('alert')).toBeNull()
+    const refused = { ok: false, error: 'Cambió.', status }
+    server.updateOrderStatus.mockResolvedValue(refused)
     await land()
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(toast.error).not.toHaveBeenCalled()
-    expect(toast).toHaveBeenCalledWith(
-      'El pedido #AB3K7Z ya no espera respuesta',
-      expect.anything(),
+    const saved = status === 'accepted'
+    expect(saved ? toast.success : toast).toHaveBeenCalledWith(
+      said,
+      // Nobody told who did it: it may also have been an administrator.
+      saved
+        ? expect.anything()
+        : expect.objectContaining({
+            description: expect.not.stringMatching(/cliente|dispositivo/),
+          }),
     )
+    expect(saved ? toast : toast.success).not.toHaveBeenCalled()
+    expect(live.refresh).toHaveBeenCalled()
+  })
+
+  it.each(['TypeError', 'TimeoutError', 'Error'])('resend: %s', async (why) => {
+    await open(order())
+    const settle = hangAnswer()
+    fireEvent.click(button('Aceptar pedido'))
+    pending()
+    server.updateOrderStatus.mockRejectedValue(new DOMException('', why))
+    await settle('lost')
+    expect(live.refresh).toHaveBeenCalledTimes(why === 'Error' ? 1 : 0)
+  })
+
+  it('counts a repeated answer as saved when it was already applied', async () => {
+    await open(order())
+    const settle = hangAnswer()
+    fireEvent.click(button('Aceptar pedido'))
+    read.mockRejectedValue(new TypeError('Failed to fetch'))
+    await settle('lost')
+    // Without network Next turns a refresh into a full page load.
+    expect(live.refresh).not.toHaveBeenCalled()
+    const refused = { ok: false, error: 'Cambió.', status: 'accepted' }
+    server.updateOrderStatus.mockResolvedValue(refused)
+    fireEvent.click(button('Aceptar pedido'))
+    await wait(0)
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(toast.success).toHaveBeenCalledTimes(1)
+    expect(toast).not.toHaveBeenCalled()
+    expect(live.refresh).toHaveBeenCalled()
   })
 
   it('tells that the order was cancelled while it was being accepted', async () => {
@@ -459,6 +501,16 @@ describe('NewOrderAlert', () => {
     await resync()
     await landFirst()
     expect(screen.getByRole('alertdialog')).toBeVisible()
+  })
+
+  it('keeps the notice when an older read lands after it', async () => {
+    await open()
+    const land = hangRead()
+    await resync()
+    read.mockImplementation(async () => new Response(null, { status: 401 }))
+    await resync()
+    await land(order())
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(/sesión terminó/)
   })
 
   it('says when another account is signed in, not that the session ended', async () => {

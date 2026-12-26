@@ -3,6 +3,9 @@ import 'server-only'
 import { serverEnv, mercadopagoConfigured } from '@/lib/env.server'
 import { absoluteUrl } from '@/lib/site-url'
 import { logger } from '@/lib/log/logger'
+import { PAYMENT_WINDOW_MS } from '@/lib/payments/wompi/apply-status'
+import { SETTLEMENT_UTC_OFFSET } from '@/lib/payouts/compute'
+import { BOGOTA_OFFSET_MIN } from '@/lib/store/hours'
 import type {
   PaymentProvider,
   PaymentResult,
@@ -12,6 +15,13 @@ import type {
 const MP_API = 'https://api.mercadopago.com'
 /** Creating the payment page; well under ATTEMPT_MAX_MS in lib/orders/sent-order. */
 const PREFERENCE_TIMEOUT_MS = 10_000
+const LOOKUP_TIMEOUT_MS = 6000
+
+/** When a link made now closes, in the format Mercado Pago documents. */
+function linkExpiry(): string {
+  const bogota = Date.now() + PAYMENT_WINDOW_MS + BOGOTA_OFFSET_MIN * 60_000
+  return new Date(bogota).toISOString().replace('Z', SETTLEMENT_UTC_OFFSET)
+}
 
 export const mercadopagoProvider: PaymentProvider = {
   method: 'mercadopago',
@@ -55,7 +65,8 @@ export const mercadopagoProvider: PaymentProvider = {
       auto_return: 'approved',
       external_reference: input.shortCode,
       notification_url: absoluteUrl('/api/webhooks/mercadopago'),
-      expires: false,
+      expires: true,
+      expiration_date_to: linkExpiry(),
     }
 
     const failed: PaymentResult = {
@@ -105,10 +116,16 @@ export const mercadopagoProvider: PaymentProvider = {
       }
     }
 
-    const resp = await fetch(`${MP_API}/v1/payments/${paymentId}`, {
+    const data = await fetch(`${MP_API}/v1/payments/${paymentId}`, {
       headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
     })
-    if (!resp.ok) {
+      .then((resp) => (resp.ok ? resp.json() : null))
+      .catch((error: unknown) => {
+        logger.error('mercadopago.unreachable', { paymentId }, error)
+        return null
+      })
+    if (!data) {
       return {
         status: 'pending',
         reference: paymentId,
@@ -116,7 +133,6 @@ export const mercadopagoProvider: PaymentProvider = {
       }
     }
 
-    const data = await resp.json()
     const map: Record<string, PaymentResult['status']> = {
       approved: 'paid',
       pending: 'pending',

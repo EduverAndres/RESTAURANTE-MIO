@@ -540,12 +540,19 @@ policy that is almost right still breaks storefronts in production.
 - `types/database.ts` is hand-maintained; there is no CI check that it
   matches the live schema, so a migration author must update it in the same
   change.
-- An abandoned Wompi checkout (the customer never finishes paying) leaves
+- An abandoned online checkout (the customer never finishes paying) leaves
   the order as `pending` with `payment_status = pending` until the merchant
-  rejects it from the Kanban; the payment link itself expires 30 minutes
-  after it is created, but nothing cancels the order automatically. A late
-  approval on an order that was auto-cancelled by a declined attempt
-  reopens it as `pending` and notifies the merchant again.
+  rejects it from the Kanban. `closeAbandonedPayments`
+  (`lib/payments/abandoned.ts`) would cancel it, but nothing runs it yet.
+  Payment links close by themselves (Wompi after 30 minutes, Mercado Pago
+  after 60), but a payment already under way can still be approved later.
+  A payment approved more than 60 minutes after the order was placed leaves
+  the order paid and `cancelled`, with the refund due listed in
+  `/admin/payments`; an order scheduled for later is still accepted. Within
+  those 60 minutes, an approval on an order cancelled by a declined attempt
+  reopens it as `pending` and notifies the merchant again, if the store can
+  still take it and the customer has not ordered there again; otherwise that
+  refund is due too.
 
 # RESTAURANTE-MIO
 

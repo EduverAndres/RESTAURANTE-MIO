@@ -22,8 +22,8 @@ export interface RecordRefundParams {
   /** Profile id of whoever pressed the button. */
   issuedBy: string
   /**
-   * Which surface the refund came from. It decides the cash rule in
-   * `planRefund` (only the platform records cash refunds) and goes to the log.
+   * Which surface the refund came from. It decides what `planRefund` leaves
+   * to the platform and goes to the log.
    */
   actor: RefundActor
 }
@@ -108,10 +108,6 @@ export async function recordRefund({
     return { ok: false, error: REFUND_REJECTION_MESSAGES[plan.error] }
   }
 
-  // Paid online and never served: Cerquita holds the money, not the merchant.
-  if (actor === 'merchant' && order.status === 'cancelled') {
-    return { ok: false, error: 'Cerquita devuelve el dinero de este pedido.' }
-  }
   const admin = createAdminClient()
   const { data, error } = await admin.rpc('record_refund', {
     p_order_id: plan.refund.order_id,

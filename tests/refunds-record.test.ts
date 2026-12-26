@@ -146,7 +146,11 @@ describe('recordRefund', () => {
 
   it('never lets a merchant close what Cerquita owes the customer', async () => {
     current = fakeAdmin({ data: 'ok' })
-    expect((await record({ status: 'cancelled' })).ok).toBe(false)
+    const owed = { status: 'cancelled', payment_method: 'wompi' } as const
+    expect(await record(owed)).toEqual({
+      ok: false,
+      error: 'Cerquita devuelve el dinero de este pedido.',
+    })
     expect(current.calls).toEqual([])
     expect(await record()).toEqual({ ok: true })
     expect(current.closed).toEqual([])
