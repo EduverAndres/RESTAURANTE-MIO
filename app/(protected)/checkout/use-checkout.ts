@@ -17,6 +17,7 @@ import {
   type Schedule,
   type Step,
 } from './steps'
+import { EARLIER_ORDER_FOUND, ORDER_UNCONFIRMED } from '@/lib/cart'
 import {
   corporateCheckoutIssue,
   type CorporateCheckoutOption,
@@ -40,6 +41,7 @@ import {
   meetsMinOrder,
 } from '@/lib/pricing'
 import { orderTimeIssue } from '@/lib/store/hours'
+import { colombianMobileSchema } from '@/lib/validations/auth'
 import type { CheckoutInput } from '@/lib/validations/checkout'
 import { useCartStore } from '@/stores/cart.store'
 import { usePreferencesStore } from '@/stores/preferences.store'
@@ -47,6 +49,8 @@ import type { Address, PaymentMethod } from '@/types/app'
 
 interface UseCheckoutOptions {
   addresses: Address[]
+  /** The one saved on the profile, to prefill the form. */
+  phone: string
   paymentOptions: PaymentOption[]
   corporateOption: CorporateCheckoutOption | null
 }
@@ -61,6 +65,7 @@ interface UseCheckoutOptions {
  */
 export function useCheckout({
   addresses: initialAddresses,
+  phone: savedPhone,
   paymentOptions,
   corporateOption,
 }: UseCheckoutOptions) {
@@ -69,9 +74,10 @@ export function useCheckout({
   const preferences = usePreferencesStore()
 
   const [hydrated, setHydrated] = useState(false)
-  const [store, setStore] = useState<CheckoutStore | null | 'loading'>(
-    'loading',
-  )
+  const [store, setStore] = useState<
+    CheckoutStore | null | 'loading' | 'failed'
+  >('loading')
+  const [storeAttempt, setStoreAttempt] = useState(0)
   const [addresses, setAddresses] = useState(initialAddresses)
   const [addressDialog, setAddressDialog] = useState(false)
   const [type, setType] = useState<DeliveryType>('delivery')
@@ -80,6 +86,9 @@ export function useCheckout({
       initialAddresses[0]?.id ??
       null,
   )
+  const [phone, setPhone] = useState(savedPhone)
+  /** They finished typing it or tried to go on: a wrong one can be marked. */
+  const [phoneChecked, setPhoneChecked] = useState(false)
   const [schedule, setSchedule] = useState<Schedule>('asap')
   const [scheduledAt, setScheduledAt] = useState(() => nextQuarterHour(45))
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(null)
@@ -87,6 +96,12 @@ export function useCheckout({
   const [notes, setNotes] = useState('')
   const [corporateReference, setCorporateReference] = useState('')
   const [step, setStep] = useState<Step>('entrega')
+  /** Where the order that now exists is about to open. */
+  const [placed, setPlaced] = useState<{
+    href: string
+    paying: boolean
+    earlier?: boolean
+  } | null>(null)
   const [pending, startTransition] = useTransition()
   const [perks, setPerks] = useState<CheckoutPerks>({
     loyalty: null,
@@ -128,30 +143,44 @@ export function useCheckout({
       return
     }
     let cancelled = false
-    getCheckoutStore(cart.storeId).then((result) => {
-      if (cancelled) return
-      setStore(result)
-      // Closed at this hour: the order can only be for later.
-      if (result?.isOpen && orderTimeIssue({ ...result, now: new Date() }))
-        setSchedule('scheduled')
-    })
+    getCheckoutStore(cart.storeId).then(
+      (result) => {
+        if (cancelled) return
+        setStore(result)
+        // Closed at this hour: the order can only be for later.
+        if (result?.isOpen && orderTimeIssue({ ...result, now: new Date() }))
+          setSchedule('scheduled')
+      },
+      () => {
+        if (!cancelled) setStore('failed')
+      },
+    )
     return () => {
       cancelled = true
     }
-  }, [hydrated, cart.storeId])
+  }, [hydrated, cart.storeId, storeAttempt])
+
+  function retryStore() {
+    setStore('loading')
+    setStoreAttempt((attempt) => attempt + 1)
+  }
 
   const selectedAddress =
     addresses.find((address) => address.id === addressId) ?? null
-  const resolvedStore = store === 'loading' ? null : store
+  const resolvedStore = store === 'loading' || store === 'failed' ? null : store
   const storeId = resolvedStore?.id ?? null
 
   // Stamp card and referral credits for this store, once it is known.
   useEffect(() => {
     if (!storeId) return
     let cancelled = false
-    getCheckoutPerks(storeId).then((result) => {
-      if (!cancelled) setPerks(result)
-    })
+    getCheckoutPerks(storeId).then(
+      (result) => {
+        if (!cancelled) setPerks(result)
+      },
+      // The order can go on without them.
+      () => {},
+    )
     return () => {
       cancelled = true
     }
@@ -245,7 +274,10 @@ export function useCheckout({
   function applyCoupon(code: string) {
     if (!storeId || code.trim() === '') return
     startCouponCheck(async () => {
-      const result = await checkCoupon(storeId, code)
+      const result = await checkCoupon(storeId, code).catch(() => ({
+        ok: false as const,
+        error: 'No pudimos revisar el cupón. Inténtalo de nuevo.',
+      }))
       if (!result.ok) {
         toast.error(result.error)
         return
@@ -271,11 +303,18 @@ export function useCheckout({
       })
     : null
 
+  const phoneCheck = colombianMobileSchema.safeParse(phone)
+  const phoneIssue =
+    type === 'delivery' && !phoneCheck.success
+      ? (phoneCheck.error.issues[0]?.message ?? null)
+      : null
+
   function validateStep(target: Step): string | null {
     if (target === 'pago' || target === 'resumen') {
       if (type === 'delivery' && !addressId)
         return 'Selecciona una dirección de entrega.'
       if (outOfRange) return 'La dirección está fuera de la zona de entrega.'
+      if (phoneIssue) return phoneIssue
       if (timeIssue) return timeIssue
     }
     if (target === 'resumen' && !paymentMethod)
@@ -286,6 +325,7 @@ export function useCheckout({
 
   function goTo(target: Step) {
     const error = validateStep(target)
+    setPhoneChecked(true)
     if (error) {
       toast.error(error)
       return
@@ -297,14 +337,16 @@ export function useCheckout({
   function submit() {
     if (!resolvedStore || !paymentMethod) return
     const error = validateStep('resumen')
+    setPhoneChecked(true)
     if (error) {
       toast.error(error)
       return
     }
-    const payload: CheckoutInput = {
+    const request: Omit<CheckoutInput, 'orderId'> = {
       storeId: resolvedStore.id,
       type,
       addressId: type === 'delivery' ? addressId : null,
+      phone: type === 'delivery' ? phone : '',
       schedule,
       scheduledAt:
         schedule === 'scheduled' ? new Date(scheduledAt).toISOString() : null,
@@ -321,19 +363,54 @@ export function useCheckout({
         notes: item.notes,
       })),
     }
+    const { orderId, changed, refused } = cart.claimOrderId(
+      JSON.stringify(request),
+    )
     startTransition(async () => {
-      const result = await placeOrder(payload)
+      const result = await placeOrder({ ...request, orderId }).catch(() => null)
+      if (!result) {
+        // It may have been placed: the cart keeps its id, so trying again
+        // finds that order instead of making another.
+        toast.error(ORDER_UNCONFIRMED)
+        return
+      }
       if (!result.ok) {
         toast.error(result.error)
-        if (result.field === 'addressId' || result.field === 'scheduledAt')
+        if (result.idSpent) cart.dropOrderId()
+        else if (!result.unconfirmed) refused()
+        if (
+          result.field === 'addressId' ||
+          result.field === 'phone' ||
+          result.field === 'scheduledAt'
+        )
           setStep('entrega')
         if (result.field === 'paymentMethod') setStep('pago')
         return
       }
+      const orderPath = `/orders/${result.orderId}`
+      if (result.repeated && (changed || result.idSpent)) {
+        cart.dropOrderId()
+        if (result.redirectUrl) {
+          setPlaced({ href: result.redirectUrl, paying: true, earlier: true })
+          return
+        }
+        toast.info(EARLIER_ORDER_FOUND, { duration: 12_000 })
+        setPlaced({ href: orderPath, paying: false })
+        router.push(orderPath)
+        return
+      }
       preferences.setPaymentMethod(paymentMethod)
       preferences.setTipPercent(tipPercent)
+      setPlaced({
+        href: result.redirectUrl ?? orderPath,
+        paying: result.redirectUrl !== undefined,
+      })
       cart.clear()
-      toast.success('¡Pedido enviado! El restaurante lo confirmará en breve.')
+      toast.success(
+        result.repeated
+          ? 'Este pedido ya estaba registrado, así que no creamos otro. Revisa el detalle.'
+          : '¡Pedido enviado! El restaurante lo confirmará en breve.',
+      )
       if (result.redirectUrl) {
         // Gateway checkout page: a full navigation, not a client route.
         window.location.assign(result.redirectUrl)
@@ -341,7 +418,7 @@ export function useCheckout({
       }
       // The tracking page plays the confirmation; this is the handoff.
       markOrderJustPlaced(result.orderId)
-      router.push(`/orders/${result.orderId}`)
+      router.push(orderPath)
     })
   }
 
@@ -360,6 +437,10 @@ export function useCheckout({
     // lifecycle
     ready: hydrated && store !== 'loading',
     store: resolvedStore,
+    storeFailed: store === 'failed',
+    placed,
+    forgetPlaced: () => setPlaced(null),
+    retryStore,
     cart,
     pending,
     // step machine
@@ -374,6 +455,10 @@ export function useCheckout({
     addressDialog,
     setAddressDialog,
     addAddress,
+    phone,
+    setPhone,
+    phoneError: phoneChecked ? phoneIssue : null,
+    checkPhone: () => setPhoneChecked(true),
     schedule,
     setSchedule,
     scheduledAt,

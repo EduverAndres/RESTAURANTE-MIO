@@ -57,6 +57,8 @@ const ROUTE_HANDLERS: Record<string, string> = {
   '/api/cron/weekly-close':
     'Bearer CRON_SECRET (32+ characters), compared in constant time; returns counts only',
   '/api/health': 'public liveness probe; returns no data',
+  '/api/pending-orders/[storeId]':
+    'signed-in user who owns the store; 401 or 403 otherwise, answers no other store; POST goes through updateOrderStatus, which checks the same',
   '/api/webhooks/wompi': 'Wompi event signature (checksum) verified',
   '/api/webhooks/mercadopago': 'Mercado Pago x-signature verified',
   '/auth/callback': 'one-time token_hash / PKCE code verified by Supabase',

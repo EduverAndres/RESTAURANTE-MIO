@@ -43,6 +43,7 @@ async function checkout() {
   const { result } = renderHook(() =>
     useCheckout({
       addresses: [],
+      phone: '',
       paymentOptions: [cash],
       corporateOption: null,
     }),

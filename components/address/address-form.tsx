@@ -4,6 +4,7 @@ import { LoaderCircleIcon, LocateFixedIcon, SearchIcon } from 'lucide-react'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { saveAddress } from '@/app/(protected)/account/address-actions'
+import { FieldError } from '@/components/forms/field-error'
 import { GeolocationNotice } from '@/components/map/geolocation-notice'
 import { LocationMapLazy } from '@/components/map/location-map-lazy'
 import { Button } from '@/components/ui/button'
@@ -50,6 +51,10 @@ export function AddressFormDialog({
   const [line2, setLine2] = useState('')
   const [isDefault, setIsDefault] = useState(false)
   const [pin, setPin] = useState<LatLng>(DEFAULT_MAP_CENTER)
+  // The map opens on a guess; an order must never travel to it by accident.
+  const [pinConfirmed, setPinConfirmed] = useState(false)
+  const [pinMissing, setPinMissing] = useState(false)
+  const pinSwitchRef = useRef<HTMLButtonElement>(null)
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<GeocodeResult[]>([])
   const [gpsFailure, setGpsFailure] = useState<GeolocationFailure | null>(null)
@@ -69,11 +74,13 @@ export function AddressFormDialog({
     setLine1(address?.line1 ?? '')
     setLine2(address?.line2 ?? '')
     setIsDefault(address?.is_default ?? false)
-    setPin(
+    const saved =
       address && address.lat !== null && address.lng !== null
         ? { lat: Number(address.lat), lng: Number(address.lng) }
-        : (location ?? DEFAULT_MAP_CENTER),
-    )
+        : null
+    setPin(saved ?? location ?? DEFAULT_MAP_CENTER)
+    setPinConfirmed(saved !== null)
+    setPinMissing(false)
     setQuery('')
     setResults([])
   }, [open, address, location])
@@ -101,12 +108,18 @@ export function AddressFormDialog({
 
   async function movePin(point: LatLng) {
     setPin(point)
+    setPinConfirmed(true)
     const place = await reverseGeocode(point).catch(() => null)
     if (place && !line1) setLine1(place.line1)
   }
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
+    if (!pinConfirmed) {
+      setPinMissing(true)
+      pinSwitchRef.current?.focus()
+      return
+    }
     startTransition(async () => {
       const result = await saveAddress(
         {
@@ -185,6 +198,7 @@ export function AddressFormDialog({
                           aria-selected={false}
                           onClick={() => {
                             setPin({ lat: result.lat, lng: result.lng })
+                            setPinConfirmed(true)
                             setLine1(result.line1)
                             setResults([])
                             setQuery('')
@@ -256,6 +270,31 @@ export function AddressFormDialog({
             )}
 
             {gpsNotice ? <GeolocationNotice reason={gpsNotice} /> : null}
+
+            {/* Turns itself on when the person sets the point. */}
+            <div className="rounded-control bg-muted/60 space-y-1 px-3 py-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <Label htmlFor="address-pin-confirmed" className="text-sm">
+                  El punto del mapa es donde recibo
+                </Label>
+                <Switch
+                  ref={pinSwitchRef}
+                  id="address-pin-confirmed"
+                  checked={pinConfirmed}
+                  onCheckedChange={setPinConfirmed}
+                  aria-invalid={pinMissing && !pinConfirmed}
+                  aria-describedby="address-pin-error"
+                />
+              </div>
+              <FieldError
+                id="address-pin-error"
+                message={
+                  pinMissing && !pinConfirmed
+                    ? 'Busca tu dirección, usa tu ubicación o toca el mapa. Si el punto ya está bien, confírmalo aquí.'
+                    : undefined
+                }
+              />
+            </div>
 
             <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
               <div className="space-y-1.5">

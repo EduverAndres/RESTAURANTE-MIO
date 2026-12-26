@@ -11,22 +11,14 @@ import {
   UserRoundIcon,
 } from 'lucide-react'
 import { useState, type KeyboardEvent } from 'react'
+import { CancelOrderDialogContent } from '@/components/dashboard/orders/cancel-order-dialog'
 import {
   CorporateBadge,
   CorporateBillingDialog,
 } from '@/components/dashboard/orders/corporate-billing-dialog'
 import { OrderActions } from '@/components/dashboard/orders/order-actions'
 import { OrderCardMenu } from '@/components/dashboard/orders/order-card-menu'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+import { AlertDialog } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import {
   KANBAN_SHORTCUTS,
@@ -46,16 +38,13 @@ import {
   type BoardOrder,
   type DeliveryStageInfo,
 } from '@/lib/orders/kanban'
+import { orderTypeLine } from '@/lib/orders/new-order-alert'
 import {
   boardClockStart,
   scheduledLabel,
   scheduledTime,
 } from '@/lib/orders/schedule'
-import {
-  ORDER_TYPE_LABELS,
-  nextMerchantActions,
-  type MerchantAction,
-} from '@/lib/orders/status'
+import { nextMerchantActions, type MerchantAction } from '@/lib/orders/status'
 import { paymentSettled } from '@/lib/orders/transitions'
 import { normalizePhone } from '@/lib/orders/whatsapp'
 import { cn } from '@/lib/utils'
@@ -188,10 +177,7 @@ export function OrderCard({
           </p>
           <div className="flex flex-wrap items-center gap-1">
             <Badge variant="outline" className="rounded-pill text-xs">
-              {ORDER_TYPE_LABELS[order.type]}
-              {order.type === 'table' && order.table_number
-                ? ` ${order.table_number}`
-                : ''}
+              {orderTypeLine(order)}
             </Badge>
             {tone === 'fresh' ? null : (
               <Badge
@@ -346,32 +332,14 @@ export function OrderCard({
           if (!open) setConfirming(null)
         }}
       >
-        <AlertDialogContent className="rounded-card">
-          <AlertDialogHeader>
-            <AlertDialogTitle className="font-display text-xl">
-              {order.status === 'pending' ? 'Rechazar' : 'Cancelar'} el pedido #
-              {order.short_code}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              El cliente recibirá la notificación al instante y no podrás
-              deshacerlo.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel className="rounded-pill">
-              Volver
-            </AlertDialogCancel>
-            <AlertDialogAction
-              className="rounded-pill bg-destructive hover:bg-destructive/90 text-white"
-              onClick={() => {
-                if (confirming) onTransition(order.id, confirming.to)
-                setConfirming(null)
-              }}
-            >
-              Sí, {order.status === 'pending' ? 'rechazar' : 'cancelar'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
+        <CancelOrderDialogContent
+          shortCode={order.short_code}
+          rejecting={order.status === 'pending'}
+          onConfirm={() => {
+            if (confirming) onTransition(order.id, confirming.to)
+            setConfirming(null)
+          }}
+        />
       </AlertDialog>
     </article>
   )

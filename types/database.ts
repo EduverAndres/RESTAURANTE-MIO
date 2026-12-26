@@ -1340,6 +1340,7 @@ export type Database = {
           picked_up_at: string | null
           platform_discount: number
           platform_fee: number
+          platform_fee_pct: number
           preparing_at: string | null
           ready_at: string | null
           short_code: string
@@ -1380,6 +1381,7 @@ export type Database = {
           picked_up_at?: string | null
           platform_discount?: number
           platform_fee?: number
+          platform_fee_pct?: number
           preparing_at?: string | null
           ready_at?: string | null
           short_code?: string
@@ -1420,6 +1422,7 @@ export type Database = {
           picked_up_at?: string | null
           platform_discount?: number
           platform_fee?: number
+          platform_fee_pct?: number
           preparing_at?: string | null
           ready_at?: string | null
           short_code?: string

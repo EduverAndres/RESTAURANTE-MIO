@@ -1,8 +1,7 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { reconcileMercadoPagoPayment } from '@/lib/payments/mercadopago/reconcile'
 import type { PaymentResult } from '@/lib/payments/types'
-import type { Database } from '@/types/database'
+import { FakePaymentsDb, ORDER_ID, orderRow } from './helpers/fake-payments-db'
 
 const state = vi.hoisted(() => ({
   admin: null as unknown,
@@ -33,54 +32,16 @@ vi.mock('@/lib/supabase/admin', () => ({
 vi.mock('@/lib/push/send', () => ({
   sendPushToStoreOwner: state.sendPushToStoreOwner,
 }))
+vi.mock('@/lib/notifications/send', () => ({ notify: vi.fn() }))
 
-const ORDER_ID = '11111111-1111-4111-8111-111111111111'
-const STORE_ID = '22222222-2222-4222-8222-222222222222'
 const PAYMENT_ID = '1234567890'
 
-function fakeAdmin(order: Record<string, unknown> | null) {
-  const updates: Record<string, unknown>[] = []
-  state.admin = {
-    from(table: string) {
-      if (table !== 'orders') throw new Error(`unexpected table ${table}`)
-      return {
-        select: () => {
-          const chain = {
-            eq: () => chain,
-            maybeSingle: async () => ({ data: order, error: null }),
-          }
-          return chain
-        },
-        update: (payload: Record<string, unknown>) => {
-          const chain = {
-            eq: (column: string) => {
-              if (column === 'id') updates.push(payload)
-              return chain
-            },
-            select: async () => ({ data: [{ id: 'order' }], error: null }),
-            then: (resolve: (value: { error: unknown }) => unknown) =>
-              resolve({ error: null }),
-          }
-          return chain
-        },
-      }
-    },
-  } as unknown as SupabaseClient<Database>
-  return updates
-}
-
-function mpOrder(overrides: Record<string, unknown> = {}) {
-  return {
-    id: ORDER_ID,
-    status: 'pending',
-    payment_status: 'pending',
-    payment_method: 'mercadopago',
-    total: 49000,
-    store_id: STORE_ID,
-    short_code: 'A1B2',
-    stores: { name: 'La Parrilla' },
-    ...overrides,
-  }
+function setup(overrides: Record<string, unknown> = {}) {
+  const db = new FakePaymentsDb(
+    orderRow({ payment_method: 'mercadopago', ...overrides }),
+  )
+  state.admin = db.client
+  return db.orderWrites
 }
 
 function payment(overrides: Partial<PaymentResult> = {}): PaymentResult {
@@ -102,7 +63,7 @@ afterEach(() => {
 // never arrived, the customer came back to an order stuck on "pendiente".
 describe('reconcileMercadoPagoPayment', () => {
   it('does not mark paid a payment for another amount', async () => {
-    const updates = fakeAdmin(mpOrder())
+    const updates = setup()
     const result = await reconcileMercadoPagoPayment(ORDER_ID, PAYMENT_ID, {
       verifyPayment: async () => payment({ amountCents: 100000 }),
     })
@@ -111,7 +72,7 @@ describe('reconcileMercadoPagoPayment', () => {
   })
 
   it('does not mark paid when the gateway reports no amount', async () => {
-    const updates = fakeAdmin(mpOrder())
+    const updates = setup()
     const result = await reconcileMercadoPagoPayment(ORDER_ID, PAYMENT_ID, {
       verifyPayment: async () => payment({ amountCents: undefined }),
     })
@@ -120,7 +81,7 @@ describe('reconcileMercadoPagoPayment', () => {
   })
 
   it('marks the order paid from the payment the customer came back with', async () => {
-    const updates = fakeAdmin(mpOrder())
+    const updates = setup()
     const verifyPayment = vi.fn(async () => payment())
 
     expect(
@@ -130,14 +91,13 @@ describe('reconcileMercadoPagoPayment', () => {
     ).toEqual({ paymentStatus: 'paid' })
     expect(verifyPayment).toHaveBeenCalledWith(PAYMENT_ID)
     expect(updates).toEqual([
-      { payment_status: 'paid' },
-      { payment_ref: PAYMENT_ID },
+      { payment_status: 'paid', payment_ref: PAYMENT_ID },
     ])
   })
 
   it("ignores a payment for another order's short code", async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    const updates = fakeAdmin(mpOrder())
+    const updates = setup()
     const result = await reconcileMercadoPagoPayment(ORDER_ID, PAYMENT_ID, {
       verifyPayment: async () => payment({ reference: 'ZZZZ' }),
     })
@@ -146,7 +106,7 @@ describe('reconcileMercadoPagoPayment', () => {
   })
 
   it('writes nothing while the payment is still pending', async () => {
-    const updates = fakeAdmin(mpOrder())
+    const updates = setup()
     expect(
       await reconcileMercadoPagoPayment(ORDER_ID, PAYMENT_ID, {
         verifyPayment: async () => payment({ status: 'pending' }),
@@ -156,7 +116,7 @@ describe('reconcileMercadoPagoPayment', () => {
   })
 
   it('cancels a pending order whose payment was rejected', async () => {
-    const updates = fakeAdmin(mpOrder())
+    const updates = setup()
     await reconcileMercadoPagoPayment(ORDER_ID, PAYMENT_ID, {
       verifyPayment: async () => payment({ status: 'failed' }),
     })
@@ -167,7 +127,7 @@ describe('reconcileMercadoPagoPayment', () => {
   })
 
   it('reopens an auto-cancelled order paid late and tells the merchant', async () => {
-    fakeAdmin(mpOrder({ status: 'cancelled' }))
+    setup({ status: 'cancelled', payment_status: 'failed' })
     await reconcileMercadoPagoPayment(ORDER_ID, PAYMENT_ID, {
       verifyPayment: async () => payment(),
     })
@@ -177,14 +137,14 @@ describe('reconcileMercadoPagoPayment', () => {
   it('does nothing for another payment method, a bad id or without Mercado Pago', async () => {
     const verifyPayment = vi.fn(async () => payment())
 
-    fakeAdmin(mpOrder({ payment_method: 'wompi' }))
+    setup({ payment_method: 'wompi' })
     expect(
       await reconcileMercadoPagoPayment(ORDER_ID, PAYMENT_ID, {
         verifyPayment,
       }),
     ).toBeNull()
 
-    fakeAdmin(mpOrder())
+    setup()
     expect(
       await reconcileMercadoPagoPayment(ORDER_ID, 'abc', { verifyPayment }),
     ).toBeNull()

@@ -12,6 +12,17 @@ export const phoneSchema = z
     message: 'Ingresa un número de teléfono válido, por ejemplo +573001234567.',
   })
 
+/** A Colombian mobile, normalised to the ten digits a courier dials. */
+export const colombianMobileSchema = z
+  .string()
+  .transform((value) =>
+    value.replace(/[\s-]/g, '').replace(/^\+?57(?=3\d{9}$)/, ''),
+  )
+  .refine((value) => /^3\d{9}$/.test(value), {
+    message:
+      'Ingresa un celular colombiano de 10 dígitos, por ejemplo 300 123 4567.',
+  })
+
 export const emailSchema = z
   .string()
   .trim()

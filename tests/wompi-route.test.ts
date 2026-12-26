@@ -19,9 +19,9 @@ vi.mock('@/lib/env.server', () => ({
   wompiConfigured: () =>
     Boolean(
       state.env.WOMPI_PUBLIC_KEY &&
-        state.env.WOMPI_PRIVATE_KEY &&
-        state.env.WOMPI_EVENTS_SECRET &&
-        state.env.WOMPI_INTEGRITY_SECRET,
+      state.env.WOMPI_PRIVATE_KEY &&
+      state.env.WOMPI_EVENTS_SECRET &&
+      state.env.WOMPI_INTEGRITY_SECRET,
     ),
 }))
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({}) }))
@@ -60,7 +60,10 @@ function signedEvent(secret: string): WompiEvent {
 
 function post(body: string): Promise<Response> {
   return POST(
-    new Request('http://localhost/api/webhooks/wompi', { method: 'POST', body }),
+    new Request('http://localhost/api/webhooks/wompi', {
+      method: 'POST',
+      body,
+    }),
   )
 }
 
@@ -68,6 +71,7 @@ afterEach(() => {
   vi.restoreAllMocks()
   handle.mockReset()
   state.env.WOMPI_EVENTS_SECRET = SECRET
+  state.env.WOMPI_PUBLIC_KEY = 'pub_test_key'
 })
 
 describe('POST /api/webhooks/wompi', () => {
@@ -92,10 +96,30 @@ describe('POST /api/webhooks/wompi', () => {
     expect(handle).not.toHaveBeenCalled()
   })
 
+  // Case 6: sandbox money never pays a real order, nor the reverse. The
+  // answer is a bad checksum's, so it says nothing about why.
+  it.each([
+    ['pub_prod_key', 'test', 401],
+    ['pub_test_key', 'prod', 401],
+    ['pub_test_key', undefined, 401],
+    ['pub_prod_key', 'prod', 200],
+  ])('with %s answers a "%s" event %i', async (key, environment, status) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    handle.mockResolvedValue({ outcome: 'applied', reopened: false })
+    state.env.WOMPI_PUBLIC_KEY = key
+    const event = { ...signedEvent(SECRET), environment }
+    const response = await post(JSON.stringify(event))
+    expect(response.status).toBe(status)
+    expect(handle).toHaveBeenCalledTimes(status === 200 ? 1 : 0)
+    if (status === 401)
+      await expect(response.json()).resolves.toEqual({
+        error: 'Invalid checksum',
+      })
+  })
+
   it('responds 200 once a valid event is applied', async () => {
     handle.mockResolvedValue({
       outcome: 'applied',
-      paymentStatus: 'paid',
       reopened: false,
     })
     const response = await post(JSON.stringify(signedEvent(SECRET)))
@@ -104,15 +128,19 @@ describe('POST /api/webhooks/wompi', () => {
     expect(handle).toHaveBeenCalledTimes(1)
   })
 
-  it.each(['order_not_found', 'amount_mismatch', 'duplicate', 'ignored'] as const)(
-    'responds 200 on %s so Wompi stops retrying',
-    async (outcome) => {
-      vi.spyOn(console, 'error').mockImplementation(() => {})
-      handle.mockResolvedValue({ outcome })
-      const response = await post(JSON.stringify(signedEvent(SECRET)))
-      expect(response.status).toBe(200)
-    },
-  )
+  it.each([
+    'order_not_found',
+    'amount_mismatch',
+    'refund_due',
+    'extra_charge',
+    'duplicate',
+    'ignored',
+  ] as const)('responds 200 on %s so Wompi stops retrying', async (outcome) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    handle.mockResolvedValue({ outcome })
+    const response = await post(JSON.stringify(signedEvent(SECRET)))
+    expect(response.status).toBe(200)
+  })
 
   it('responds 500 when the event could not be stored so Wompi retries', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})

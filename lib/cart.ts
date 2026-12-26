@@ -58,6 +58,14 @@ export interface CartState {
   storeSlug: string | null
   table: CartTable | null
   items: CartItem[]
+  /**
+   * Id the order of this cart is sent with, from the first attempt on. It
+   * outlives edits to the cart: after a lost answer the order may exist, and
+   * another id would order twice.
+   */
+  orderId?: string
+  /** What that id was sent with; empty once it was sent with two things. */
+  sentRequest?: string
 }
 
 export interface CartStoreRef {
@@ -74,6 +82,31 @@ export const EMPTY_CART: CartState = {
   storeSlug: null,
   table: null,
   items: [],
+  // Present, so spreading an empty cart over a used one clears it.
+  orderId: undefined,
+  sentRequest: undefined,
+}
+
+/** The answer got lost: the order may exist, and the cart keeps its id. */
+export const ORDER_UNCONFIRMED =
+  'No pudimos confirmar si tu pedido quedó registrado. Revisa tu conexión y vuelve a confirmar: no se creará dos veces.'
+
+/** An earlier attempt had gone through, maybe with something else in it. */
+export const EARLIER_ORDER_FOUND =
+  'Ya había un pedido de un intento anterior y es este: revisa qué trae. Tu carrito sigue guardado; si lo confirmas, será otro pedido.'
+
+/**
+ * A random v4 UUID. `crypto.randomUUID` does not exist over plain http, which
+ * is how the site is opened from a phone on the local network.
+ */
+export function newOrderId(
+  bytes: Uint8Array = crypto.getRandomValues(new Uint8Array(16)),
+): string {
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0'))
+    .join('')
+    .replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-')
 }
 
 function sortedOptions(options: OrderItemOption[]): OrderItemOption[] {
@@ -109,7 +142,13 @@ export function addItem(
   // A table given by the caller wins; otherwise the context survives adds
   // from the same store and is dropped when the cart switches store.
   const table = store.table ?? (sameStore ? state.table : null)
-  return { storeId: store.storeId, storeSlug: store.storeSlug, table, items }
+  return {
+    ...base,
+    storeId: store.storeId,
+    storeSlug: store.storeSlug,
+    table,
+    items,
+  }
 }
 
 /**
@@ -124,10 +163,10 @@ export function setTableContext(
 ): CartState {
   if (state.storeId === store.storeId) return { ...state, table }
   return {
+    ...EMPTY_CART,
     storeId: store.storeId,
     storeSlug: store.storeSlug,
     table,
-    items: [],
   }
 }
 

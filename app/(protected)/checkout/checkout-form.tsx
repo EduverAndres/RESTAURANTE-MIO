@@ -8,6 +8,7 @@ import { PaymentStep } from './payment-step'
 import { STEPS, type Step } from './steps'
 import { useCheckout } from './use-checkout'
 import { AddressFormDialog } from '@/components/address/address-form'
+import { OrderSending } from '@/components/orders/order-sending'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -17,6 +18,7 @@ import type { Address } from '@/types/app'
 
 interface CheckoutFormProps {
   addresses: Address[]
+  phone: string
   paymentOptions: PaymentOption[]
   /** "Cuenta de empresa", when the customer belongs to a company. */
   corporateOption: CorporateCheckoutOption | null
@@ -33,10 +35,22 @@ interface CheckoutFormProps {
  */
 export function CheckoutForm({
   addresses,
+  phone,
   paymentOptions,
   corporateOption,
 }: CheckoutFormProps) {
-  const checkout = useCheckout({ addresses, paymentOptions, corporateOption })
+  const checkout = useCheckout({
+    addresses,
+    phone,
+    paymentOptions,
+    corporateOption,
+  })
+
+  if (checkout.placed) {
+    return (
+      <OrderSending {...checkout.placed} onReturn={checkout.forgetPlaced} />
+    )
+  }
 
   if (!checkout.ready) {
     return (
@@ -47,12 +61,40 @@ export function CheckoutForm({
     )
   }
 
-  if (checkout.cart.items.length === 0 || !checkout.store) {
+  if (checkout.cart.items.length === 0) {
     return (
       <EmptyState
         illustration="bag"
         title="Tu carrito está vacío"
         description="Agrega productos de un restaurante para continuar con el pago."
+        action={
+          <Button asChild className="rounded-pill">
+            <Link href="/#restaurantes">Explorar restaurantes</Link>
+          </Button>
+        }
+      />
+    )
+  }
+
+  if (checkout.storeFailed) {
+    return (
+      <EmptyState
+        title="No pudimos cargar tu pedido"
+        description="Tus productos siguen en el carrito. Revisa tu conexión e inténtalo de nuevo."
+        action={
+          <Button className="rounded-pill" onClick={checkout.retryStore}>
+            Reintentar
+          </Button>
+        }
+      />
+    )
+  }
+
+  if (!checkout.store) {
+    return (
+      <EmptyState
+        title="Este restaurante ya no está disponible"
+        description="No está recibiendo pedidos en este momento."
         action={
           <Button asChild className="rounded-pill">
             <Link href="/#restaurantes">Explorar restaurantes</Link>

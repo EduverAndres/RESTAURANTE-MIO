@@ -10,11 +10,15 @@
 //
 // Pure: no React, no Supabase, safe on client and server.
 import type { StatusTone } from '@/lib/orders/status'
-import type { PaymentStatus } from '@/types/app'
+import type { OrderStatus, PaymentStatus } from '@/types/app'
 
 export type UnappliedEventReason =
   /** The gateway approved the charge and the order is not paid. Costs money. */
   | 'approved_not_paid'
+  /** Paid, but the order is cancelled: the customer is owed their money. */
+  | 'refund_due'
+  /** Another charge already paid (or was refunded on) this order. */
+  | 'charged_twice'
   /** The charged amount and the order total disagree. Never auto-apply. */
   | 'amount_mismatch'
   /** The reference pointed at no order, or the order was deleted. */
@@ -30,6 +34,8 @@ export type UnappliedEventReason =
  */
 export const UNAPPLIED_EVENT_REASONS: readonly UnappliedEventReason[] = [
   'approved_not_paid',
+  'refund_due',
+  'charged_twice',
   'amount_mismatch',
   'unknown_order',
   'declined_still_open',
@@ -38,12 +44,17 @@ export const UNAPPLIED_EVENT_REASONS: readonly UnappliedEventReason[] = [
 
 /** The order an event resolved to, or `null` when it resolved to none. */
 export interface UnappliedEventOrder {
+  status: OrderStatus
   payment_status: PaymentStatus
+  /** The transaction that paid the order, once one did. */
+  payment_ref: string | null
   /** In the same units as `orders.total` (pesos), not cents. */
   total: number
 }
 
 export interface UnappliedEventInput {
+  /** The gateway's transaction id. */
+  event_id: string
   /** Raw provider status (`APPROVED`, `DECLINED`, `ERROR`, `VOIDED`, ...). */
   gateway_status: string
   /** Provider amount in cents, or `null` when the event carried none. */
@@ -92,12 +103,31 @@ export const UNAPPLIED_EVENT_RULES: readonly UnappliedEventRule[] = [
       input.amount_in_cents !== totalInCents(input.order),
   },
   {
-    reason: 'approved_not_paid',
-    sql: "e.status = 'APPROVED' and o.payment_status <> 'paid'",
+    reason: 'charged_twice',
+    sql: "e.status = 'APPROVED' and o.payment_status in ('paid', 'refunded')\n      and e.event_id is distinct from o.payment_ref\n      and coalesce(o.payment_ref, '') not like 'ord_%'",
     matches: (input) =>
       input.gateway_status === 'APPROVED' &&
       input.order !== null &&
-      input.order.payment_status !== 'paid',
+      ['paid', 'refunded'].includes(input.order.payment_status) &&
+      input.event_id !== input.order.payment_ref &&
+      !input.order.payment_ref?.startsWith('ord_'), // paid before ids were kept
+  },
+  {
+    reason: 'refund_due',
+    sql: "e.status = 'APPROVED' and o.payment_status = 'paid'\n      and o.status = 'cancelled'",
+    matches: (input) =>
+      input.gateway_status === 'APPROVED' &&
+      input.order !== null &&
+      input.order.payment_status === 'paid' &&
+      input.order.status === 'cancelled',
+  },
+  {
+    reason: 'approved_not_paid',
+    sql: "e.status = 'APPROVED' and o.payment_status in ('pending', 'failed')",
+    matches: (input) =>
+      input.gateway_status === 'APPROVED' &&
+      input.order !== null &&
+      ['pending', 'failed'].includes(input.order.payment_status),
   },
   {
     reason: 'declined_still_open',
@@ -149,6 +179,8 @@ export const UNAPPLIED_EVENT_REASON_LABELS: Record<
   string
 > = {
   approved_not_paid: 'Cobrado y sin aplicar',
+  refund_due: 'Por devolver',
+  charged_twice: 'Cobrado dos veces',
   amount_mismatch: 'Monto distinto',
   unknown_order: 'Pedido desconocido',
   declined_still_open: 'Rechazado y abierto',
@@ -162,6 +194,10 @@ export const UNAPPLIED_EVENT_REASON_HINTS: Record<
 > = {
   approved_not_paid:
     'La pasarela aprobó el cobro y el pedido no quedó pagado. Concilia contra la pasarela.',
+  refund_due:
+    'El cliente pagó y el pedido está cancelado. Devuélvele el dinero en la pasarela y registra el reembolso.',
+  charged_twice:
+    'El pedido ya tenía otro cobro. Devuelve este en la pasarela. No registres el reembolso del pedido: el otro cobro sigue como está.',
   amount_mismatch:
     'El monto cobrado y el total del pedido no coinciden. No lo apliques automáticamente.',
   unknown_order:
@@ -178,6 +214,8 @@ export const UNAPPLIED_EVENT_REASON_TONES: Record<
   StatusTone
 > = {
   approved_not_paid: 'destructive',
+  refund_due: 'destructive',
+  charged_twice: 'destructive',
   amount_mismatch: 'destructive',
   unknown_order: 'warning',
   declined_still_open: 'info',
@@ -192,6 +230,8 @@ export const UNAPPLIED_EVENT_REASON_TONES: Record<
  */
 export const ACTIONABLE_UNAPPLIED_REASONS: readonly UnappliedEventReason[] = [
   'approved_not_paid',
+  'refund_due',
+  'charged_twice',
   'amount_mismatch',
   'unknown_order',
 ]

@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: 'Pagar' }
 export const dynamic = 'force-dynamic'
 
 export default async function CheckoutPage() {
-  const { user } = await requireUser('/checkout')
+  const { user, profile } = await requireUser('/checkout')
   const supabase = await createClient()
   const [{ data: addresses }, corporateOption] = await Promise.all([
     supabase
@@ -32,6 +32,7 @@ export default async function CheckoutPage() {
       </header>
       <CheckoutForm
         addresses={addresses ?? []}
+        phone={profile?.phone ?? ''}
         paymentOptions={listPaymentOptions()}
         corporateOption={corporateOption}
       />

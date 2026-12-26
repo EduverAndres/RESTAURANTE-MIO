@@ -1,5 +1,6 @@
 'use server'
 
+import type { User } from '@supabase/supabase-js'
 import { after } from 'next/server'
 import {
   fetchMyCorporateBudget,
@@ -25,13 +26,20 @@ import {
   type LoyaltyCard,
 } from '@/lib/orders/discounts-server'
 import type { CouponRule, CouponUsage } from '@/lib/discounts'
-import { getPaymentProvider } from '@/lib/payments'
+import { logger } from '@/lib/log/logger'
+import { getPaymentProvider, type CreatePaymentInput } from '@/lib/payments'
 import { orderEta } from '@/lib/orders/schedule'
+import {
+  answerForSentOrder,
+  releaseCredit,
+  type OrderAttemptResult,
+} from '@/lib/orders/sent-order'
 import { paymentSettled } from '@/lib/orders/transitions'
 import { newOrderMessage } from '@/lib/push/messages'
 import { sendPushToStoreOwner } from '@/lib/push/send'
 import {
   COUPON_CHECK_POLICY,
+  ORDER_CREATE_POLICY,
   rateLimitIdentifier,
 } from '@/lib/rate-limit/policy'
 import {
@@ -42,6 +50,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { absoluteUrl } from '@/lib/site-url'
 import { orderTimeIssue } from '@/lib/store/hours'
+import { colombianMobileSchema } from '@/lib/validations/auth'
 import { checkoutSchema, type CheckoutInput } from '@/lib/validations/checkout'
 import type { PaymentMethod } from '@/types/app'
 import type { Json } from '@/types/database'
@@ -61,11 +70,12 @@ export interface CheckoutStore {
   whatsappPhone: string | null
 }
 
+/** Null when the store is not selling; throws when it could not be read. */
 export async function getCheckoutStore(
   storeId: string,
 ): Promise<CheckoutStore | null> {
   const supabase = await createClient()
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('stores')
     .select(
       'id, slug, name, is_open, schedule, min_order, delivery_fee, delivery_radius_km, prep_time_min, lat, lng, whatsapp_phone',
@@ -73,6 +83,8 @@ export async function getCheckoutStore(
     .eq('id', storeId)
     .eq('status', 'active')
     .maybeSingle()
+  if (error)
+    throw new Error('Failed to load the checkout store', { cause: error })
   if (!data) return null
   return {
     id: data.id,
@@ -179,9 +191,27 @@ export async function checkCoupon(
   }
 }
 
-export type PlaceOrderResult =
-  | { ok: true; orderId: string; redirectUrl?: string }
-  | { ok: false; error: string; field?: string }
+const TRY_AGAIN =
+  'No pudimos procesar el pedido en este momento. Inténtalo de nuevo.'
+
+function paymentInput(
+  order: { id: string; short_code: string },
+  amount: number,
+  user: User,
+): CreatePaymentInput {
+  return {
+    orderId: order.id,
+    shortCode: order.short_code,
+    amount,
+    currency: 'COP',
+    customer: {
+      id: user.id,
+      email: user.email ?? null,
+      name: user.user_metadata?.full_name ?? null,
+    },
+    returnUrl: absoluteUrl(`/orders/${order.id}`),
+  }
+}
 
 /**
  * Creates an order from the client's cart. Prices, fees and availability are
@@ -189,7 +219,7 @@ export type PlaceOrderResult =
  */
 export async function placeOrder(
   input: CheckoutInput,
-): Promise<PlaceOrderResult> {
+): Promise<OrderAttemptResult> {
   const parsed = checkoutSchema.safeParse(input)
   if (!parsed.success) {
     const issue = parsed.error.issues[0]
@@ -208,11 +238,7 @@ export async function placeOrder(
     admin = createAdminClient()
   } catch (error) {
     console.error('Admin client unavailable for checkout', error)
-    return {
-      ok: false,
-      error:
-        'No pudimos procesar el pedido en este momento. Inténtalo de nuevo.',
-    }
+    return { ok: false, error: TRY_AGAIN }
   }
 
   const supabase = await createClient()
@@ -221,6 +247,18 @@ export async function placeOrder(
   } = await supabase.auth.getUser()
   if (!user)
     return { ok: false, error: 'Tu sesión expiró. Inicia sesión de nuevo.' }
+
+  // First of all: a store that closed since, or a dish that ran out, does not
+  // undo an order that is already placed.
+  const answerIfSent = () =>
+    answerForSentOrder(
+      admin,
+      values.orderId,
+      { customerId: user.id },
+      (sentOrder, amount) => paymentInput(sentOrder, amount, user),
+    )
+  const sent = await answerIfSent()
+  if (sent) return sent
 
   // A company account pays only for an active member of a company: read
   // their membership with their own session before anything is priced.
@@ -358,6 +396,38 @@ export async function placeOrder(
   })
   const estimatedAt = orderEta({ scheduledAt, etaMinutes, now })
 
+  const limit = await enforceRateLimit(postgresRateLimitStore(admin), [
+    {
+      policy: ORDER_CREATE_POLICY,
+      identifier: rateLimitIdentifier('user', user.id),
+    },
+  ])
+  if (!limit.allowed) {
+    logger.warn('order.rate_limited', { userId: user.id })
+    const minutes = Math.ceil(limit.retryAfterSeconds / 60)
+    return {
+      ok: false,
+      error: `Hiciste muchos pedidos en poco tiempo. Vuelve a intentarlo en ${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}.`,
+    }
+  }
+
+  // The restaurant and the courier read the customer's phone from the
+  // profile, so that is where it has to be before the order exists.
+  if (values.type === 'delivery') {
+    const { error } = await supabase
+      .from('profiles')
+      .update({ phone: colombianMobileSchema.parse(values.phone) })
+      .eq('id', user.id)
+    if (error) {
+      console.error('Failed to save the delivery phone', error)
+      return {
+        ok: false,
+        error: 'No pudimos guardar tu celular. Inténtalo de nuevo.',
+        field: 'phone',
+      }
+    }
+  }
+
   // Written with the service role: everything below was decided on this
   // server (the caller, the address, the prices). The API no longer lets a
   // session insert orders or items itself (20261119000100_lock_order_writes),
@@ -365,6 +435,7 @@ export async function placeOrder(
   const { data: order, error: orderError } = await admin
     .from('orders')
     .insert({
+      id: values.orderId,
       store_id: store.id,
       customer_id: user.id,
       address_id: address?.id ?? null,
@@ -389,10 +460,16 @@ export async function placeOrder(
     .single()
 
   if (orderError || !order) {
+    // Unique violation: the id is taken, by a tap that arrived with this one
+    // or by an order that is not theirs.
+    const taken = orderError?.code === '23505'
+    const twin = taken ? await answerIfSent() : null
+    if (twin) return twin
     console.error('Failed to create order', orderError)
     return {
       ok: false,
       error: 'No pudimos crear el pedido. Inténtalo de nuevo.',
+      ...(taken && { idSpent: true }),
     }
   }
 
@@ -465,23 +542,25 @@ export async function placeOrder(
 
   // Charge. Payment status is written with the service role because RLS
   // only lets customers cancel their orders.
-  const payment = await provider.createPayment({
-    orderId: order.id,
-    shortCode: order.short_code,
-    amount: chargeTotal,
-    currency: 'COP',
-    customer: {
-      id: user.id,
-      email: user.email ?? null,
-      name: user.user_metadata?.full_name ?? null,
-    },
-    returnUrl: absoluteUrl(`/orders/${order.id}`),
-  })
+  const payment = await provider.createPayment(
+    paymentInput(order, chargeTotal, user),
+  )
 
   const recorded = await recordPaymentResult(admin, order.id, payment)
   if (recorded.failed) {
-    return { ok: false, error: recorded.message, field: 'paymentMethod' }
+    // If the cancelling write failed the order is alive: a retry closes it.
+    const closed = !recorded.unrecorded
+    if (closed) await releaseCredit(admin, order.id)
+    return {
+      ok: false,
+      error: recorded.message,
+      field: 'paymentMethod',
+      ...(closed && { idSpent: true }),
+    }
   }
+  // Nobody has been told about it yet, and a retry finds out how it ended.
+  if (recorded.unrecorded)
+    return { ok: false, error: TRY_AGAIN, unconfirmed: true }
 
   // The restaurant hears about the order once nobody has to wait on the
   // payment: now for cash, corporate and other settled payments; an online

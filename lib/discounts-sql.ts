@@ -1,6 +1,6 @@
 // MIRRORS `clampDiscounts` (lib/discounts.ts) INTO SQL, with the same
 // discipline as lib/payouts/sql.ts: the string below is embedded verbatim in
-// `compute_order_totals` (migration 20261105000300) between `codegen:`
+// `compute_order_totals` (migration 20261225000100) between `codegen:`
 // markers, and `matches` reads the way the SQL does so the drift test can
 // compare it with the real rule. Pure.
 

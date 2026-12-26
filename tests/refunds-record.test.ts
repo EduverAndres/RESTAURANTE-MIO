@@ -23,18 +23,47 @@ function fakeAdmin(result: {
   error?: { message: string } | null
 }) {
   const calls: RpcCall[] = []
+  const closed: {
+    payload: Record<string, unknown>
+    filters: [string, unknown][]
+  }[] = []
   const admin = {
     rpc: async (name: string, args: Record<string, unknown>) => {
       calls.push({ name, args })
       return { data: result.data ?? null, error: result.error ?? null }
     },
+    // Read-only for the order; only the queued gateway event is written.
     from(table: string) {
-      throw new Error(
-        `recordRefund must not touch "${table}" directly: the refund and the order move together`,
-      )
+      const filters: [string, unknown][] = []
+      const chain = {
+        select: () => chain,
+        update: (payload: Record<string, unknown>) => {
+          if (table !== 'payment_events')
+            throw new Error(
+              `recordRefund must not write "${table}" directly: the refund and the order move together`,
+            )
+          closed.push({ payload, filters })
+          return chain
+        },
+        eq: (column: string, value: unknown) => {
+          filters.push([column, value])
+          return chain
+        },
+        is: (column: string, value: unknown) => {
+          filters.push([column, value])
+          return chain
+        },
+        maybeSingle: async () => ({
+          data: { payment_ref: 'tx_1' },
+          error: null,
+        }),
+        then: (resolve: (value: { error: null }) => unknown) =>
+          resolve({ error: null }),
+      }
+      return chain
     },
   }
-  return { admin, calls }
+  return { admin, calls, closed }
 }
 
 let current: ReturnType<typeof fakeAdmin>
@@ -69,13 +98,13 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function record(overrides: Partial<RefundOrder> = {}) {
+async function record(overrides: Partial<RefundOrder> = {}, by?: 'admin') {
   const { recordRefund } = await import('@/lib/refunds/record')
   return recordRefund({
     order: order(overrides),
     input: { ...INPUT },
     issuedBy: '33333333-3333-4333-8333-333333333333',
-    actor: 'merchant',
+    actor: by ?? 'merchant',
   })
 }
 
@@ -98,6 +127,35 @@ describe('recordRefund', () => {
         },
       },
     ])
+  })
+
+  it('takes the refunded charge, and only that one, out of the admin queue', async () => {
+    current = fakeAdmin({ data: 'ok' })
+    await record({ status: 'cancelled' }, 'admin')
+    expect(current.closed).toEqual([
+      {
+        payload: { applied_at: expect.any(String) },
+        filters: [
+          ['order_id', '11111111-1111-4111-8111-111111111111'],
+          ['event_id', 'tx_1'],
+          ['applied_at', null],
+        ],
+      },
+    ])
+  })
+
+  it('never lets a merchant close what Cerquita owes the customer', async () => {
+    current = fakeAdmin({ data: 'ok' })
+    expect((await record({ status: 'cancelled' })).ok).toBe(false)
+    expect(current.calls).toEqual([])
+    expect(await record()).toEqual({ ok: true })
+    expect(current.closed).toEqual([])
+  })
+
+  it('leaves the queue alone when the refund was not recorded', async () => {
+    current = fakeAdmin({ data: 'status_changed' })
+    await record()
+    expect(current.closed).toEqual([])
   })
 
   it('pins the status the decision was made against', async () => {

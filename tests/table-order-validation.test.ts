@@ -7,7 +7,9 @@ import {
 
 const PRODUCT = '11111111-1111-4111-8111-111111111111'
 
+const orderId = '3f2b8c1a-6d4e-4f7b-9c2d-1a2b3c4d5e6f'
 const valid = {
+  orderId,
   guestName: 'Ana',
   notes: '',
   paymentMethod: 'cash',
@@ -17,6 +19,7 @@ const valid = {
 describe('tableOrderSchema', () => {
   it('accepts a minimal guest order and applies defaults', () => {
     const parsed = tableOrderSchema.safeParse({
+      orderId,
       guestName: '  Ana  ',
       paymentMethod: 'cash',
       items: [{ productId: PRODUCT, quantity: 2 }],

@@ -60,7 +60,12 @@ describe('priceCartItems', () => {
   it('re-prices lines from the catalogue with the chosen options', () => {
     const result = priceCartItems(
       [
-        { productId: 'p1', quantity: 2, optionValueIds: ['v1', 'v3'], notes: '' },
+        {
+          productId: 'p1',
+          quantity: 2,
+          optionValueIds: ['v1', 'v3'],
+          notes: '',
+        },
         { productId: 'p2', quantity: 1, optionValueIds: [], notes: 'fría' },
       ],
       catalogue,
@@ -249,6 +254,8 @@ describe('recordPaymentResult', () => {
     /** Payment status already stored on the order before this call. */
     currentStatus?: string | null
     error?: { message: string } | null
+    /** Somebody cancelled the order before the write. */
+    cancelled?: boolean
   }
 
   /**
@@ -256,7 +263,7 @@ describe('recordPaymentResult', () => {
    * by the transition guard and records the update chain.
    */
   function fakeAdmin(options: FakeAdminOptions = {}) {
-    const { currentStatus = 'pending', error = null } = options
+    const { currentStatus = 'pending', error = null, cancelled } = options
     const writes: Written[] = []
     const admin = {
       from(table: string) {
@@ -265,17 +272,25 @@ describe('recordPaymentResult', () => {
             eq: () => ({
               maybeSingle: async () => ({
                 data:
-                  currentStatus === null ? null : { payment_status: currentStatus },
+                  currentStatus === null
+                    ? null
+                    : { payment_status: currentStatus },
                 error: null,
               }),
             }),
           }),
           update(payload: Record<string, unknown>) {
             return {
-              eq: async (column: string, value: string) => {
-                writes.push({ table, payload, column, value })
-                return { error }
-              },
+              eq: (column: string, value: string) => ({
+                neq: () => ({
+                  select: async () => {
+                    if (error) return { data: null, error }
+                    if (cancelled) return { data: [], error: null }
+                    writes.push({ table, payload, column, value })
+                    return { data: [{ id: value }], error: null }
+                  },
+                }),
+              }),
             }
           },
         }
@@ -345,15 +360,31 @@ describe('recordPaymentResult', () => {
     const { admin } = fakeAdmin({ error })
 
     await expect(
-      recordPaymentResult(admin, 'order-3', { status: 'paid', reference: 'r1' }),
-    ).resolves.toEqual({ failed: false })
+      recordPaymentResult(admin, 'order-3', {
+        status: 'paid',
+        reference: 'r1',
+      }),
+    ).resolves.toEqual({ failed: false, unrecorded: true })
     await expect(
-      recordPaymentResult(admin, 'order-3', { status: 'failed', reference: 'r2' }),
-    ).resolves.toEqual({ failed: true, message: 'El pago fue rechazado.' })
+      recordPaymentResult(admin, 'order-3', {
+        status: 'failed',
+        reference: 'r2',
+      }),
+    ).resolves.toMatchObject({ failed: true, unrecorded: true })
 
     expect(log).toHaveBeenCalledTimes(2)
     expect(log.mock.calls[0]?.[1]).toBe(error)
     expect(log.mock.calls[1]?.[1]).toBe(error)
+  })
+
+  it('reports an order cancelled meanwhile as failed, writing nothing', async () => {
+    const { admin, writes } = fakeAdmin({ cancelled: true })
+    const result = await recordPaymentResult(admin, 'order-6', {
+      status: 'pending',
+      reference: 'cash_ABC',
+    })
+    expect(result).toMatchObject({ failed: true })
+    expect(writes).toEqual([])
   })
 
   it('skips a forbidden transition instead of overwriting a paid order with failed', async () => {

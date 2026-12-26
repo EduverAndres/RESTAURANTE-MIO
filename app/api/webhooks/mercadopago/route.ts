@@ -21,7 +21,11 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.text()
-  let payload: { type?: string; data?: { id?: string | number } }
+  let payload: {
+    type?: string
+    live_mode?: boolean
+    data?: { id?: string | number }
+  }
   try {
     payload = JSON.parse(body)
   } catch {
@@ -44,10 +48,29 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
   }
 
+  // A sandbox notice must never pay a real order. The reverse cannot happen:
+  // the payment is re-read below with our own token, and a test token does
+  // not see real payments. Answers like a bad signature; the log says why.
+  if (
+    payload.live_mode === false &&
+    !serverEnv.MERCADOPAGO_ACCESS_TOKEN?.startsWith('TEST-')
+  ) {
+    logger.error('mercadopago.webhook_environment_mismatch')
+    return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
+  }
+
   const type = payload.type ?? req.nextUrl.searchParams.get('type')
   if (type !== 'payment' || !dataId) return NextResponse.json({ ok: true })
 
   const result = await mercadopagoProvider.verifyPayment(dataId)
+  // A payment Mercado Pago answered for always has an amount; without one the
+  // lookup failed, and a 200 would lose the notice for good.
+  if (result.status === 'pending' && result.amountCents === undefined) {
+    logger.error('mercadopago.webhook_payment_unverified', {
+      paymentId: dataId,
+    })
+    return NextResponse.json({ error: 'Payment not read' }, { status: 500 })
+  }
   // `pending` is where every order starts; writing it again could only move
   // a settled order backwards if notifications arrive out of order.
   if (result.status === 'pending') return NextResponse.json({ ok: true })
