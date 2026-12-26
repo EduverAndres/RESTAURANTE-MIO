@@ -2,7 +2,12 @@
 -- (20261202000400_settlement_documents_and_hardening.sql).
 --
 -- v5 settles overlapping or out-of-order periods without complaint, counting
--- their orders twice. The app keeps closing weeks in order either way.
+-- their orders twice, and charges the plan for days a store was not active yet
+-- or did not exist: that guard goes too, with `stores.active_since`.
+--
+-- LOSES DATA: how each payout was paid, its reference and who recorded it.
+-- Copy those columns first if any payout was marked paid since. The app of
+-- this migration needs its columns, so go back to the previous version first.
 set lock_timeout = '3s';
 
 create or replace function public.generate_payouts(
@@ -307,5 +312,19 @@ $$;
 
 revoke all on function public.generate_payouts(date, date) from public, anon, authenticated;
 grant execute on function public.generate_payouts(date, date) to service_role;
+
+drop trigger stores_stamp_active_since on public.stores;
+drop function public.stamp_store_active_since();
+alter table public.stores drop column active_since;
+
+alter table public.payouts
+  drop column announced_at,
+  drop column paid_method,
+  drop column paid_reference,
+  drop column paid_by;
+alter table public.courier_payouts
+  drop column paid_method,
+  drop column paid_reference,
+  drop column paid_by;
 
 reset lock_timeout;

@@ -222,6 +222,13 @@ const SQL_PATH = fileURLToPath(
   ),
 )
 
+const ROLLBACK_SQL_PATH = fileURLToPath(
+  new URL(
+    '../supabase/rollbacks/20261225000200_weekly_close.down.sql',
+    import.meta.url,
+  ),
+)
+
 /** Where the payout windows were introduced and backfilled (v5). */
 const WINDOWS_SQL_PATH = fileURLToPath(
   new URL(
@@ -318,12 +325,38 @@ describe('20261225000200 (generate_payouts v6)', () => {
     expect(refusal).toBeLessThan(readSql().indexOf('return query'))
   })
 
-  it('charges no plan fee for a period before the store existed', () => {
-    expect(readSql()).toContain('and s.created_at < v_to')
+  it('stamps the first active day itself, whoever writes the column', () => {
+    // The owner may update their own store: a date they chose would let them
+    // skip the plan.
+    expect(readSql()).toContain(
+      'before insert or update of status, active_since on public.stores',
+    )
+    expect(readSql()).toContain('new.active_since := old.active_since;')
+    expect(readSql()).toContain(
+      'revoke all on function public.stamp_store_active_since() from public, anon, authenticated;',
+    )
   })
 
-  it('only replaces the function, for the service role alone', () => {
-    expect(readSql()).not.toMatch(/^(update|delete|insert|alter|drop)\b/m)
+  it('takes the payouts that already exist as announced', () => {
+    expect(readSql()).toContain(
+      'add column announced_at timestamptz default now(),',
+    )
+    expect(readSql()).toContain('alter column announced_at drop default;')
+  })
+
+  it('has a rollback for everything it adds', () => {
+    const added = [...readSql().matchAll(/add column (\w+)/g)].map(([, c]) => c)
+    expect(added.length).toBeGreaterThan(0)
+    for (const column of added) {
+      expect(readSql(ROLLBACK_SQL_PATH)).toContain(`drop column ${column}`)
+    }
+    expect(readSql(ROLLBACK_SQL_PATH)).toContain(
+      'drop function public.stamp_store_active_since();',
+    )
+  })
+
+  it('writes no row, and stays for the service role alone', () => {
+    expect(readSql()).not.toMatch(/^(update|delete|insert|drop)\b/m)
     expect(readSql()).toContain(
       'revoke all on function public.generate_payouts(date, date) from public, anon, authenticated;',
     )

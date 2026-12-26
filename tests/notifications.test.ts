@@ -11,6 +11,7 @@ import {
   fromPush,
   payoutNotification,
   storeRegisteredNotification,
+  weeklyCloseNotification,
 } from '@/lib/notifications/messages'
 import {
   isInAppPath,
@@ -57,7 +58,7 @@ describe('notification messages', () => {
     const { body } = payout('generated', 120_000)
     expect(body).toMatch(/^Cerquita te debe/)
     expect(body).toContain(formatCOP(120_000))
-    expect(body).not.toMatch(/transferimos/i)
+    expect(body).not.toMatch(/transferimos|pagamos/i)
   })
 
   it('says a created debt is a balance with Cerquita', () => {
@@ -69,7 +70,7 @@ describe('notification messages', () => {
 
   it('says the money moved only when a payout in favour was paid', () => {
     expect(payout('paid', 120_000).body).toBe(
-      `Te transferimos ${formatCOP(120_000)} del periodo 17–23 nov.`,
+      `Te pagamos ${formatCOP(120_000)} del periodo 17–23 nov.`,
     )
   })
 
@@ -78,13 +79,26 @@ describe('notification messages', () => {
     expect(title).toMatch(/tu saldo/)
     expect(body).toMatch(/lo que debías a Cerquita/)
     expect(body).toContain(formatCOP(8_000))
-    expect(body).not.toMatch(/transfer/i)
+    expect(body).not.toMatch(/transfer|te pagamos/i)
   })
 
   it('says a payout in zero moves nothing', () => {
     for (const stage of ['generated', 'paid'] as const) {
       expect(payout(stage, 0).body).toMatch(/cerró en cero/)
     }
+  })
+
+  it('fits the inbox even when everything in the close went wrong', () => {
+    // The table refuses a body over 400 characters: the report would be lost.
+    const { body } = weeklyCloseNotification({
+      stores: 1200,
+      owedToStores: 999_999_999,
+      owedByStores: 999_999_999,
+      closeFailed: true,
+      noticesPending: true,
+      emailsFailed: 1200,
+    })
+    expect(body.length).toBeLessThanOrEqual(400)
   })
 
   it('says what a paused campaign costs', () => {
@@ -325,6 +339,7 @@ const emailed: (readonly string[])[] = []
 vi.mock('@/lib/notifications/email', () => ({
   emailUsers: async (_admin: unknown, ids: readonly string[]) => {
     emailed.push(ids)
+    return 1
   },
 }))
 
@@ -395,16 +410,27 @@ describe('notify', () => {
     const { notify } = await import('@/lib/notifications/send')
     await notify({ admins: true }, message)
     expect(emailed).toEqual([])
-    await notify({ admins: true }, message, { email: true })
+    expect(await notify({ admins: true }, message, { email: true })).toEqual({
+      delivered: true,
+      emailsFailed: 1,
+    })
     expect(emailed).toEqual([['admin-1', 'admin-2']])
   })
 
   it('still pushes, and never throws, when the inbox write fails', async () => {
     insertError = { message: 'boom' }
     const { notify } = await import('@/lib/notifications/send')
-    await expect(
-      notify({ userIds: ['u1', 'u1'] }, message),
-    ).resolves.toBeUndefined()
+    await expect(notify({ userIds: ['u1', 'u1'] }, message)).resolves.toEqual({
+      delivered: false,
+      emailsFailed: 0,
+    })
     expect(pushed).toEqual([{ ids: ['u1'], tag: 'ad-requested' }])
+  })
+
+  it('leaves the email for the retry when the inbox write fails', async () => {
+    insertError = { message: 'boom' }
+    const { notify } = await import('@/lib/notifications/send')
+    await notify({ userIds: ['u1'] }, message, { email: true })
+    expect(emailed).toEqual([])
   })
 })

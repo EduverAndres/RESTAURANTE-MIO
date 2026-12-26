@@ -117,9 +117,17 @@ Se activa una sola vez, en la instancia, con la base de datos ya actualizada:
    Si `date` muestra la hora de Colombia, empieza con `0 2 * * 1`. Si el puerto no
    es 3000, escribe `PORT=<puerto>` antes de `bash`.
 
-Si falla, los administradores reciben un aviso, la semana queda abierta y se
-cierra con «Generar liquidaciones» en _Administración_ → _Liquidaciones_, o el
-lunes siguiente. El resultado de cada lunes queda en `~/cierre-semanal.log`.
+Si la app corrió el cierre y algo falló, los administradores reciben un aviso
+que dice qué faltó: cerrar semanas, avisar a tiendas o enviar correos. Lo que
+falte se completa con «Generar liquidaciones» en _Administración_ →
+_Liquidaciones_, o el lunes siguiente (los correos no se repiten: el aviso ya
+está en la app).
+
+**Nadie recibe aviso si el cierre no llegó a la app**: estaba apagada, la clave
+o el puerto no eran los correctos, o el crontab no corrió. Para notarlo, abre
+_Liquidaciones_ los lunes: muestra la última semana cerrada y, desde las 3:00,
+una alerta si quedó una semana con ventas sin cerrar. La causa está en
+`~/cierre-semanal.log`.
 
 ## Si algo sale mal
 

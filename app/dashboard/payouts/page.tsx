@@ -15,7 +15,11 @@ import { requireActiveStoreRow } from '@/lib/dashboard/store-context'
 import { formatCOP } from '@/lib/format'
 import { formatDateCO } from '@/lib/format-date'
 import { openDebtByStore, payoutDisplayStatus } from '@/lib/payouts/carry'
-import { PAYOUT_STATUS_LABELS, PAYOUT_STATUS_TONES } from '@/lib/payouts/labels'
+import {
+  paymentOf,
+  PAYOUT_STATUS_LABELS,
+  PAYOUT_STATUS_TONES,
+} from '@/lib/payouts/labels'
 import { isDebtToPlatform } from '@/lib/payouts/reversal'
 import { fetchPlanFees } from '@/lib/plans-server'
 import { createClient } from '@/lib/supabase/server'
@@ -31,9 +35,7 @@ export default async function DashboardPayoutsPage() {
   const [{ data: payouts, error }, fees] = await Promise.all([
     supabase
       .from('payouts')
-      .select(
-        'id, store_id, period_start, period_end, gross, commission, cash_collected, plan_fee, ads_fee, delivery_and_tips, carried_in, carried_into_payout_id, net, status, paid_at',
-      )
+      .select('*')
       .eq('store_id', store.id)
       .order('period_start', { ascending: false })
       .limit(100),
@@ -140,6 +142,11 @@ export default async function DashboardPayoutsPage() {
                         label={PAYOUT_STATUS_LABELS[status]}
                         tone={PAYOUT_STATUS_TONES[status]}
                       />
+                      {paymentOf(payout) ? (
+                        <span className="text-muted-foreground mt-1 block text-xs">
+                          {paymentOf(payout)}
+                        </span>
+                      ) : null}
                       {status === 'carried' ? (
                         <span className="text-muted-foreground mt-1 block text-xs">
                           Se descontó en una liquidación posterior

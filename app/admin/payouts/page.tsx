@@ -15,8 +15,13 @@ import { requireRole } from '@/lib/auth'
 import { formatCOP } from '@/lib/format'
 import { formatDateCO } from '@/lib/format-date'
 import { openDebtByStore, payoutDisplayStatus } from '@/lib/payouts/carry'
-import { PAYOUT_STATUS_LABELS, PAYOUT_STATUS_TONES } from '@/lib/payouts/labels'
+import {
+  paymentOf,
+  PAYOUT_STATUS_LABELS,
+  PAYOUT_STATUS_TONES,
+} from '@/lib/payouts/labels'
 import { isDebtToPlatform } from '@/lib/payouts/reversal'
+import { periodRange, weeklyCloseStatus } from '@/lib/payouts/weekly-close'
 import { createClient } from '@/lib/supabase/server'
 import { throwOnQueryError } from '@/lib/supabase/query-error'
 
@@ -29,12 +34,11 @@ export default async function AdminPayoutsPage() {
 
   const { data: payouts, error } = await supabase
     .from('payouts')
-    .select(
-      'id, store_id, period_start, period_end, gross, commission, cash_collected, plan_fee, ads_fee, delivery_and_tips, carried_in, carried_into_payout_id, net, status, paid_at, stores(name, slug)',
-    )
+    .select('*, stores(name, slug)')
     .order('period_start', { ascending: false })
     .limit(200)
   throwOnQueryError(error, 'admin payouts')
+  const { lastClosed, overdue } = await weeklyCloseStatus()
   const openDebt = [
     ...openDebtByStore(
       (payouts ?? []).map((payout) => ({ ...payout, net: Number(payout.net) })),
@@ -61,6 +65,20 @@ export default async function AdminPayoutsPage() {
           registrados después de generar un periodo se descuentan como ajuste
           del siguiente.
         </p>
+        <p className="text-sm">
+          Última semana cerrada:{' '}
+          {lastClosed
+            ? periodRange(lastClosed.start, lastClosed.end)
+            : 'ninguna'}
+          .
+        </p>
+        {overdue ? (
+          <p role="alert" className="text-destructive text-sm font-medium">
+            La semana {periodRange(overdue.start, overdue.end)} tiene ventas y
+            no se cerró. Toca «Generar liquidaciones» y revisa en el servidor
+            por qué no corrió el cierre del lunes.
+          </p>
+        ) : null}
         {openDebt > 0 ? (
           <p className="text-destructive text-sm font-medium">
             Deuda abierta de las tiendas: {formatCOP(openDebt)}. Se descontará
@@ -162,6 +180,7 @@ export default async function AdminPayoutsPage() {
                       ) : (
                         <span className="text-muted-foreground text-xs">
                           {payout.paid_at ? formatDateCO(payout.paid_at) : '—'}
+                          <span className="block">{paymentOf(payout)}</span>
                         </span>
                       )}
                     </TableCell>

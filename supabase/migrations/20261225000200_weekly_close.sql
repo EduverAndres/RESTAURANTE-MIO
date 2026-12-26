@@ -10,17 +10,80 @@
 --      payout. Repeating a period that already has payouts still answers how
 --      many were skipped.
 --   2. Repeating a period never adds a row to a store settled past it.
---   3. No plan fee for a period that ended before the store was created.
+--   3. The plan is charged from `stores.active_since`, the day the store was
+--      approved or reactivated. v5 charged the whole week to a store approved on
+--      Friday and, catching up, weeks it spent pending or suspended.
 --
 -- The refusal is `PERIOD_CONFLICT_SQL` in lib/payouts/sql.ts, pinned by
 -- tests/payouts-sql-drift.test.ts. generate_courier_payouts does not need it:
 -- it takes each ledger entry once, by `settled_in_payout_id is null`.
 --
--- Only replaces the function: no table or row changes.
+-- And the columns the close and the payments need:
+--
+--   * stores.active_since. Nothing recorded an approval until now, so the stores
+--     that already exist count from the day this runs, never earlier.
+--   * payouts.announced_at: when the owner was told. A payout without it is
+--     announced on the next run, so a notice lost with a dead process still
+--     arrives. The payouts that already exist count as announced.
+--   * paid_method, paid_reference and paid_by on both payout tables: how the
+--     money moved and which admin recorded it. The app requires them; there is
+--     no constraint because the version still online while this runs does not
+--     send them.
+--
+-- No existing value changes.
 --
 -- Undo: supabase/rollbacks/20261225000200_weekly_close.down.sql.
 
 set lock_timeout = '3s';
+
+alter table public.stores
+  add column active_since timestamptz not null default now();
+
+comment on column public.stores.active_since is
+  'Last time the store became active (its creation until it is approved). Written by trigger only: the plan is billed from here.';
+
+create or replace function public.stamp_store_active_since()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  if tg_op = 'INSERT' then
+    new.active_since := now();
+  elsif new.status = 'active' and old.status <> 'active' then
+    new.active_since := now();
+  else
+    -- An owner may update their store: this date is not theirs to choose.
+    new.active_since := old.active_since;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.stamp_store_active_since() from public, anon, authenticated;
+
+create trigger stores_stamp_active_since
+  before insert or update of status, active_since on public.stores
+  for each row execute function public.stamp_store_active_since();
+
+alter table public.payouts
+  add column announced_at timestamptz default now(),
+  add column paid_method text,
+  add column paid_reference text,
+  add column paid_by uuid references public.profiles (id) on delete set null;
+alter table public.payouts alter column announced_at drop default;
+
+alter table public.courier_payouts
+  add column paid_method text,
+  add column paid_reference text,
+  add column paid_by uuid references public.profiles (id) on delete set null;
+
+comment on column public.payouts.announced_at is
+  'When the owner was told about this payout. Null: the next weekly close tells them.';
+comment on column public.payouts.paid_reference is
+  'Transfer number or receipt the admin wrote when marking it paid.';
+comment on column public.courier_payouts.paid_reference is
+  'Transfer number or receipt the admin wrote when marking it paid.';
 
 create or replace function public.generate_payouts(
   p_period_start date,
@@ -198,15 +261,13 @@ exists (
       s.id as store_id,
       round(pl.monthly_fee * (
 -- codegen:begin(billable_days)
-greatest(0, p_period_end - greatest(p_period_start, coalesce(s.founder_until + 1, p_period_start)) + 1)
+greatest(0, p_period_end - greatest(p_period_start, coalesce(s.founder_until + 1, p_period_start), (s.active_since at time zone 'America/Bogota')::date) + 1)
 -- codegen:end(billable_days)
       ) / 30) as plan_fee
     from public.stores s
     join public.plans pl on pl.id = s.plan
     where s.status = 'active'
       and pl.monthly_fee > 0
-      -- Catching up on old weeks must not charge a store that did not exist.
-      and s.created_at < v_to
   ),
   ads_fees as (
     -- Mirror of `adsFeesByStore` (lib/ads/billing.ts): each approved

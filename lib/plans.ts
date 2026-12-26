@@ -158,17 +158,23 @@ function dayNumber(dateOnly: string): number {
 }
 
 /**
- * Days of the period the plan is billed for: the days after the founder
- * period ends. MIRRORED IN SQL (`generate_payouts`).
+ * Days of the period the plan is billed for: from the first day the store was
+ * active (`stores.active_since`, a Bogotá date) and after the founder period
+ * ends. A store waiting for approval or suspended is not billed for it.
+ * MIRRORED IN SQL (`generate_payouts`).
  */
 export function billableDays(
   period: DatePeriod,
   founderUntil: string | null,
+  activeSince: string,
 ): number {
   const start = dayNumber(period.periodStart)
   const end = dayNumber(period.periodEnd)
-  const firstBilled =
-    founderUntil === null ? start : Math.max(start, dayNumber(founderUntil) + 1)
+  const firstBilled = Math.max(
+    start,
+    founderUntil === null ? start : dayNumber(founderUntil) + 1,
+    dayNumber(activeSince),
+  )
   return Math.max(0, end - firstBilled + 1)
 }
 
@@ -177,8 +183,10 @@ export function planFeeForPeriod(
   monthlyFee: number,
   period: DatePeriod,
   founderUntil: string | null,
+  activeSince: string,
 ): number {
   return Math.round(
-    (monthlyFee * billableDays(period, founderUntil)) / DAYS_PER_BILLED_MONTH,
+    (monthlyFee * billableDays(period, founderUntil, activeSince)) /
+      DAYS_PER_BILLED_MONTH,
   )
 }

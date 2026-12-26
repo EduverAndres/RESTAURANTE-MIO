@@ -26,6 +26,7 @@ import {
 import { notify } from '@/lib/notifications/send'
 import { announcePoolOrder } from '@/lib/orders/delivery-events'
 import { scheduledTime } from '@/lib/orders/schedule'
+import type { PayoutPayment } from '@/lib/payouts/labels'
 import { closeFinishedWeeks, notifyPayout } from '@/lib/payouts/weekly-close'
 import { bogotaDate } from '@/lib/plans'
 import { courierReviewMessage } from '@/lib/push/messages'
@@ -33,6 +34,7 @@ import { recordRefund } from '@/lib/refunds/record'
 import { createAdminClient } from '@/lib/supabase/admin'
 import {
   commissionPctSchema,
+  payoutPaymentSchema,
   periodDateSchema,
   storePlanSchema,
   storeStatusSchema,
@@ -275,12 +277,28 @@ export async function generatePayouts(): Promise<GeneratePayoutsResult> {
   return { ok: true, created: run.created, skipped: run.skipped }
 }
 
+/** What marking a payout paid writes: the money left, how, and who says so. */
+function paidFields(payment: PayoutPayment, adminId: string) {
+  return {
+    status: 'paid' as const,
+    paid_at: new Date().toISOString(),
+    paid_method: payment.method,
+    paid_reference: payment.reference,
+    paid_by: adminId,
+  }
+}
+
 export async function markPayoutPaid(
   payoutId: string,
+  payment: PayoutPayment,
 ): Promise<AdminActionResult> {
   if (!isUuid(payoutId)) return { ok: false, error: 'Liquidación inválida.' }
+  const parsed = payoutPaymentSchema.safeParse(payment)
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0].message }
+  }
 
-  await requireRole(['admin'])
+  const { user } = await requireRole(['admin'])
   const admin = createAdminClient()
   // Only an open row: a payout already paid, or a debt that a later payout
   // carried (`carried_into_payout_id`), is closed. Marking a carried debt paid
@@ -288,7 +306,7 @@ export async function markPayoutPaid(
   // (`payouts_carried_stays_pending`), this just says so in words.
   const { data, error } = await admin
     .from('payouts')
-    .update({ status: 'paid', paid_at: new Date().toISOString() })
+    .update(paidFields(parsed.data, user.id))
     .eq('id', payoutId)
     .eq('status', 'pending')
     .is('carried_into_payout_id', null)
@@ -311,7 +329,7 @@ export async function markPayoutPaid(
   revalidatePath('/admin/payouts')
   revalidatePath('/dashboard/payouts')
   const paid = data[0]
-  after(notifyPayout('paid', paid))
+  after(notifyPayout('paid', paid, parsed.data))
   return { ok: true }
 }
 
@@ -593,13 +611,18 @@ export async function generateCourierPayouts(
 /** Marks an open courier payout paid; a carried debt is already closed. */
 export async function markCourierPayoutPaid(
   payoutId: string,
+  payment: PayoutPayment,
 ): Promise<AdminActionResult> {
   if (!isUuid(payoutId)) return { ok: false, error: 'Liquidación inválida.' }
+  const parsed = payoutPaymentSchema.safeParse(payment)
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0].message }
+  }
 
-  await requireRole(['admin'])
+  const { user } = await requireRole(['admin'])
   const { data, error } = await createAdminClient()
     .from('courier_payouts')
-    .update({ status: 'paid', paid_at: new Date().toISOString() })
+    .update(paidFields(parsed.data, user.id))
     .eq('id', payoutId)
     .eq('status', 'pending')
     .is('carried_into_payout_id', null)
@@ -629,6 +652,7 @@ export async function markCourierPayoutPaid(
       courierPayoutNotification({
         stage: 'paid',
         amountLabel: formatCOP(Number(paid.net)),
+        payment: parsed.data,
       }),
     ),
   )

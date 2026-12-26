@@ -1,5 +1,9 @@
 import { z } from 'zod'
 import { USER_ROLES } from '@/lib/auth/roles'
+import {
+  PAYOUT_PAYMENT_METHOD_LABELS,
+  type PayoutPaymentMethod,
+} from '@/lib/payouts/labels'
 import { PLAN_IDS } from '@/lib/plans'
 import type { StoreStatus, UserRole } from '@/types/app'
 
@@ -38,3 +42,16 @@ export type StorePlanInput = z.infer<typeof storePlanSchema>
 export const periodDateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida.')
+
+/** How a payout was paid. Kept with it, so a claim can be answered later. */
+export const payoutPaymentSchema = z.object({
+  method: z.enum(
+    Object.keys(PAYOUT_PAYMENT_METHOD_LABELS) as PayoutPaymentMethod[],
+    'Elige cómo se pagó.',
+  ),
+  reference: z
+    .string()
+    .trim()
+    .min(1, 'Escribe la referencia o el número del comprobante.')
+    .max(80, 'La referencia admite máximo 80 caracteres.'),
+})

@@ -763,6 +763,9 @@ export type Database = {
       }
       courier_payouts: {
         Row: {
+          paid_method: string | null
+          paid_reference: string | null
+          paid_by: string | null
           adjustments: number
           carried_in: number
           carried_into_payout_id: string | null
@@ -780,6 +783,9 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          paid_method?: string | null
+          paid_reference?: string | null
+          paid_by?: string | null
           adjustments?: number
           carried_in?: number
           carried_into_payout_id?: string | null
@@ -797,6 +803,9 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          paid_method?: string | null
+          paid_reference?: string | null
+          paid_by?: string | null
           adjustments?: number
           carried_in?: number
           carried_into_payout_id?: string | null
@@ -1531,6 +1540,10 @@ export type Database = {
       }
       payouts: {
         Row: {
+          announced_at: string | null
+          paid_method: string | null
+          paid_reference: string | null
+          paid_by: string | null
           window_end: string
           window_start: string
           ads_fee: number
@@ -1552,6 +1565,10 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          announced_at?: string | null
+          paid_method?: string | null
+          paid_reference?: string | null
+          paid_by?: string | null
           window_end?: string
           window_start?: string
           ads_fee?: number
@@ -1573,6 +1590,10 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          announced_at?: string | null
+          paid_method?: string | null
+          paid_reference?: string | null
+          paid_by?: string | null
           window_end?: string
           window_start?: string
           ads_fee?: number
@@ -2347,6 +2368,7 @@ export type Database = {
       }
       stores: {
         Row: {
+          active_since: string
           address: string | null
           category: string | null
           commission_pct: number
@@ -2377,6 +2399,7 @@ export type Database = {
           whatsapp_phone: string | null
         }
         Insert: {
+          active_since?: string
           address?: string | null
           category?: string | null
           commission_pct?: number
@@ -2407,6 +2430,7 @@ export type Database = {
           whatsapp_phone?: string | null
         }
         Update: {
+          active_since?: string
           address?: string | null
           category?: string | null
           commission_pct?: number

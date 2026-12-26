@@ -58,17 +58,22 @@ function dayNumber(dateOnly: string): number {
 
 /**
  * Mirror of `billableDays`, as it runs inside `generate_payouts` (migration
- * 20261105000200), against `stores s`. In SQL `date - date` is a whole
+ * 20261225000200), against `stores s`. In SQL `date - date` is a whole
  * number of days, so the arithmetic is the same as the JavaScript one.
  */
 export const BILLABLE_DAYS_RULE = {
-  sql: 'greatest(0, p_period_end - greatest(p_period_start, coalesce(s.founder_until + 1, p_period_start)) + 1)',
-  matches: (period: DatePeriod, founderUntil: string | null): number => {
+  sql: "greatest(0, p_period_end - greatest(p_period_start, coalesce(s.founder_until + 1, p_period_start), (s.active_since at time zone 'America/Bogota')::date) + 1)",
+  matches: (
+    period: DatePeriod,
+    founderUntil: string | null,
+    activeSince: string,
+  ): number => {
     const start = dayNumber(period.periodStart)
     const end = dayNumber(period.periodEnd)
     const firstBilled = Math.max(
       start,
       founderUntil === null ? start : dayNumber(founderUntil) + 1,
+      dayNumber(activeSince),
     )
     return Math.max(0, end - firstBilled + 1)
   },
