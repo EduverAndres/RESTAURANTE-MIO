@@ -31,6 +31,8 @@ export type StoreCardData = Pick<
   | 'delivery_fee'
   | 'is_open'
 > & {
+  /** Worked out on the server (lib/geo), so the coordinates stay there. */
+  offers_delivery: boolean
   /** Optional: callers that do not select it simply get the initials mark. */
   logo_url?: string | null
   /** Optional: shown as "Mín." in the footer when the caller selected it. */
@@ -245,7 +247,11 @@ export function StoreCard({
               <>
                 <span className="font-semibold">{eta} min</span>
                 <span className="font-semibold">
-                  {freeDelivery ? 'Envío gratis' : `Envío ${formatCOP(fee)}`}
+                  {!store.offers_delivery
+                    ? 'Solo para recoger'
+                    : freeDelivery
+                      ? 'Envío gratis'
+                      : `Envío ${formatCOP(fee)}`}
                 </span>
               </>
             ) : null}

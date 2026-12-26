@@ -10,7 +10,7 @@ import {
 } from '@/lib/ads/placement'
 import { fetchSponsorships } from '@/lib/ads/server'
 import type { AdPlacement } from '@/lib/ads/vocabulary'
-import { estimateEtaMinutes } from '@/lib/geo'
+import { estimateEtaMinutes, offersDelivery } from '@/lib/geo'
 import { bogotaDate } from '@/lib/plans'
 import {
   LOCATION_COOKIE,
@@ -21,7 +21,7 @@ import { createClient } from '@/lib/supabase/server'
 import { cardSkin } from '@/lib/theme/card-skin'
 
 export const STORE_CARD_COLUMNS =
-  'id, slug, name, category, logo_url, cover_url, rating_avg, rating_count, prep_time_min, delivery_fee, min_order, is_open, theme'
+  'id, slug, name, category, logo_url, cover_url, rating_avg, rating_count, prep_time_min, delivery_fee, min_order, is_open, theme, lat, lng'
 
 const NEARBY_RADIUS_KM = 15
 
@@ -94,6 +94,7 @@ export async function fetchStores(
         rating_count: store.rating_count,
         prep_time_min: store.prep_time_min,
         delivery_fee: store.delivery_fee,
+        offers_delivery: offersDelivery(store),
         min_order: store.min_order,
         is_open: store.is_open,
         distance_km: Number(store.distance_km),
@@ -118,9 +119,11 @@ export async function fetchStores(
     console.error('Failed to load stores', error)
     return []
   }
-  // The saved theme stays on the server; the card gets its few resolved values.
-  return (data ?? []).map(({ theme, ...store }) => ({
+  // The saved theme and the coordinates stay on the server; the card gets its
+  // few resolved values.
+  return (data ?? []).map(({ theme, lat, lng, ...store }) => ({
     ...store,
+    offers_delivery: offersDelivery({ lat, lng }),
     skin: cardSkin(theme),
     is_favorite: favorites.has(store.id),
   }))
@@ -165,8 +168,9 @@ export async function withSponsoredStores(
     if (error || !data) return stores
     return [
       ...stores,
-      ...data.map(({ theme, ...store }) => ({
+      ...data.map(({ theme, lat, lng, ...store }) => ({
         ...store,
+        offers_delivery: offersDelivery({ lat, lng }),
         skin: cardSkin(theme),
         is_favorite: favorites.has(store.id),
       })),

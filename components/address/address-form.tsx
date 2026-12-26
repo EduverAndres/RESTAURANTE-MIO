@@ -141,7 +141,11 @@ export function AddressFormDialog({
         void refreshWhenReachable(() => router.refresh())
         return
       }
-      toast.success(address ? 'Dirección actualizada.' : 'Dirección guardada.')
+      if (result.notice) toast.warning(result.notice)
+      else
+        toast.success(
+          address ? 'Dirección actualizada.' : 'Dirección guardada.',
+        )
       onSaved?.(result.address)
       onOpenChange(false)
     })

@@ -78,3 +78,14 @@ export function latLngOf(
     return null
   return { lat: row.lat, lng: row.lng }
 }
+
+/**
+ * Without a point on the map there is nowhere to send a courier and no
+ * delivery radius to check, so the store only takes pickup (and table) orders.
+ */
+export function offersDelivery(store: {
+  lat: number | null
+  lng: number | null
+}): boolean {
+  return latLngOf(store) !== null
+}

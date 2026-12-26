@@ -17,6 +17,7 @@ import { ReferralCard } from '@/components/referrals/referral-card'
 import { requireUser } from '@/lib/auth'
 import { pushConfigured } from '@/lib/env.server'
 import { formatCOP } from '@/lib/format'
+import { offersDelivery } from '@/lib/geo'
 import { ORDER_TYPE_LABELS, ROLE_LABELS } from '@/lib/orders/status'
 import { cardSkin } from '@/lib/theme/card-skin'
 import { throwOnQueryError } from '@/lib/supabase/query-error'
@@ -56,7 +57,7 @@ export default async function AccountPage() {
       supabase
         .from('favorites')
         .select(
-          'stores(id, slug, name, category, cover_url, rating_avg, rating_count, prep_time_min, delivery_fee, is_open, theme)',
+          'stores(id, slug, name, category, cover_url, rating_avg, rating_count, prep_time_min, delivery_fee, is_open, theme, lat, lng)',
         )
         .eq('user_id', user.id),
     ]).then((reads) => {
@@ -78,7 +79,11 @@ export default async function AccountPage() {
   const favoriteStores = (favorites ?? [])
     .map((row) => row.stores)
     .filter((store): store is NonNullable<typeof store> => store !== null)
-    .map(({ theme, ...store }) => ({ ...store, skin: cardSkin(theme) }))
+    .map(({ theme, lat, lng, ...store }) => ({
+      ...store,
+      offers_delivery: offersDelivery({ lat, lng }),
+      skin: cardSkin(theme),
+    }))
 
   return (
     <div className="container-page space-y-10 py-10">

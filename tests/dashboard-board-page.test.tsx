@@ -4,10 +4,16 @@ import DashboardPage from '@/app/dashboard/page'
 import type { BoardOrder } from '@/lib/orders/kanban'
 
 vi.mock('server-only', () => ({}))
+const active = {
+  id: 'store-1',
+  name: 'Arepa',
+  status: 'active',
+  is_open: true,
+  lat: 11 as number | null,
+  lng: -74.8,
+}
 vi.mock('@/lib/dashboard/store-context', () => ({
-  requireActiveStore: async () => ({
-    active: { id: 'store-1', name: 'Arepa', status: 'active', is_open: true },
-  }),
+  requireActiveStore: async () => ({ active }),
 }))
 vi.mock('@/lib/orders/delivery-contact', () => ({
   fetchDeliveryContacts: async (storeId: string) =>
@@ -79,6 +85,23 @@ it('hands the board the choices, the promised time and the delivery contact', as
   })
   expect(selects[0]).toMatch(/estimated_at/)
   expect(selects[0]).toMatch(/order_items\([^)]*options/)
+})
+
+it('tells the owner of a store without a location, and where to set it', async () => {
+  const { unmount } = render(await DashboardPage())
+  expect(screen.queryByRole('note')).toBeNull()
+  unmount()
+
+  active.lat = null
+  render(await DashboardPage())
+  active.lat = 11
+  expect(screen.getByRole('note')).toHaveTextContent(
+    /solo recibe pedidos para recoger/,
+  )
+  expect(screen.getByRole('link', { name: /Tienda/ })).toHaveAttribute(
+    'href',
+    '/dashboard/store#store-address',
+  )
 })
 
 it('keeps an order of last night that closed today, by the day in Bogotá', async () => {

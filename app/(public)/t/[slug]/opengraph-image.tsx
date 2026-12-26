@@ -1,4 +1,5 @@
 import { ImageResponse } from 'next/og'
+import { offersDelivery } from '@/lib/geo'
 import { fetchStore } from '@/lib/store/data'
 import { buildPlaceholder, placeholderSvg } from '@/lib/store/placeholder'
 import { normalizeTheme } from '@/lib/theme'
@@ -155,7 +156,7 @@ export default async function OpengraphImage({
           {/* Satori needs every multi-child element to declare a display, so
               this stays a single interpolated string. */}
           <div style={{ fontSize: 28, opacity: 0.55 }}>
-            {`${store.prep_time_min ?? 20} min · ${store.delivery_radius_km} km`}
+            {`${store.prep_time_min ?? 20} min · ${offersDelivery(store) ? `${store.delivery_radius_km} km` : 'Para recoger'}`}
           </div>
         </div>
       </div>

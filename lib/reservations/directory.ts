@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { cache } from 'react'
+import { offersDelivery } from '@/lib/geo'
 import { isReservable } from '@/lib/reservations/server'
 import { createClient } from '@/lib/supabase/server'
 import { cardSkin } from '@/lib/theme/card-skin'
@@ -17,7 +18,7 @@ export const fetchReservableStores = cache(
     const { data, error } = await supabase
       .from('reservation_settings')
       .select(
-        'enabled, stores!inner(id, slug, name, category, cover_url, logo_url, rating_avg, rating_count, prep_time_min, delivery_fee, is_open, status, plan, founder_until, schedule, theme)',
+        'enabled, stores!inner(id, slug, name, category, cover_url, logo_url, rating_avg, rating_count, prep_time_min, delivery_fee, is_open, status, plan, founder_until, schedule, theme, lat, lng)',
       )
       .eq('enabled', true)
       .eq('stores.status', 'active')
@@ -38,6 +39,7 @@ export const fetchReservableStores = cache(
         rating_count: store.rating_count,
         prep_time_min: store.prep_time_min,
         delivery_fee: store.delivery_fee,
+        offers_delivery: offersDelivery(store),
         is_open: store.is_open,
         skin: cardSkin(store.theme),
       }))

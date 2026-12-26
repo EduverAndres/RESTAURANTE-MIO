@@ -3,11 +3,13 @@ import {
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CheckoutForm } from '@/app/(protected)/checkout/checkout-form'
+import { useCheckout } from '@/app/(protected)/checkout/use-checkout'
 import { useCartStore } from '@/stores/cart.store'
 import type { Address } from '@/types/app'
 
@@ -47,8 +49,8 @@ const STORE = {
   deliveryFee: 3000,
   deliveryRadiusKm: 5,
   prepTimeMin: 20,
-  lat: null,
-  lng: null,
+  lat: 11,
+  lng: -74.8,
 }
 const ADDRESS = {
   id: 'address-1',
@@ -100,6 +102,58 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
+describe('how the order is received', () => {
+  const total = () =>
+    screen.getByText('Total').nextElementSibling?.textContent ?? ''
+
+  it('starts on pickup, without a fee, when the store has no location', async () => {
+    getCheckoutStore.mockResolvedValue({ ...STORE, lat: null, lng: null })
+    renderCheckout('')
+    const pickup = await screen.findByRole('radio', { name: /Recoger/ })
+    expect(pickup).toBeChecked()
+    expect(pickup).toHaveTextContent(/solo recibe pedidos para recoger/)
+    expect(screen.queryByText(/domicilio/i)).toBeNull()
+    expect(screen.queryByText('Dirección')).toBeNull()
+    expect(screen.queryByLabelText('Celular')).toBeNull()
+    expect(total()).toMatch(/10\.000/)
+
+    await confirm()
+    expect(placeOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'pickup', addressId: null, phone: '' }),
+    )
+  })
+
+  it('never passes through a delivery while that store loads', async () => {
+    getCheckoutStore.mockResolvedValue({ ...STORE, lat: null, lng: null })
+    const seen: string[] = []
+    const addresses = [ADDRESS]
+    const { result } = renderHook(() => {
+      const checkout = useCheckout({
+        addresses,
+        phone: '',
+        paymentOptions: [],
+        corporateOption: null,
+      })
+      if (checkout.ready)
+        seen.push(`${checkout.type} ${checkout.totals.deliveryFee}`)
+      return checkout
+    })
+    await waitFor(() => expect(result.current.ready).toBe(true))
+    expect(new Set(seen)).toEqual(new Set(['pickup 0']))
+  })
+
+  it('starts on delivery, with its fee, when the store has one', async () => {
+    renderCheckout()
+    expect(
+      await screen.findByRole('radio', { name: /A domicilio/ }),
+    ).toBeChecked()
+    expect(screen.getByRole('radio', { name: /Recoger/ })).toHaveTextContent(
+      'Sin costo de envío',
+    )
+    expect(total()).toMatch(/13\.000/)
+  })
+})
+
 describe('a checkout that cannot read the restaurant', () => {
   it('says so, never calls the cart empty, and recovers on retry', async () => {
     getCheckoutStore.mockRejectedValueOnce(new Error('offline'))
@@ -119,6 +173,13 @@ describe('a checkout that cannot read the restaurant', () => {
     const office = { ...ADDRESS, id: 'address-2', label: 'Oficina' }
     rerender(checkoutForm([ADDRESS, office]))
     expect(screen.getByRole('radio', { name: /Oficina/ })).toBeVisible()
+    expect(screen.getByRole('radio', { name: /Casa/ })).toBeChecked()
+  })
+
+  it('chooses the first address when a refresh brings it', async () => {
+    const { rerender } = render(checkoutForm([], '3001234567'))
+    await screen.findByRole('radio', { name: /A domicilio/ })
+    rerender(checkoutForm([ADDRESS], '3001234567'))
     expect(screen.getByRole('radio', { name: /Casa/ })).toBeChecked()
   })
 

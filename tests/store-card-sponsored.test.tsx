@@ -24,6 +24,7 @@ const STORE: StoreCardData = {
   rating_count: 12,
   prep_time_min: 20,
   delivery_fee: 3000,
+  offers_delivery: true,
   is_open: true,
 }
 
@@ -34,6 +35,22 @@ describe('StoreCard', () => {
     expect(link).toHaveAttribute('href', '/t/arepa-and-co')
     expect(link).not.toHaveAttribute('rel')
     expect(screen.queryByText('Patrocinado')).not.toBeInTheDocument()
+  })
+
+  it('promises a delivery only when the store can make one', () => {
+    const { rerender } = render(<StoreCard store={STORE} />)
+    expect(screen.getByText(/Envío/)).toHaveTextContent(/3\.000/)
+    expect(screen.getByText(/Entrega rápida/)).toBeInTheDocument()
+
+    for (const delivery_fee of [3000, 0]) {
+      rerender(
+        <StoreCard
+          store={{ ...STORE, delivery_fee, offers_delivery: false }}
+        />,
+      )
+      expect(screen.getByText('Solo para recoger')).toBeInTheDocument()
+      expect(screen.queryByText(/Envío|Entrega rápida/)).toBeNull()
+    }
   })
 
   it('shows a visible "Patrocinado" label when a campaign pays for the place', () => {

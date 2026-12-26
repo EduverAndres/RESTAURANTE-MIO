@@ -36,7 +36,7 @@ import {
 } from '@/lib/discounts'
 import { markOrderJustPlaced } from '@/lib/orders/just-placed'
 import { bogotaDate } from '@/lib/plans'
-import { estimateEtaMinutes, haversineKm } from '@/lib/geo'
+import { estimateEtaMinutes, haversineKm, offersDelivery } from '@/lib/geo'
 import type { PaymentOption } from '@/lib/payments'
 import {
   computeLineTotal,
@@ -83,15 +83,18 @@ export function useCheckout({
   >('loading')
   const [storeAttempt, setStoreAttempt] = useState(0)
   const [addresses, setAddresses] = useState(initialAddresses)
-  // A refresh brings the address whose saving nobody could confirm.
-  useEffect(() => setAddresses(initialAddresses), [initialAddresses])
   const [addressDialog, setAddressDialog] = useState(false)
-  const [type, setType] = useState<DeliveryType>('delivery')
-  const [addressId, setAddressId] = useState<string | null>(
+  const [chosenType, setType] = useState<DeliveryType>('delivery')
+  const firstChoice =
     initialAddresses.find((address) => address.is_default)?.id ??
-      initialAddresses[0]?.id ??
-      null,
-  )
+    initialAddresses[0]?.id ??
+    null
+  const [addressId, setAddressId] = useState<string | null>(firstChoice)
+  // A refresh brings the address whose saving nobody could confirm.
+  useEffect(() => {
+    setAddresses(initialAddresses)
+    setAddressId((current) => current ?? firstChoice)
+  }, [initialAddresses, firstChoice])
   const [phone, setPhone] = useState(savedPhone)
   /** They finished typing it or tried to go on: a wrong one can be marked. */
   const [phoneChecked, setPhoneChecked] = useState(false)
@@ -175,6 +178,10 @@ export function useCheckout({
     addresses.find((address) => address.id === addressId) ?? null
   const resolvedStore = store === 'loading' || store === 'failed' ? null : store
   const storeId = resolvedStore?.id ?? null
+  const delivers = resolvedStore !== null && offersDelivery(resolvedStore)
+  // Derived, not set when the store arrives: no render ever shows a delivery
+  // fee, or sends a delivery, that this store cannot take.
+  const type: DeliveryType = delivers ? chosenType : 'pickup'
 
   // Stamp card and referral credits for this store, once it is known.
   useEffect(() => {
@@ -385,6 +392,7 @@ export function useCheckout({
         if (result.idSpent) cart.dropOrderId()
         else if (!result.unconfirmed) refused()
         if (
+          result.field === 'type' ||
           result.field === 'addressId' ||
           result.field === 'phone' ||
           result.field === 'scheduledAt'
@@ -455,6 +463,7 @@ export function useCheckout({
     step,
     goTo,
     // delivery
+    delivers,
     type,
     setType,
     addresses,

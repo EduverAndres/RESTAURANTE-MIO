@@ -86,20 +86,34 @@ it('saves an address once when the first answer was lost', async () => {
 })
 
 it.each([
-  ['the star', () => setDefaultAddress('work')],
-  ['the form', () => saveAddress(FORM, 'work')],
-])('says when two defaults are left, and %s repairs it', async (_, choose) => {
-  // The new default is written; the previous one cannot be cleared.
-  db.before('addresses', 'update', () =>
-    db.before('addresses', 'update', () => db.failOnce('addresses', 'update')),
-  )
-  expect(await choose()).toEqual({
-    ok: false,
-    error: expect.stringMatching(/quedó guardada.*también sigue marcada/),
-  })
-  expect(defaults()).toEqual(['home', 'work'])
-  expect((await choose()).ok).toBe(true)
-  expect(defaults()).toEqual(['work'])
+  // The form did save: checkout needs the address, not a failure.
+  ['the star', () => setDefaultAddress('work'), 'error', false],
+  ['the form', () => saveAddress(FORM, 'work'), 'notice', true],
+] as const)(
+  'says when two defaults are left, and %s repairs it',
+  async (_, choose, key, ok) => {
+    // The new default is written; the previous one cannot be cleared.
+    db.before('addresses', 'update', () =>
+      db.before('addresses', 'update', () =>
+        db.failOnce('addresses', 'update'),
+      ),
+    )
+    expect(await choose()).toMatchObject({
+      ok,
+      [key]: expect.stringMatching(/quedó guardada.*también sigue marcada/),
+    })
+    expect(defaults()).toEqual(['home', 'work'])
+    expect((await choose()).ok).toBe(true)
+    expect(defaults()).toEqual(['work'])
+  },
+)
+
+it('never speaks of a previous default when there was none', async () => {
+  db.tables.addresses = []
+  db.failOnce('addresses', 'update')
+  const saved = await saveAddress(FORM)
+  expect(saved).toMatchObject({ ok: true, address: { is_default: true } })
+  expect(saved).not.toHaveProperty('notice')
 })
 
 it('hands the default to the newest address when it is deleted', async () => {

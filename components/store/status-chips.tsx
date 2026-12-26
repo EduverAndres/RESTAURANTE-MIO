@@ -1,7 +1,13 @@
-import { BikeIcon, ClockIcon, MapPinIcon, StarIcon } from 'lucide-react'
+import {
+  BikeIcon,
+  ClockIcon,
+  MapPinIcon,
+  ShoppingBagIcon,
+  StarIcon,
+} from 'lucide-react'
 import type { StorefrontContext } from '@/components/store/storefront-context'
 import { formatCOP } from '@/lib/format'
-import { formatDistance } from '@/lib/geo'
+import { formatDistance, offersDelivery } from '@/lib/geo'
 import { cn } from '@/lib/utils'
 
 interface StatusChipsProps {
@@ -35,7 +41,8 @@ export function StatusChips({
   tone = 'surface',
   className,
 }: StatusChipsProps) {
-  const { store, theme, hours, distanceKm } = context
+  const { store, theme, hours, distanceKm, table } = context
+  const delivers = offersDelivery(store)
   const chip = chipClass(tone)
   const closing = hours.open && hours.closesInMin !== null
 
@@ -107,14 +114,24 @@ export function StatusChips({
         </li>
       ) : null}
 
-      <li>
-        <span className={chip}>
-          <BikeIcon aria-hidden="true" className="size-3.5" />
-          {Number(store.delivery_fee ?? 0) === 0
-            ? 'Envío gratis'
-            : formatCOP(Number(store.delivery_fee))}
-        </span>
-      </li>
+      {delivers ? (
+        <li>
+          <span className={chip}>
+            <BikeIcon aria-hidden="true" className="size-3.5" />
+            {Number(store.delivery_fee ?? 0) === 0
+              ? 'Envío gratis'
+              : formatCOP(Number(store.delivery_fee))}
+          </span>
+        </li>
+      ) : table ? null : (
+        // Not at a table: that order is served right there.
+        <li>
+          <span className={chip}>
+            <ShoppingBagIcon aria-hidden="true" className="size-3.5" />
+            Solo para recoger
+          </span>
+        </li>
+      )}
     </ul>
   )
 }

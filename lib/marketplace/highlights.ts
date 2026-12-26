@@ -19,6 +19,8 @@ export interface HighlightInput {
   rating_avg: number | null
   rating_count: number | null
   delivery_fee: number | null
+  /** See `offersDelivery` in lib/geo: false for a pickup-only store. */
+  offers_delivery: boolean
   prep_time_min: number | null
   eta_min?: number | null
 }
@@ -35,11 +37,11 @@ export function isPopular(store: HighlightInput): boolean {
 }
 
 export function isFast(store: HighlightInput): boolean {
-  return store.is_open && etaOf(store) <= FAST_ETA_MIN
+  return store.offers_delivery && store.is_open && etaOf(store) <= FAST_ETA_MIN
 }
 
 export function hasFreeDelivery(store: HighlightInput): boolean {
-  return Number(store.delivery_fee ?? 0) <= 0
+  return store.offers_delivery && Number(store.delivery_fee ?? 0) <= 0
 }
 
 export function isNew(store: HighlightInput): boolean {

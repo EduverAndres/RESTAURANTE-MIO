@@ -105,14 +105,16 @@ export function OrderSummary({
 
       <dl className="space-y-1.5 text-sm">
         <Row label="Subtotal" value={formatCOP(totals.subtotal)} />
-        <Row
-          label="Domicilio"
-          value={
-            checkout.type === 'delivery'
-              ? formatCOP(totals.deliveryFee)
-              : 'Gratis'
-          }
-        />
+        {checkout.delivers ? (
+          <Row
+            label="Domicilio"
+            value={
+              checkout.type === 'delivery'
+                ? formatCOP(totals.deliveryFee)
+                : 'Gratis'
+            }
+          />
+        ) : null}
         <Row label="Propina" value={formatCOP(totals.tip)} />
         {discounts.merchantDiscount > 0 ? (
           <Row

@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { StoreAssetsCard } from './store-assets-card'
 import { StoreForm } from './store-form'
 import { StoreStatusCard } from './store-status-card'
+import { PickupOnlyNotice } from '@/components/dashboard/store/pickup-only-notice'
 import { requireActiveStoreRow } from '@/lib/dashboard/store-context'
 import { storeUrl } from '@/lib/site-url'
 import { scheduleToForm } from '@/lib/validations/store'
@@ -22,6 +23,8 @@ export default async function StoreSettingsPage() {
           Datos públicos, ubicación, entregas y horarios de {store.name}.
         </p>
       </header>
+
+      <PickupOnlyNotice store={store} />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px] lg:items-start">
         <StoreForm

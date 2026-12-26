@@ -12,6 +12,7 @@ import { SectionShell } from '@/components/store/sections/section-shell'
 import { StoreMap } from '@/components/store/store-map'
 import type { StoreSectionProps } from '@/components/store/storefront-context'
 import { formatCOP } from '@/lib/format'
+import { offersDelivery } from '@/lib/geo'
 import { directionsHref, telHref, whatsappUrl } from '@/lib/store/contact'
 import { weeklySchedule } from '@/lib/store/hours'
 import { SECTION_ANCHORS } from '@/lib/store/sections'
@@ -32,6 +33,7 @@ export function InfoSection({ context }: StoreSectionProps) {
   const showMap = theme.footer.showMap && hasCoords
   const showSchedule = theme.footer.showSchedule
 
+  const delivers = offersDelivery(store)
   const facts = [
     {
       icon: ClockIcon,
@@ -41,8 +43,9 @@ export function InfoSection({ context }: StoreSectionProps) {
     {
       icon: BikeIcon,
       label: 'Domicilio',
-      value:
-        Number(store.delivery_fee ?? 0) === 0
+      value: !delivers
+        ? 'No disponible'
+        : Number(store.delivery_fee ?? 0) === 0
           ? 'Gratis'
           : formatCOP(Number(store.delivery_fee)),
     },
@@ -53,8 +56,8 @@ export function InfoSection({ context }: StoreSectionProps) {
     },
     {
       icon: NavigationIcon,
-      label: 'Cobertura',
-      value: `${store.delivery_radius_km} km`,
+      label: delivers ? 'Cobertura' : 'Entrega',
+      value: delivers ? `${store.delivery_radius_km} km` : 'Para recoger',
     },
   ]
 

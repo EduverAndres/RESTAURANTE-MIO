@@ -18,6 +18,7 @@ const base: HighlightInput = {
   rating_count: 3,
   delivery_fee: 5000,
   prep_time_min: 40,
+  offers_delivery: true,
   eta_min: null,
 }
 

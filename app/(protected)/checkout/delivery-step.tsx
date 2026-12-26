@@ -55,17 +55,19 @@ export function DeliveryStep({
         aria-label="Tipo de entrega"
         className="grid gap-2 sm:grid-cols-2"
       >
-        <OptionCard
-          checked={checkout.type === 'delivery'}
-          onSelect={() => checkout.setType('delivery')}
-          leading={
-            <IconTile>
-              <TruckIcon className="size-5" />
-            </IconTile>
-          }
-          title="A domicilio"
-          hint={`Domicilio ${formatCOP(store.deliveryFee)}`}
-        />
+        {checkout.delivers ? (
+          <OptionCard
+            checked={checkout.type === 'delivery'}
+            onSelect={() => checkout.setType('delivery')}
+            leading={
+              <IconTile>
+                <TruckIcon className="size-5" />
+              </IconTile>
+            }
+            title="A domicilio"
+            hint={`Domicilio ${formatCOP(store.deliveryFee)}`}
+          />
+        ) : null}
         <OptionCard
           checked={checkout.type === 'pickup'}
           onSelect={() => checkout.setType('pickup')}
@@ -75,7 +77,11 @@ export function DeliveryStep({
             </IconTile>
           }
           title="Recoger"
-          hint="Sin costo de envío"
+          hint={
+            checkout.delivers
+              ? 'Sin costo de envío'
+              : 'Por ahora este negocio solo recibe pedidos para recoger.'
+          }
         />
       </div>
 

@@ -29,6 +29,7 @@ interface CartSheetProps {
   /** Minimum order of the store the cart belongs to; null when unknown. */
   minOrder: number | null
   storeName: string | null
+  offersDelivery: boolean
   /** Present on a storefront: the sheet then wears the tenant skin. */
   theme?: StoreTheme
 }
@@ -39,7 +40,12 @@ function minimumProgress(subtotal: number, minOrder: number | null): number {
   return Math.max(0, Math.min(1, subtotal / minOrder))
 }
 
-export function CartSheet({ minOrder, storeName, theme }: CartSheetProps) {
+export function CartSheet({
+  minOrder,
+  storeName,
+  offersDelivery,
+  theme,
+}: CartSheetProps) {
   const isOpen = useCartStore((state) => state.isOpen)
   const setOpen = useCartStore((state) => state.setOpen)
   const items = useCartStore((state) => state.items)
@@ -166,12 +172,18 @@ export function CartSheet({ minOrder, storeName, theme }: CartSheetProps) {
               </div>
               <div className="flex items-center justify-between text-xs text-[rgb(var(--store-text-rgb)/0.75)]">
                 <dt>
-                  {atTable ? 'Servicio a la mesa' : 'Domicilio y propina'}
+                  {atTable
+                    ? 'Servicio a la mesa'
+                    : offersDelivery
+                      ? 'Domicilio y propina'
+                      : 'Propina'}
                 </dt>
                 <dd>
                   {atTable && table
                     ? `Mesa ${table.number}`
-                    : 'Se calculan en el siguiente paso'}
+                    : offersDelivery
+                      ? 'Se calculan en el siguiente paso'
+                      : 'Se calcula en el siguiente paso'}
                 </dd>
               </div>
             </dl>
