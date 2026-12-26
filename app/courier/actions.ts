@@ -20,6 +20,7 @@ import {
 } from '@/lib/couriers/documents'
 import type { CourierStatus, VehicleType } from '@/lib/couriers/vocabulary'
 import { etaFromRoute, isFreshPosition } from '@/lib/courier/eta'
+import { splitCourierOrders } from '@/lib/courier/orders'
 import {
   fetchAddressesById,
   fetchCourierPosition,
@@ -197,11 +198,15 @@ export async function claimOrder(
     // A second tap after a lost answer: it may already be theirs.
     const { data: mine } = await supabase
       .from('orders')
-      .select('id')
+      .select('status')
       .eq('id', orderId)
       .eq('courier_id', user.id)
       .maybeSingle()
-    if (mine) return { ok: true }
+    if (mine) {
+      return splitCourierOrders([mine]).active.length > 0
+        ? { ok: true }
+        : { ok: false, error: NOT_CLAIMABLE }
+    }
     return { ok: false, error: 'Otro domiciliario tomó este pedido.' }
   }
 

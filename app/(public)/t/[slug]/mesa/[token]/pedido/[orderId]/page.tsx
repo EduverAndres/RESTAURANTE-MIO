@@ -160,6 +160,8 @@ export default async function GuestOrderPage({
               delivered_at: order.delivered_at,
               cancelled_at: order.cancelled_at,
               created_at: order.created_at,
+              payment_method: order.payment_method,
+              payment_status: order.payment_status,
             }}
           />
           <GuestOrderRefresher active={!live && !terminal} />

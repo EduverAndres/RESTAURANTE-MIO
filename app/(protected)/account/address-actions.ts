@@ -9,6 +9,8 @@ export type AddressActionResult =
   { ok: true; address: Address } | { ok: false; error: string }
 
 const SESSION_EXPIRED = 'Tu sesión expiró. Inicia sesión de nuevo.'
+const TWO_DEFAULTS =
+  'La dirección quedó guardada como principal, pero la anterior también sigue marcada. Inténtalo de nuevo para dejar solo una.'
 
 type Client = Awaited<ReturnType<typeof createClient>>
 
@@ -32,12 +34,39 @@ async function lockedByOrder(supabase: Client, addressId: string) {
 }
 
 /** Runs once the new default is saved, so a failure never leaves none. */
-function clearOtherDefaults(supabase: Client, userId: string, keepId: string) {
-  return supabase
+async function clearOtherDefaults(
+  supabase: Client,
+  userId: string,
+  keepId: string,
+) {
+  const { error } = await supabase
     .from('addresses')
     .update({ is_default: false })
     .eq('user_id', userId)
     .neq('id', keepId)
+  if (error) console.error('Failed to clear the previous default', error)
+  return error ? TWO_DEFAULTS : null
+}
+
+/** The newest address takes over when the default one is gone. */
+async function ensureDefault(supabase: Client, userId: string) {
+  const { data: next, error: readError } = await supabase
+    .from('addresses')
+    .select('id, is_default')
+    .eq('user_id', userId)
+    .order('is_default', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  const { error } =
+    next && !next.is_default
+      ? await supabase
+          .from('addresses')
+          .update({ is_default: true })
+          .eq('id', next.id)
+          .eq('user_id', userId)
+      : { error: readError }
+  if (error) console.error('Failed to promote another default address', error)
 }
 
 function revalidateAddressPages() {
@@ -65,10 +94,23 @@ export async function saveAddress(
 
   const { data: existing, error: readError } = await supabase
     .from('addresses')
-    .select('id, line1, line2, lat, lng, is_default')
+    .select('id, label, line1, line2, lat, lng, is_default')
     .eq('user_id', user.id)
   if (readError) return { ok: false, error: 'No pudimos leer tus direcciones.' }
-  const current = existing.find((row) => row.id === addressId)
+  const samePlace = (row: (typeof existing)[number]) =>
+    row.line1 === parsed.data.line1 &&
+    (row.line2 ?? '') === parsed.data.line2 &&
+    row.lat === parsed.data.lat &&
+    row.lng === parsed.data.lng
+  // A new address they already have is a retry whose first answer was lost.
+  // shortcut: two requests at the same instant still insert twice, add a
+  // unique index if it ever happens.
+  const current = existing.find((row) =>
+    addressId
+      ? row.id === addressId
+      : row.label === parsed.data.label && samePlace(row),
+  )
+  const savedId = addressId ?? current?.id
   const values = {
     ...parsed.data,
     // The default is replaced by choosing another, never just switched off.
@@ -78,22 +120,16 @@ export async function saveAddress(
       Boolean(current?.is_default),
   }
 
-  if (
-    current &&
-    (current.line1 !== values.line1 ||
-      (current.line2 ?? '') !== values.line2 ||
-      current.lat !== values.lat ||
-      current.lng !== values.lng)
-  ) {
+  if (current && !samePlace(current)) {
     const locked = await lockedByOrder(supabase, current.id)
     if (locked) return { ok: false, error: locked }
   }
 
-  const query = addressId
+  const query = savedId
     ? supabase
         .from('addresses')
         .update(values)
-        .eq('id', addressId)
+        .eq('id', savedId)
         .eq('user_id', user.id)
         .select('*')
         .single()
@@ -111,10 +147,12 @@ export async function saveAddress(
       error: 'No pudimos guardar la dirección. Inténtalo de nuevo.',
     }
   }
-  if (data.is_default) await clearOtherDefaults(supabase, user.id, data.id)
+  const leftover = data.is_default
+    ? await clearOtherDefaults(supabase, user.id, data.id)
+    : null
 
   revalidateAddressPages()
-  return { ok: true, address: data }
+  return leftover ? { ok: false, error: leftover } : { ok: true, address: data }
 }
 
 export async function deleteAddress(
@@ -138,6 +176,7 @@ export async function deleteAddress(
     console.error('Failed to delete address', error)
     return { ok: false, error: 'No pudimos eliminar la dirección.' }
   }
+  await ensureDefault(supabase, user.id)
   revalidateAddressPages()
   return { ok: true }
 }
@@ -158,12 +197,9 @@ export async function setDefaultAddress(
     .eq('user_id', user.id)
     .select('id')
     .single()
-  if (
-    error ||
-    !data ||
-    (await clearOtherDefaults(supabase, user.id, addressId)).error
-  )
+  if (error || !data)
     return { ok: false, error: 'No pudimos actualizar la dirección.' }
+  const leftover = await clearOtherDefaults(supabase, user.id, addressId)
   revalidateAddressPages()
-  return { ok: true }
+  return leftover ? { ok: false, error: leftover } : { ok: true }
 }

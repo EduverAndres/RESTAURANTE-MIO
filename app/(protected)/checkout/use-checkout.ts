@@ -17,7 +17,11 @@ import {
   type Schedule,
   type Step,
 } from './steps'
-import { EARLIER_ORDER_FOUND, ORDER_UNCONFIRMED } from '@/lib/cart'
+import {
+  EARLIER_ORDER_FOUND,
+  ORDER_AWAITS_PAYMENT,
+  ORDER_UNCONFIRMED,
+} from '@/lib/cart'
 import {
   corporateCheckoutIssue,
   type CorporateCheckoutOption,
@@ -79,6 +83,8 @@ export function useCheckout({
   >('loading')
   const [storeAttempt, setStoreAttempt] = useState(0)
   const [addresses, setAddresses] = useState(initialAddresses)
+  // A refresh brings the address whose saving nobody could confirm.
+  useEffect(() => setAddresses(initialAddresses), [initialAddresses])
   const [addressDialog, setAddressDialog] = useState(false)
   const [type, setType] = useState<DeliveryType>('delivery')
   const [addressId, setAddressId] = useState<string | null>(
@@ -410,7 +416,7 @@ export function useCheckout({
         result.repeated
           ? 'Este pedido ya estaba registrado, así que no creamos otro. Revisa el detalle.'
           : result.redirectUrl
-            ? 'Pedido registrado. Falta el pago para que el restaurante pueda aceptarlo.'
+            ? ORDER_AWAITS_PAYMENT
             : '¡Pedido enviado! El restaurante lo confirmará en breve.',
       )
       if (result.redirectUrl) {

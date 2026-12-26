@@ -599,6 +599,35 @@ describe('NewOrderAlert', () => {
     await settle({ ok: true })
   })
 
+  it.each([
+    ['nothing', null, 'Nuevos'],
+    ['the move', 'accepted', 'Aceptados'],
+    ['a cancellation', 'cancelled', null],
+  ])('shows what the server said after %s', async (_, said, column) => {
+    render(<OrderBoard storeId="s1" initial={[order()]} />)
+    const settle = hangAnswer()
+    fireEvent.click(button('Aceptar'))
+    const card = () => screen.queryByRole('article')
+    expect(card()?.closest('section')).toHaveAccessibleName(/Aceptados/)
+    if (said)
+      await act(async () =>
+        live.board?.onEvent({
+          eventType: 'UPDATE',
+          new: { id: 'o1', status: said, courier_id: null },
+        }),
+      )
+    await settle('lost')
+    if (column)
+      expect(card()?.closest('section')).toHaveAccessibleName(
+        new RegExp(column),
+      )
+    else expect(card()).toBeNull()
+    // A cancelled order is in no column, and an undone one may still move.
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringMatching(/se actualiza solo: mira dónde queda/),
+    )
+  })
+
   it('ignores an Escape meant for whatever was there before', async () => {
     pending(order())
     render(<NewOrderAlert storeId="s1" />)

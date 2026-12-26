@@ -91,6 +91,10 @@ export const EMPTY_CART: CartState = {
 export const ORDER_UNCONFIRMED =
   'No pudimos confirmar si tu pedido quedó registrado. Revisa tu conexión y vuelve a confirmar: no se creará dos veces.'
 
+/** Registered, and on its way to the payment page. */
+export const ORDER_AWAITS_PAYMENT =
+  'Pedido registrado. Falta el pago para que el restaurante pueda aceptarlo.'
+
 /** An earlier attempt had gone through, maybe with something else in it. */
 export const EARLIER_ORDER_FOUND =
   'Ya había un pedido de un intento anterior y es este: revisa qué trae. Tu carrito sigue guardado; si lo confirmas, será otro pedido.'

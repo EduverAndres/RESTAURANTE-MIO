@@ -9,10 +9,9 @@ export function orUnconfirmed<T>(request: Promise<T>, error = UNCONFIRMED) {
 
 /** Without network Next turns a refresh into a full page load: ask first. */
 export async function refreshWhenReachable(refresh: () => void) {
-  try {
-    await fetch('/api/health', { signal: AbortSignal.timeout(8_000) })
-    refresh()
-  } catch {
-    setTimeout(() => refreshWhenReachable(refresh), 3_000)
-  }
+  const answer = await fetch('/api/health', {
+    signal: AbortSignal.timeout(8_000),
+  }).catch(() => null)
+  if (answer?.ok) refresh()
+  else setTimeout(() => refreshWhenReachable(refresh), 3_000)
 }

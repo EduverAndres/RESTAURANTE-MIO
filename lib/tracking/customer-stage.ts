@@ -33,9 +33,8 @@ export interface CustomerStageInput {
   type: OrderType
   courier_id: string | null
   estimated_at: string | null
-  /** The table page does not pass these two. */
-  payment_method?: string
-  payment_status?: string
+  payment_method: string
+  payment_status: string
 }
 
 export function customerStage(
@@ -44,10 +43,9 @@ export function customerStage(
   now: Date,
 ): CustomerStage {
   const who = courierName?.trim() || 'Tu domiciliario'
-  const { payment_method = 'cash', payment_status = '' } = order
   switch (order.status) {
     case 'pending':
-      if (!paymentSettled({ payment_method, payment_status })) {
+      if (!paymentSettled(order)) {
         return {
           key: 'received',
           label: 'Pago pendiente',

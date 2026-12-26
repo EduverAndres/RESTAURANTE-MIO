@@ -39,10 +39,11 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+const addresses: never[] = []
 async function checkout() {
   const { result } = renderHook(() =>
     useCheckout({
-      addresses: [],
+      addresses,
       phone: '',
       paymentOptions: [cash],
       corporateOption: null,
