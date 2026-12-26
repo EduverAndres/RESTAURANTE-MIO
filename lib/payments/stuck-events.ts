@@ -7,6 +7,8 @@ import {
   isActionableUnappliedReason,
   type UnappliedEventReason,
 } from '@/lib/payments/unapplied-events'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { throwOnQueryError } from '@/lib/supabase/query-error'
 import { createClient } from '@/lib/supabase/server'
 import type { OrderStatus, PaymentMethod, PaymentStatus } from '@/types/app'
 
@@ -83,7 +85,7 @@ export interface StuckPaymentSnapshot {
  */
 export async function fetchStuckPaymentEvents(): Promise<StuckPaymentSnapshot> {
   const supabase = await createClient()
-  const { data, count } = await supabase
+  const { data, count, error } = await supabase
     .from('payment_events')
     .select(
       'id, provider, event_id, status, reference, amount_in_cents, received_at, orders(id, short_code, status, payment_method, payment_status, payment_ref, total)',
@@ -92,6 +94,7 @@ export async function fetchStuckPaymentEvents(): Promise<StuckPaymentSnapshot> {
     .is('applied_at', null)
     .order('received_at', { ascending: true })
     .limit(STUCK_EVENTS_LIMIT)
+  throwOnQueryError(error, 'admin stuck payments')
 
   const rows = (data ?? [])
     .map((event) => {
@@ -149,4 +152,57 @@ export async function fetchStuckPaymentEvents(): Promise<StuckPaymentSnapshot> {
 /** How many of those rows need a human, for the overview badge. */
 export function countActionable(rows: readonly StuckPaymentEvent[]): number {
   return rows.filter((row) => isActionableUnappliedReason(row.reason)).length
+}
+
+/**
+ * The stuck events plus the online orders cancelled after a normal payment,
+ * which have none (`isRefundedByPlatform`). Both admin screens read this. It
+ * uses the service role: call it behind `requireRole`.
+ */
+export async function fetchPaymentsToReview() {
+  const [stuck, { data, count, error }] = await Promise.all([
+    fetchStuckPaymentEvents(),
+    createAdminClient()
+      .from('orders')
+      .select(
+        'id, short_code, payment_method, payment_status, payment_ref, total, created_at, stores(name)',
+        { count: 'exact' },
+      )
+      .eq('status', 'cancelled')
+      .eq('payment_status', 'paid')
+      .neq('payment_method', 'cash')
+      .neq('payment_method', 'corporate')
+      .order('created_at', { ascending: true })
+      .limit(STUCK_EVENTS_LIMIT),
+  ])
+  throwOnQueryError(error, 'admin refunds due')
+  const read = data ?? []
+  // Only a `refund_due` event is this same refund. The other reasons are
+  // another charge (`charged_twice`, `amount_mismatch`) or ask for nothing
+  // (`apply_pending`): dropping the order for them would hide money owed.
+  const listed = stuck.rows.filter((row) => row.reason === 'refund_due')
+  const owed = read
+    .filter(({ id }) => !listed.some((row) => row.orderId === id))
+    .map(({ id, short_code: shortCode, total, ...order }) => ({
+      id,
+      reason: 'refund_due' as const,
+      orderId: id,
+      shortCode,
+      store: order.stores?.name,
+      paymentStatus: order.payment_status,
+      total,
+      reference: order.payment_ref ?? '—',
+      amount: total,
+      gatewayStatus: '—',
+      provider: order.payment_method,
+      received_at: order.created_at,
+      refundable: { orderId: id, shortCode, total },
+    }))
+  return {
+    rows: [...stuck.rows, ...owed].sort(compareUnappliedEvents),
+    // shortcut: past the cap an unread event and its order count as two, so
+    // this is a ceiling; join the two reads if the backlog ever gets there.
+    total: stuck.total + owed.length + (count ?? read.length) - read.length,
+    actionable: countActionable(stuck.rows) + owed.length,
+  }
 }

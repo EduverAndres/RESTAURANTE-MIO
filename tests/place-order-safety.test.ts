@@ -504,13 +504,16 @@ it('keeps the credit with an order that could not be cancelled', async () => {
 })
 
 describe('one order per attempt at a table', () => {
-  const tableOrder = (orderId = ORDER_ID) =>
+  const tableOrder = (
+    orderId = ORDER_ID,
+    paymentMethod: 'cash' | 'wompi' = 'cash',
+  ) =>
     placeTableOrder(
       { slug: 'arepa', token: 'tok' },
       {
         orderId,
         guestName: 'Ana',
-        paymentMethod: 'cash',
+        paymentMethod,
         items: [{ productId: PRODUCT_ID, quantity: 1 }],
       },
     )
@@ -529,6 +532,13 @@ describe('one order per attempt at a table', () => {
     expect(remembered).toHaveBeenCalledTimes(1)
     expect(tables.orders).toHaveLength(1)
     expect(tables.order_items).toHaveLength(1)
+  })
+
+  it('tells the restaurant once nobody has to wait on the payment', async () => {
+    expect(await tableOrder(ORDER_ID, 'wompi')).toMatchObject({ ok: true })
+    expect(notifyStore).not.toHaveBeenCalled()
+    expect(await tableOrder(OTHER_ID)).toMatchObject({ ok: true })
+    expect(notifyStore).toHaveBeenCalledTimes(1)
   })
 
   it('gives nothing to somebody who only has its link', async () => {

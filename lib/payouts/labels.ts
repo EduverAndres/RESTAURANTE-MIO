@@ -6,12 +6,14 @@ export const PAYOUT_STATUS_LABELS: Record<PayoutDisplayStatus, string> = {
   pending: 'Pendiente',
   paid: 'Pagada',
   carried: 'Arrastrada',
+  zero: 'Cerró en cero',
 }
 
 export const PAYOUT_STATUS_TONES: Record<PayoutDisplayStatus, StatusTone> = {
   pending: 'warning',
   paid: 'success',
   carried: 'neutral',
+  zero: 'neutral',
 }
 
 /** How a payout was settled, as the admin records it. */

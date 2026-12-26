@@ -310,6 +310,7 @@ export async function markPayoutPaid(
     .eq('id', payoutId)
     .eq('status', 'pending')
     .is('carried_into_payout_id', null)
+    .neq('net', 0) // nobody pays anybody
     .select('id, store_id, net, period_start, period_end')
   if (error) {
     console.error('Failed to mark payout as paid', error)
@@ -322,7 +323,7 @@ export async function markPayoutPaid(
     return {
       ok: false,
       error:
-        'Esta liquidación ya se pagó o su saldo se arrastró a un periodo posterior.',
+        'Esta liquidación ya se pagó, cerró en cero o su saldo se arrastró a un periodo posterior.',
     }
   }
 

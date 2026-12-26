@@ -3,11 +3,12 @@ import 'server-only'
 import { fetchDeliveryContacts } from '@/lib/orders/delivery-contact'
 import {
   TERMINAL_STATUSES,
-  startOfLocalDay,
   type BoardOrder,
   type DeliveryContact,
 } from '@/lib/orders/kanban'
 import { isBeingWritten } from '@/lib/orders/new-order-alert'
+import { periodStart } from '@/lib/payouts/compute'
+import { bogotaDate } from '@/lib/plans'
 import { firstNameOnly } from '@/lib/reviews/dish-rating'
 import { throwOnQueryError } from '@/lib/supabase/query-error'
 import { createClient } from '@/lib/supabase/server'
@@ -62,7 +63,7 @@ function toBoardOrder(
 
 export async function fetchBoardOrders(storeId: string): Promise<BoardOrder[]> {
   const supabase = await createClient()
-  const since = startOfLocalDay(new Date()).toISOString()
+  const since = `gte.${periodStart(bogotaDate(new Date())).toISOString()}`
   const terminal = TERMINAL_STATUSES.map((status) => `"${status}"`).join(',')
   // Two reads: every active order, however many, and the latest closed ones
   // of the day. One capped query sorted oldest first used to drop the
@@ -73,7 +74,8 @@ export async function fetchBoardOrders(storeId: string): Promise<BoardOrder[]> {
       .order('created_at', { ascending: true }),
     selectStoreOrders(supabase, storeId)
       .in('status', [...TERMINAL_STATUSES])
-      .gte('created_at', since)
+      // Last night's order that closed after midnight may need a refund too.
+      .or(`created_at.${since},delivered_at.${since},cancelled_at.${since}`)
       .order('created_at', { ascending: false })
       .limit(HISTORY_LIMIT),
     fetchDeliveryContacts(storeId),

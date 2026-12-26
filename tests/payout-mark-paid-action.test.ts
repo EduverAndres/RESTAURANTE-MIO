@@ -32,6 +32,7 @@ vi.mock('@/lib/supabase/admin', () => ({
         },
         eq: (column: string, value: unknown) => only(row[column] === value),
         is: (column: string, value: unknown) => only(row[column] === value),
+        neq: (column: string, value: unknown) => only(row[column] !== value),
         gt: (column: string, value: number) =>
           only(Number(row[column]) > value),
         select: async () => ({
@@ -40,7 +41,7 @@ vi.mock('@/lib/supabase/admin', () => ({
               id: ID,
               store_id: 'store-1',
               courier_id: 'courier-1',
-              net: 120_000,
+              net: row.net,
               period_start: '2026-12-14',
               period_end: '2026-12-20',
             },
@@ -61,7 +62,7 @@ const PAYMENT = { method: 'nequi', reference: '  M1234567 ' } as const
 
 beforeEach(() => {
   updates = []
-  row = { id: ID, status: 'pending', carried_into_payout_id: null, net: 1 }
+  row = { id: ID, status: 'pending', carried_into_payout_id: null, net: 12e4 }
   notify.mockClear()
 })
 
@@ -92,8 +93,8 @@ describe.each([
     expect(body).toContain('Nequi, referencia M1234567.')
   })
 
-  it.each([{ status: 'paid' }, { carried_into_payout_id: 'later' }])(
-    'refuses a row already closed: %o',
+  it.each([{ status: 'paid' }, { carried_into_payout_id: 'x' }, { net: 0 }])(
+    'refuses a row with nothing left to pay: %o',
     async (closed) => {
       Object.assign(row, closed)
       expect((await markPaid(ID, PAYMENT)).ok).toBe(false)
@@ -111,4 +112,12 @@ describe.each([
     expect(result.ok).toBe(false)
     expect(updates).toEqual([])
   })
+})
+
+it('records what a store paid Cerquita without claiming we paid them', async () => {
+  row.net = -8_000
+  expect(await markPayoutPaid(ID, PAYMENT)).toEqual({ ok: true })
+  const { body } = notify.mock.calls[0][1] as { body: string }
+  expect(body).toContain('lo que debías a Cerquita')
+  expect(body).not.toMatch(/te pagamos|transfer/i)
 })

@@ -28,6 +28,7 @@ import {
   answerForSentOrder,
   type OrderAttemptResult,
 } from '@/lib/orders/sent-order'
+import { paymentSettled } from '@/lib/orders/transitions'
 import { getPaymentProvider, type CreatePaymentInput } from '@/lib/payments'
 import { newOrderMessage } from '@/lib/push/messages'
 import { sendPushToStoreOwner } from '@/lib/push/send'
@@ -287,9 +288,18 @@ export async function placeTableOrder(
   await rememberGuestOrder(orderId)
   revalidatePath('/dashboard')
 
-  after(() =>
-    sendPushToStoreOwner(store.id, newOrderMessage(shortCode, store.name)),
-  )
+  // An online payment is announced when the gateway confirms it, as in
+  // `placeOrder`, so a kitchen never starts on an order that is never paid.
+  if (
+    paymentSettled({
+      payment_method: provider.method,
+      payment_status: payment.status,
+    })
+  ) {
+    after(() =>
+      sendPushToStoreOwner(store.id, newOrderMessage(shortCode, store.name)),
+    )
+  }
 
   return { ok: true, orderId, redirectUrl: payment.redirectUrl }
 }

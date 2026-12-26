@@ -9,10 +9,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { requireRole } from '@/lib/auth'
 import { APP_NAME } from '@/lib/env'
-import {
-  countActionable,
-  fetchStuckPaymentEvents,
-} from '@/lib/payments/stuck-events'
+import { fetchPaymentsToReview } from '@/lib/payments/stuck-events'
 import { createClient } from '@/lib/supabase/server'
 import { cn } from '@/lib/utils'
 
@@ -42,26 +39,27 @@ export default async function AdminOverviewPage() {
     pendingStoresResult,
     usersResult,
     pendingPayoutsResult,
-    stuckEvents,
+    { rows, total, actionable },
   ] = await Promise.all([
-      supabase.from('stores').select('id', { count: 'exact', head: true }),
-      supabase
-        .from('stores')
-        .select('id', { count: 'exact', head: true })
-        .eq('status', 'pending'),
-      supabase.from('profiles').select('id', { count: 'exact', head: true }),
-      supabase
-        .from('payouts')
-        .select('id', { count: 'exact', head: true })
-        .eq('status', 'pending'),
-      fetchStuckPaymentEvents(),
-    ])
+    supabase.from('stores').select('id', { count: 'exact', head: true }),
+    supabase
+      .from('stores')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'pending'),
+    supabase.from('profiles').select('id', { count: 'exact', head: true }),
+    supabase
+      .from('payouts')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'pending')
+      .is('carried_into_payout_id', null)
+      .neq('net', 0),
+    fetchPaymentsToReview(),
+  ])
 
   // Actionable is counted over the rows the screen actually shows (the query
   // is capped), so it reads "at least this many". `total` is not capped, so
   // the hint can name the real size of the backlog rather than implying the
   // capped list is all of it.
-  const stuck = countActionable(stuckEvents.rows)
 
   const cards: OverviewCard[] = [
     {
@@ -89,12 +87,9 @@ export default async function AdminOverviewPage() {
       label: 'Pagos por revisar',
       href: '/admin/payments',
       icon: TriangleAlertIcon,
-      value: String(stuck),
-      hint:
-        stuckEvents.total === 0
-          ? 'Todo conciliado'
-          : `${stuckEvents.total} sin cerrar en total`,
-      alert: stuck > 0 || stuckEvents.truncated,
+      value: String(actionable),
+      hint: total === 0 ? 'Todo conciliado' : `${total} sin cerrar en total`,
+      alert: actionable > 0 || total > rows.length,
     },
     {
       label: 'Métricas',
