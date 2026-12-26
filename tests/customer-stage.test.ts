@@ -20,6 +20,15 @@ function delivery(
 }
 
 describe('customerStage', () => {
+  it('does not wait for the restaurant while the payment is pending', () => {
+    const text = (payment_method: string, payment_status: string) =>
+      customerStage(delivery({ payment_method, payment_status }), null, NOW)
+        .label
+    expect(text('wompi', 'pending')).toBe('Pago pendiente')
+    expect(text('wompi', 'paid')).toBe('Pedido recibido')
+    expect(text('cash', 'pending')).toBe('Pedido recibido')
+  })
+
   // Only a Cerquita courier's delivery has a code.
   it('mentions the code only when a courier carries the order', () => {
     const arriving = { status: 'picked_up', estimated_at: NOW.toISOString() }

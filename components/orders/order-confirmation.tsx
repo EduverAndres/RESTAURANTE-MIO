@@ -69,9 +69,10 @@ export function OrderConfirmation({
       className="rounded-card border-success/30 bg-success/8 p-card mb-8 flex flex-col items-center gap-3 border text-center"
     >
       <DrawnCheck />
-      <p className="text-h3 font-display font-semibold">¡Pedido confirmado!</p>
+      <p className="text-h3 font-display font-semibold">¡Pedido enviado!</p>
       <p className="text-muted-foreground text-sm">
-        Guarda este número por si necesitas hablar con el restaurante.
+        El restaurante debe confirmarlo: aquí verás cuando lo haga. Guarda este
+        número por si necesitas hablar con ellos.
       </p>
       <p className="text-display font-display font-display-soft font-semibold tabular-nums">
         #{shortCode}

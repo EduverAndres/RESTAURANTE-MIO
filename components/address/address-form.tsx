@@ -29,6 +29,7 @@ import {
   searchAddress,
   type GeocodeResult,
 } from '@/lib/geocoding'
+import { orUnconfirmed } from '@/lib/unconfirmed'
 import type { Address } from '@/types/app'
 
 interface AddressFormDialogProps {
@@ -121,7 +122,7 @@ export function AddressFormDialog({
       return
     }
     startTransition(async () => {
-      const result = await saveAddress(
+      const request = saveAddress(
         {
           label,
           line1,
@@ -132,6 +133,7 @@ export function AddressFormDialog({
         },
         address?.id,
       )
+      const result = await orUnconfirmed(request)
       if (!result.ok) {
         toast.error(result.error)
         return

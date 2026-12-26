@@ -194,6 +194,14 @@ export async function claimOrder(
   }
   const claimed = data?.[0]
   if (!claimed) {
+    // A second tap after a lost answer: it may already be theirs.
+    const { data: mine } = await supabase
+      .from('orders')
+      .select('id')
+      .eq('id', orderId)
+      .eq('courier_id', user.id)
+      .maybeSingle()
+    if (mine) return { ok: true }
     return { ok: false, error: 'Otro domiciliario tomó este pedido.' }
   }
 

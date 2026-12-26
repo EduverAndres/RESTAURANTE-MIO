@@ -5,6 +5,7 @@
 // `courier_id` changes) and the courier being about to arrive (the ETA is
 // close). This turns the row into the eight stages the tracking page shows.
 
+import { paymentSettled } from '@/lib/orders/transitions'
 import type { OrderStatus, OrderType } from '@/types/app'
 
 export type CustomerStageKey =
@@ -32,6 +33,9 @@ export interface CustomerStageInput {
   type: OrderType
   courier_id: string | null
   estimated_at: string | null
+  /** The table page does not pass these two. */
+  payment_method?: string
+  payment_status?: string
 }
 
 export function customerStage(
@@ -40,8 +44,17 @@ export function customerStage(
   now: Date,
 ): CustomerStage {
   const who = courierName?.trim() || 'Tu domiciliario'
+  const { payment_method = 'cash', payment_status = '' } = order
   switch (order.status) {
     case 'pending':
+      if (!paymentSettled({ payment_method, payment_status })) {
+        return {
+          key: 'received',
+          label: 'Pago pendiente',
+          description:
+            'Aún no se confirma tu pago. El restaurante podrá aceptar el pedido cuando se confirme.',
+        }
+      }
       return {
         key: 'received',
         label: 'Pedido recibido',

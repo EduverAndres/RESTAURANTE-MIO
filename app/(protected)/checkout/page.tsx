@@ -3,6 +3,7 @@ import { CheckoutForm } from './checkout-form'
 import { requireUser } from '@/lib/auth'
 import { fetchCorporateCheckoutOption } from '@/lib/companies/server'
 import { listPaymentOptions } from '@/lib/payments'
+import { throwOnQueryError } from '@/lib/supabase/query-error'
 import { createClient } from '@/lib/supabase/server'
 
 export const metadata: Metadata = { title: 'Pagar' }
@@ -11,7 +12,7 @@ export const dynamic = 'force-dynamic'
 export default async function CheckoutPage() {
   const { user, profile } = await requireUser('/checkout')
   const supabase = await createClient()
-  const [{ data: addresses }, corporateOption] = await Promise.all([
+  const [{ data: addresses, error }, corporateOption] = await Promise.all([
     supabase
       .from('addresses')
       .select('*')
@@ -20,6 +21,7 @@ export default async function CheckoutPage() {
       .order('created_at', { ascending: false }),
     fetchCorporateCheckoutOption(),
   ])
+  throwOnQueryError(error, 'checkout addresses')
 
   return (
     <div className="container-page py-8 lg:py-12">

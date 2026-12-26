@@ -38,6 +38,8 @@ interface TrackedOrder {
   delivered_at: string | null
   cancelled_at: string | null
   created_at: string
+  payment_method?: string
+  payment_status?: string
 }
 
 interface OrderTrackerProps {

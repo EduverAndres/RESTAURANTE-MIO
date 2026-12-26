@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { cancelAdRequest } from '@/app/dashboard/publicidad/actions'
-import { ConfirmDeleteDialog } from '@/components/dashboard/menu/confirm-delete-dialog'
+import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
 import { Button } from '@/components/ui/button'
 
 /** Withdraws a request that is still waiting for approval. */

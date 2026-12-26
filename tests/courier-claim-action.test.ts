@@ -39,6 +39,7 @@ const APPROVED = {
 let courierProfile: Record<string, unknown> | null = APPROVED
 let claimError: { message: string; code?: string } | null = null
 let claimedRows: Record<string, unknown>[] = []
+let alreadyMine: { id: string } | null = null
 const patches: Record<string, unknown>[] = []
 vi.mock('@/lib/routing', () => ({
   estimateRoute: async () => ({ durationMin: 10 }),
@@ -67,7 +68,12 @@ vi.mock('@/lib/supabase/server', () => ({
         ),
         eq: () => chain,
         is: () => chain,
-        select: async () => ({ data: claimedRows, error: claimError }),
+        select: () =>
+          Object.assign(
+            Promise.resolve({ data: claimedRows, error: claimError }),
+            { eq: () => chain },
+          ),
+        maybeSingle: async () => ({ data: alreadyMine }),
       }
       return chain
     },
@@ -105,7 +111,10 @@ describe('claimOrder', () => {
       ok: false,
       error: 'Otro domiciliario tomó este pedido.',
     })
-    expect(tablesTouched).toEqual(['courier_profiles', 'orders'])
+    // Unless their own first try, whose answer was lost, had arrived.
+    alreadyMine = { id: ORDER_ID }
+    expect(await claimOrder(ORDER_ID)).toEqual({ ok: true })
+    alreadyMine = null
   })
 
   // The pool is closed by RLS until an admin approves the courier; the action

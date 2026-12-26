@@ -10,6 +10,7 @@ import { updateProfile } from './actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { orUnconfirmed } from '@/lib/unconfirmed'
 import {
   profileSchema,
   type ProfileInput,
@@ -38,7 +39,7 @@ export function ProfileForm({ fullName, phone }: ProfileFormProps) {
       phone: values.phone ?? '',
     }
     startTransition(async () => {
-      const result = await updateProfile(input)
+      const result = await orUnconfirmed(updateProfile(input))
       if (!result.ok) {
         toast.error(result.error)
         return

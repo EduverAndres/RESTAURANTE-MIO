@@ -17,6 +17,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { orUnconfirmed, refreshWhenReachable } from '@/lib/unconfirmed'
 
 interface DeliveryCodePanelProps {
   orderId: string
@@ -35,18 +36,10 @@ export function DeliveryCodePanel({ orderId, code }: DeliveryCodePanelProps) {
 
   function confirm() {
     startTransition(async () => {
-      let result: Awaited<ReturnType<typeof confirmDelivery>>
-      try {
-        result = await confirmDelivery(orderId)
-      } catch {
-        toast.error(
-          'No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.',
-        )
-        return
-      }
+      const result = await orUnconfirmed(confirmDelivery(orderId))
       if (!result.ok) {
         toast.error(result.error)
-        router.refresh()
+        void refreshWhenReachable(() => router.refresh())
         return
       }
       toast.success('Entrega confirmada. ¡Buen provecho!')

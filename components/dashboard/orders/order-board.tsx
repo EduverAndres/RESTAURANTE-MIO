@@ -21,6 +21,7 @@ import {
 import { ownAnswers } from '@/lib/orders/own-answers'
 import { ORDER_STATUS_LABELS } from '@/lib/orders/status'
 import { playSoundEvent } from '@/lib/sound/player'
+import { orUnconfirmed, refreshWhenReachable } from '@/lib/unconfirmed'
 import type { Order, OrderStatus } from '@/types/app'
 
 interface OrderBoardProps {
@@ -161,7 +162,10 @@ export function OrderBoard({ storeId, initial }: OrderBoardProps) {
           order.id === orderId ? { ...order, status: to } : order,
         ),
       )
-      void updateOrderStatus(orderId, to).then((result) => {
+      void orUnconfirmed(
+        updateOrderStatus(orderId, to),
+        `No pudimos confirmar el cambio del pedido #${previous.short_code}. Revisa tu conexión y mira en qué columna queda antes de tocarlo otra vez.`,
+      ).then((result) => {
         setPendingIds((current) => {
           const next = new Set(current)
           next.delete(orderId)
@@ -176,7 +180,7 @@ export function OrderBoard({ storeId, initial }: OrderBoardProps) {
             ),
           )
           toast.error(result.error)
-          router.refresh()
+          void refreshWhenReachable(() => router.refresh())
           return
         }
         toast.success(

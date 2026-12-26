@@ -4,8 +4,11 @@ import { LoaderCircleIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { deleteTable, regenerateTableToken } from '@/app/dashboard/tables/actions'
-import { ConfirmDeleteDialog } from '@/components/dashboard/menu/confirm-delete-dialog'
+import {
+  deleteTable,
+  regenerateTableToken,
+} from '@/app/dashboard/tables/actions'
+import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
 import { Button } from '@/components/ui/button'
 
 interface TableCardActionsProps {
@@ -20,7 +23,10 @@ export function TableCardActions({ tableId, number }: TableCardActionsProps) {
   const [confirm, setConfirm] = useState<Confirm>(null)
   const [pending, startTransition] = useTransition()
 
-  function run(action: () => Promise<{ ok: boolean; error?: string }>, done: string) {
+  function run(
+    action: () => Promise<{ ok: boolean; error?: string }>,
+    done: string,
+  ) {
     startTransition(async () => {
       const result = await action()
       if (!result.ok) {

@@ -20,7 +20,7 @@ interface ConfirmDeleteDialogProps {
   onOpenChange: (open: boolean) => void
 }
 
-/** Destructive confirmation used by the menu manager before any delete. */
+/** Destructive confirmation shown before any delete. */
 export function ConfirmDeleteDialog({
   open,
   title,

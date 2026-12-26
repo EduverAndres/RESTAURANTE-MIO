@@ -409,7 +409,9 @@ export function useCheckout({
       toast.success(
         result.repeated
           ? 'Este pedido ya estaba registrado, así que no creamos otro. Revisa el detalle.'
-          : '¡Pedido enviado! El restaurante lo confirmará en breve.',
+          : result.redirectUrl
+            ? 'Pedido registrado. Falta el pago para que el restaurante pueda aceptarlo.'
+            : '¡Pedido enviado! El restaurante lo confirmará en breve.',
       )
       if (result.redirectUrl) {
         // Gateway checkout page: a full navigation, not a client route.

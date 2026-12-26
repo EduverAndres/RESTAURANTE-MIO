@@ -6,6 +6,7 @@ import { useTransition } from 'react'
 import { toast } from 'sonner'
 import { prepareReorder } from './actions'
 import { Button } from '@/components/ui/button'
+import { orUnconfirmed } from '@/lib/unconfirmed'
 import { useCartStore } from '@/stores/cart.store'
 
 /** "Patacón, Jugo de corozo y Arepa" */
@@ -30,7 +31,10 @@ export function RepeatOrderButton({ orderId }: { orderId: string }) {
 
   function repeat() {
     startTransition(async () => {
-      const result = await prepareReorder(orderId)
+      const result = await orUnconfirmed(
+        prepareReorder(orderId),
+        'No pudimos cargar el pedido. Revisa tu conexión e inténtalo de nuevo.',
+      )
       if (!result.ok) {
         toast.error(result.error)
         return

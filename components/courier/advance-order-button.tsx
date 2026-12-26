@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { nextCourierAction } from '@/lib/orders/status'
 import { deliveryCodeSchema } from '@/lib/tracking/delivery-code'
+import { orUnconfirmed, refreshWhenReachable } from '@/lib/unconfirmed'
 import { cn } from '@/lib/utils'
 import type { OrderStatus, OrderType } from '@/types/app'
 
@@ -35,8 +36,6 @@ const SUCCESS_COPY: Partial<Record<OrderStatus, string>> = {
   picked_up: 'Pedido recogido. ¡Buen viaje!',
   delivered: 'Entrega confirmada.',
 }
-const NETWORK_FAILED =
-  'No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.'
 
 /** Single "next step" button for a courier order; hidden when there is none. */
 export function AdvanceOrderButton({
@@ -60,16 +59,11 @@ export function AdvanceOrderButton({
   function run(input?: { code: string }) {
     if (!action) return
     startTransition(async () => {
-      let result: Awaited<ReturnType<typeof advanceOrder>>
-      try {
-        result = await advanceOrder(orderId, action.to, input)
-      } catch {
-        // The action never resolves on a dropped connection; the order is
-        // untouched and the courier just retries.
-        toast.error(NETWORK_FAILED)
-        return
-      }
+      const result = await orUnconfirmed(
+        advanceOrder(orderId, action.to, input),
+      )
       if (!result.ok) {
+        void refreshWhenReachable(() => router.refresh())
         if (input) {
           // A wrong code is answered inside the dialog, not as a toast the
           // courier has to read while the dialog is still open.
@@ -77,7 +71,6 @@ export function AdvanceOrderButton({
           return
         }
         toast.error(result.error)
-        router.refresh()
         return
       }
       setOpen(false)

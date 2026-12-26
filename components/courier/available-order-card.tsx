@@ -19,6 +19,7 @@ import type { CourierOrderSummary } from '@/lib/courier/orders'
 import { formatCOP } from '@/lib/format'
 import { formatTimeCO } from '@/lib/format-date'
 import { formatDistance } from '@/lib/geo'
+import { orUnconfirmed, refreshWhenReachable } from '@/lib/unconfirmed'
 
 /**
  * One order waiting in the pool, with everything a courier decides on at a
@@ -42,10 +43,10 @@ export function AvailableOrderCard({
 
   function claim() {
     startTransition(async () => {
-      const result = await claimOrder(order.id)
+      const result = await orUnconfirmed(claimOrder(order.id))
       if (!result.ok) {
         toast.error(result.error)
-        router.refresh()
+        void refreshWhenReachable(() => router.refresh())
         return
       }
       toast.success('Pedido asignado. ¡A rodar!')

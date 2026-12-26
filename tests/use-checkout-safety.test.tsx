@@ -199,6 +199,9 @@ describe('after a successful order', () => {
     })
     renderCheckout()
     await confirm()
+    expect(toast.success).toHaveBeenCalledWith(
+      expect.stringMatching(/Falta el pago/),
+    )
     expect(screen.getByRole('status')).toHaveTextContent(SENDING)
     // The browser restores the page exactly as it was left.
     expect(screen.getByRole('link', { name: 'Ir al pago' })).toHaveAttribute(

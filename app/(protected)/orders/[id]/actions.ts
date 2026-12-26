@@ -146,7 +146,9 @@ export async function cancelOrder(orderId: string): Promise<Result> {
   if (!data || data.length === 0) {
     return {
       ok: false,
-      error: 'El restaurante ya aceptó el pedido; contáctalo para cancelarlo.',
+      // Accepted, or already cancelled by a try whose answer was lost.
+      error:
+        'El pedido cambió de estado y ya no se puede cancelar desde aquí. Si el restaurante lo aceptó, contáctalo.',
     }
   }
   revalidatePath(`/orders/${orderId}`)
