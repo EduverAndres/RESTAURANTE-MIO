@@ -24,6 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { formatCOP } from '@/lib/format'
 import {
   PAYOUT_PAYMENT_METHOD_LABELS,
   type PayoutPaymentMethod,
@@ -31,6 +32,8 @@ import {
 
 interface PayoutMarkPaidButtonProps {
   payoutId: string
+  /** Negative when the store is the one paying Cerquita. */
+  net: number
   /** A store payout (default) or a courier payout. */
   target?: 'stores' | 'couriers'
 }
@@ -38,6 +41,7 @@ interface PayoutMarkPaidButtonProps {
 /** Records how a payout was paid, which is what closes it. */
 export function PayoutMarkPaidButton({
   payoutId,
+  net,
   target = 'stores',
 }: PayoutMarkPaidButtonProps) {
   const router = useRouter()
@@ -45,6 +49,9 @@ export function PayoutMarkPaidButton({
   const [method, setMethod] = useState<PayoutPaymentMethod>('bank_transfer')
   const [reference, setReference] = useState('')
   const [pending, startTransition] = useTransition()
+  const received = net < 0
+  const action = received ? 'Registrar pago recibido' : 'Marcar pagado'
+  const amount = formatCOP(Math.abs(net))
 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -56,7 +63,11 @@ export function PayoutMarkPaidButton({
         toast.error(result.error)
         return
       }
-      toast.success('Liquidación marcada como pagada.')
+      toast.success(
+        received
+          ? 'Pago de la tienda registrado.'
+          : 'Liquidación marcada como pagada.',
+      )
       setOpen(false)
       router.refresh()
     })
@@ -71,7 +82,7 @@ export function PayoutMarkPaidButton({
           variant="outline"
           className="rounded-pill"
         >
-          Marcar pagado
+          {action}
         </Button>
       </DialogTrigger>
       <DialogContent>
@@ -79,8 +90,16 @@ export function PayoutMarkPaidButton({
           <DialogHeader>
             <DialogTitle>Registrar el pago</DialogTitle>
             <DialogDescription>
-              Queda guardado con tu usuario. Quien recibe la liquidación verá el
-              medio y la referencia.
+              <strong className="text-foreground block">
+                {received
+                  ? `La tienda le paga ${amount} a Cerquita.`
+                  : `Cerquita le paga ${amount} ${target === 'couriers' ? 'al domiciliario' : 'a la tienda'}.`}
+              </strong>{' '}
+              {received
+                ? 'Regístralo solo si ese dinero ya llegó: la deuda queda saldada y deja de descontarse de sus próximas liquidaciones. '
+                : null}
+              Queda guardado con tu usuario. La otra parte verá el medio y la
+              referencia.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
@@ -127,7 +146,7 @@ export function PayoutMarkPaidButton({
                   className="size-3.5 animate-spin"
                 />
               ) : null}
-              Marcar pagado
+              {action}
             </Button>
           </DialogFooter>
         </form>

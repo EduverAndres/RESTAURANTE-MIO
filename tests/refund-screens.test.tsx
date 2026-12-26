@@ -1,17 +1,34 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import AdminOverviewPage from '@/app/admin/page'
 import AdminPaymentsPage from '@/app/admin/payments/page'
 import { HistorySection } from '@/components/dashboard/orders/history-section'
 import type { BoardOrder } from '@/lib/orders/kanban'
 
+vi.mock('server-only', () => ({}))
+vi.mock('@/lib/env', () => ({ APP_NAME: 'Cerquita', env: {} }))
 vi.mock('@/lib/auth', () => ({ requireRole: vi.fn() }))
-vi.mock('@/lib/payments/stuck-events', () => ({
-  STUCK_EVENTS_LIMIT: 200,
-  countActionable: (rows: Row[]) => rows.length,
-  fetchStuckPaymentEvents: async () => ({ rows: db.events, total: 1 }),
+/** Answers `db.events` to every read of the admin's session. */
+vi.mock('@/lib/supabase/server', () => ({
+  createClient: async () => {
+    const query: Row = { data: db.events, count: db.events.length }
+    for (const step of ['from', 'select', 'is', 'eq', 'neq', 'order', 'limit'])
+      query[step] = () => query
+    return query
+  },
 }))
 type Row = Record<string, unknown>
 const db = vi.hoisted(() => ({ events: [{}], orders: [{}], error: '' }))
+const OWED = {
+  ...{ status: 'cancelled', payment_status: 'paid', payment_method: 'wompi' },
+  ...{ total: 25000, payment_ref: 'tx', created_at: '2026-12-01' },
+  stores: { name: 'Donde Javi' },
+}
+const event = (id: string, event_id = 'tx') => ({
+  ...{ id: `${id}-${event_id}`, event_id, status: 'APPROVED' },
+  ...{ amount_in_cents: 2_500_000, received_at: '2026-12' },
+  orders: { ...OWED, id, short_code: id },
+})
 /** Runs the filters over `db.orders`; a third order is left unread. */
 vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => {
@@ -63,7 +80,7 @@ it.each([
 )
 
 it('lists once every cancelled order Cerquita has to refund', async () => {
-  db.events = [{ orderId: 'B', reason: 'refund_due', received_at: '2026-12' }]
+  db.events = [event('B')]
   db.orders = [
     { id: 'A' },
     { id: 'B' },
@@ -72,17 +89,29 @@ it('lists once every cancelled order Cerquita has to refund', async () => {
     { id: 'alive', status: 'preparing' },
     { id: 'returned', payment_status: 'refunded' },
   ].map((other) => ({
-    ...{ status: 'cancelled', payment_status: 'paid', payment_method: 'wompi' },
-    ...{ short_code: other.id, total: 25000, stores: { name: 'Donde Javi' } },
-    ...{ created_at: '2026-12-01', ...other },
+    ...{ ...OWED, short_code: other.id, ...other },
   }))
   render(await AdminPaymentsPage())
   const text = document.body.textContent
-  expect(text?.match(/#./g)).toEqual(['#A'])
+  expect(text?.match(/#./g)).toEqual(['#B', '#A'])
   expect(text).toMatch(/#A.*Donde Javi.*25\.000.*BUTTON/)
   expect(text).toMatch(/3 sin cerrar.*2 de los mostrados.*2 más.*Faltan 1/)
   db.error = 'down'
   await expect(AdminPaymentsPage()).rejects.toThrow('Query failed')
+})
+
+it('keeps the refund of an order that was also charged twice', async () => {
+  // Two payments to give back: hiding either one keeps the customer's money.
+  const orders = [{ ...OWED, id: 'A', short_code: 'A' }]
+  Object.assign(db, { events: [event('A', 'tx2')], orders, error: '' })
+  render(await AdminPaymentsPage())
+  expect(document.body.textContent).toMatch(/Por devolver.*Cobrado dos veces/)
+})
+
+it('counts the refunds due on the overview too', async () => {
+  Object.assign(db, { events: [], orders: [{ ...OWED, id: 'A' }], error: '' })
+  render(await AdminOverviewPage())
+  expect(document.body.textContent).toMatch(/1Pagos por revisar3 sin cerrar/)
 })
 
 it('describes refunds and double charges truthfully to the admin', async () => {

@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
+vi.mock('@/lib/supabase/admin', () => ({}))
 
 // ---------------------------------------------------------------------------
 // The screen is capped, so something falls off. It used to be the oldest rows
@@ -16,7 +17,7 @@ interface Query {
 }
 
 let captured: Query
-let response: { data: unknown[]; count: number | null }
+let response: { data: unknown[]; count: number | null; error?: unknown }
 
 function builder() {
   const self: Record<string, unknown> = {}
@@ -34,7 +35,7 @@ function builder() {
     return self
   }
   self.then = (onOk: (value: unknown) => unknown) =>
-    Promise.resolve({ ...response, error: null }).then(onOk)
+    Promise.resolve({ error: null, ...response }).then(onOk)
   return self
 }
 
@@ -127,6 +128,11 @@ describe('fetchStuckPaymentEvents', () => {
 
     expect(snapshot.total).toBe(1)
     expect(snapshot.truncated).toBe(false)
+  })
+
+  it('never reads a failed query as nothing pending', async () => {
+    response = { data: [], count: null, error: { message: 'down' } }
+    await expect(fetchSnapshot()).rejects.toThrow('Query failed')
   })
 
   it('puts the oldest of the expensive events first', async () => {

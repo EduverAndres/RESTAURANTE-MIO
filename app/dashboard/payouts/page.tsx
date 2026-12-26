@@ -146,6 +146,9 @@ export default async function DashboardPayoutsPage() {
                       />
                       {paymentOf(payout) ? (
                         <span className="text-muted-foreground mt-1 block text-xs">
+                          {isDebtToPlatform(payout)
+                            ? 'Le pagaste este saldo a Cerquita: '
+                            : null}
                           {paymentOf(payout)}
                         </span>
                       ) : null}

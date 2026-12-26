@@ -16,62 +16,19 @@ import { requireRole } from '@/lib/auth'
 import { formatCOP } from '@/lib/format'
 import { formatDateCO } from '@/lib/format-date'
 import { paymentStatusLabel } from '@/lib/orders/status'
-import {
-  STUCK_EVENTS_LIMIT,
-  countActionable,
-  fetchStuckPaymentEvents,
-} from '@/lib/payments/stuck-events'
+import { fetchPaymentsToReview } from '@/lib/payments/stuck-events'
 import {
   UNAPPLIED_EVENT_REASON_HINTS,
   UNAPPLIED_EVENT_REASON_LABELS,
   UNAPPLIED_EVENT_REASON_TONES,
-  compareUnappliedEvents,
 } from '@/lib/payments/unapplied-events'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { throwOnQueryError } from '@/lib/supabase/query-error'
 
 export const metadata: Metadata = { title: 'Pagos por revisar' }
 export const dynamic = 'force-dynamic'
 
 export default async function AdminPaymentsPage() {
   await requireRole(['admin'], '/admin/payments')
-  const stuck = await fetchStuckPaymentEvents()
-  // `isRefundedByPlatform`: cancelled after a normal payment, it has no event.
-  const { data, count, error } = await createAdminClient()
-    .from('orders')
-    .select(
-      'id, short_code, payment_method, payment_status, payment_ref, total, created_at, stores(name)',
-      { count: 'exact' },
-    )
-    .eq('status', 'cancelled')
-    .eq('payment_status', 'paid')
-    .neq('payment_method', 'cash')
-    .neq('payment_method', 'corporate')
-    .order('created_at', { ascending: true })
-    .limit(STUCK_EVENTS_LIMIT)
-  throwOnQueryError(error, 'admin refunds due')
-  const read = data ?? []
-  const listed = stuck.rows.filter((row) => row.reason === 'refund_due')
-  const owed = read
-    .filter(({ id }) => !listed.some((row) => row.orderId === id))
-    .map(({ id, short_code: shortCode, total, ...order }) => ({
-      id,
-      reason: 'refund_due' as const,
-      orderId: id,
-      shortCode,
-      store: order.stores?.name,
-      paymentStatus: order.payment_status,
-      total,
-      reference: order.payment_ref ?? '—',
-      amount: total,
-      gatewayStatus: '—',
-      provider: order.payment_method,
-      received_at: order.created_at,
-      refundable: { orderId: id, shortCode, total },
-    }))
-  const rows = [...stuck.rows, ...owed].sort(compareUnappliedEvents)
-  const total = stuck.total + owed.length + (count ?? read.length) - read.length
-  const actionable = countActionable(stuck.rows) + owed.length
+  const { rows, total, actionable } = await fetchPaymentsToReview()
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -123,7 +80,7 @@ export default async function AdminPaymentsPage() {
                       label={UNAPPLIED_EVENT_REASON_LABELS[row.reason]}
                       tone={UNAPPLIED_EVENT_REASON_TONES[row.reason]}
                     />
-                    <span className="text-muted-foreground mt-1 block max-w-xs text-xs">
+                    <span className="text-muted-foreground mt-1 block w-64 text-xs whitespace-normal">
                       {UNAPPLIED_EVENT_REASON_HINTS[row.reason]}
                     </span>
                   </TableCell>

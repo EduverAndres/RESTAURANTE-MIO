@@ -102,11 +102,12 @@ export function openDebtByStore(
   return debts
 }
 
-export type PayoutDisplayStatus = PayoutStatus | 'carried'
+export type PayoutDisplayStatus = PayoutStatus | 'carried' | 'zero'
 
-/** `carried` reads as its own state: the row is closed, but was not paid. */
+/** `carried` and `zero` (nothing to pay) are closed, but were not paid. */
 export function payoutDisplayStatus(
-  row: Pick<CarryCandidate, 'status' | 'carried_into_payout_id'>,
+  row: Pick<CarryCandidate, 'status' | 'net' | 'carried_into_payout_id'>,
 ): PayoutDisplayStatus {
-  return row.carried_into_payout_id !== null ? 'carried' : row.status
+  if (row.carried_into_payout_id !== null) return 'carried'
+  return row.status === 'pending' && Number(row.net) === 0 ? 'zero' : row.status
 }

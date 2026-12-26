@@ -178,7 +178,10 @@ export default async function AdminPayoutsPage() {
                     </TableCell>
                     <TableCell className="text-right">
                       {status === 'pending' ? (
-                        <PayoutMarkPaidButton payoutId={payout.id} />
+                        <PayoutMarkPaidButton
+                          payoutId={payout.id}
+                          net={Number(payout.net)}
+                        />
                       ) : (
                         <span className="text-muted-foreground text-xs">
                           {payout.paid_at ? formatDateCO(payout.paid_at) : '—'}

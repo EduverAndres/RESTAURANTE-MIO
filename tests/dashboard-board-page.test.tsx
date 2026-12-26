@@ -20,6 +20,7 @@ vi.mock('@/components/dashboard/orders/order-board', () => ({
 }))
 
 const selects: string[] = []
+const ors: string[] = []
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
     from() {
@@ -29,7 +30,7 @@ vi.mock('@/lib/supabase/server', () => ({
         eq: () => chain,
         not: () => ((active = true), chain),
         in: () => chain,
-        gte: () => chain,
+        or: (filter: string) => (ors.push(filter), chain),
         order: () => chain,
         limit: () => chain,
         then: (resolve: (answer: unknown) => void) =>
@@ -78,4 +79,16 @@ it('hands the board the choices, the promised time and the delivery contact', as
   })
   expect(selects[0]).toMatch(/estimated_at/)
   expect(selects[0]).toMatch(/order_items\([^)]*options/)
+})
+
+it('keeps an order of last night that closed today, by the day in Bogotá', async () => {
+  // 23:30 of the 25th in Bogotá, already the 26th in UTC.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-26T04:30:00Z') })
+  ors.length = 0
+  await DashboardPage()
+  vi.useRealTimers()
+  const today = 'gte.2026-12-25T05:00:00.000Z'
+  expect(ors).toEqual([
+    `created_at.${today},delivered_at.${today},cancelled_at.${today}`,
+  ])
 })

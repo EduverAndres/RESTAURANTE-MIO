@@ -132,6 +132,7 @@ export default async function AdminCourierPayoutsPage() {
                       {status === 'pending' && net > 0 ? (
                         <PayoutMarkPaidButton
                           payoutId={payout.id}
+                          net={net}
                           target="couriers"
                         />
                       ) : status === 'pending' ? (

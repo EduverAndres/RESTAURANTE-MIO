@@ -192,4 +192,8 @@ describe('payoutDisplayStatus', () => {
     expect(payoutDisplayStatus(payout())).toBe('pending')
     expect(payoutDisplayStatus(payout({ status: 'paid' }))).toBe('paid')
   })
+
+  it('never leaves a payout in zero waiting for a payment', () => {
+    expect(payoutDisplayStatus(payout({ net: 0 }))).toBe('zero')
+  })
 })

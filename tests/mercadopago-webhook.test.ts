@@ -134,6 +134,20 @@ describe('fetchMercadoPagoPayments', () => {
     expect(await search({ results: [] })).toEqual([])
   })
 
+  it('keeps the approval time of a paid one when another was not read', async () => {
+    const approved = '2026-12-26T10:00:00.000-05:00'
+    const hit = (id: number) => ({ id, external_reference: 'A1B2' })
+    state.verifyPayment.mockImplementation(async (id) =>
+      id === '901' ? { status: 'pending', reference: '901' } : APPROVED,
+    )
+    // Without it a payment made in time counts as late and the order is cancelled.
+    const found = await search({
+      results: [{ ...hit(900), date_approved: approved }, hit(901)],
+    })
+    expect(found?.[0]?.approvedAt).toBe(Date.parse(approved))
+    expect(found?.[1]?.payment.status).toBe('pending')
+  })
+
   it('never reads a doubtful answer as "nobody paid"', async () => {
     expect(await search({}, 500)).toBeNull()
     expect(await search({})).toBeNull()
