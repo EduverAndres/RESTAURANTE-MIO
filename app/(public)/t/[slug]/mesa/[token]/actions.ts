@@ -1,12 +1,13 @@
 'use server'
 
-import { randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { cookies, headers } from 'next/headers'
 import { after } from 'next/server'
 import { absoluteUrl } from '@/lib/site-url'
 import { estimateEtaMinutes } from '@/lib/geo'
 import { clientIp } from '@/lib/http/client-ip'
+import { newOrderId } from '@/lib/cart'
 import { secureCookieFlag } from '@/lib/http/secure-cookie'
 import { logger } from '@/lib/log/logger'
 import {
@@ -23,7 +24,11 @@ import {
   parseGuestOrders,
   serializeGuestOrders,
 } from '@/lib/orders/guest-orders'
-import { getPaymentProvider } from '@/lib/payments'
+import {
+  answerForSentOrder,
+  type OrderAttemptResult,
+} from '@/lib/orders/sent-order'
+import { getPaymentProvider, type CreatePaymentInput } from '@/lib/payments'
 import { newOrderMessage } from '@/lib/push/messages'
 import { sendPushToStoreOwner } from '@/lib/push/send'
 import { checkTableOrderRateLimit } from '@/lib/rate-limit/table-orders'
@@ -38,10 +43,6 @@ import {
   type TableOrderInput,
 } from '@/lib/validations/table-order'
 
-export type PlaceTableOrderResult =
-  | { ok: true; orderId: string; redirectUrl?: string }
-  | { ok: false; error: string; field?: string }
-
 export interface TableRef {
   slug: string
   token: string
@@ -50,13 +51,17 @@ export interface TableRef {
 async function rememberGuestOrder(orderId: string) {
   const cookieStore = await cookies()
   const current = parseGuestOrders(cookieStore.get(GUEST_ORDERS_COOKIE)?.value)
-  cookieStore.set(GUEST_ORDERS_COOKIE, serializeGuestOrders(addGuestOrder(current, orderId)), {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: await secureCookieFlag(),
-    path: '/',
-    maxAge: GUEST_ORDERS_MAX_AGE_SECONDS,
-  })
+  cookieStore.set(
+    GUEST_ORDERS_COOKIE,
+    serializeGuestOrders(addGuestOrder(current, orderId)),
+    {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: await secureCookieFlag(),
+      path: '/',
+      maxAge: GUEST_ORDERS_MAX_AGE_SECONDS,
+    },
+  )
 }
 
 /**
@@ -68,7 +73,7 @@ async function rememberGuestOrder(orderId: string) {
 export async function placeTableOrder(
   ref: TableRef,
   input: TableOrderInput,
-): Promise<PlaceTableOrderResult> {
+): Promise<OrderAttemptResult> {
   const parsed = tableOrderSchema.safeParse(input)
   if (!parsed.success) {
     const issue = parsed.error.issues[0]
@@ -89,7 +94,8 @@ export async function placeTableOrder(
     console.error('Admin client unavailable for table orders', error)
     return {
       ok: false,
-      error: 'No pudimos procesar el pedido en este momento. Inténtalo de nuevo.',
+      error:
+        'No pudimos procesar el pedido en este momento. Inténtalo de nuevo.',
     }
   }
 
@@ -115,20 +121,57 @@ export async function placeTableOrder(
   }
 
   const resolved = await fetchTableByToken(ref.slug, ref.token)
-  if (!resolved)
-    return { ok: false, error: 'Este código QR ya no es válido.' }
+  if (!resolved) return { ok: false, error: 'Este código QR ya no es válido.' }
   const { store, table } = resolved
+  // The order's id is in its link, so it proves nothing. The one the cart keeps
+  // stays private: only who has it can be given that order again.
+  const orderId = newOrderId(
+    createHash('sha256').update(values.orderId).digest().subarray(0, 16),
+  )
+
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  const paymentInput = (
+    order: { short_code: string },
+    amount: number,
+  ): CreatePaymentInput => ({
+    orderId,
+    shortCode: order.short_code,
+    amount,
+    currency: 'COP',
+    customer: {
+      id: user?.id ?? `guest_${orderId}`,
+      email: user?.email ?? null,
+      name: values.guestName,
+    },
+    returnUrl: absoluteUrl(tableOrderPath(ref.slug, ref.token, orderId)),
+  })
+  // A guest has no account to own the order: the table they sit at does.
+  const answerIfSent = async () => {
+    const answer = await answerForSentOrder(
+      admin,
+      orderId,
+      {
+        customerId: user?.id ?? null,
+        table: { storeId: store.id, number: table.number },
+      },
+      paymentInput,
+    )
+    if (answer?.ok) await rememberGuestOrder(orderId)
+    return answer
+  }
+  const sent = await answerIfSent()
+  if (sent) return sent
+
   const timeIssue = orderTimeIssue({
     schedule: store.schedule,
     isOpen: store.is_open,
     now: new Date(),
   })
   if (timeIssue) return { ok: false, error: timeIssue }
-
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
 
   const catalogue = await fetchCatalogue(
     supabase,
@@ -166,7 +209,6 @@ export async function placeTableOrder(
   // prices were checked above: the API no longer accepts orders or items
   // from a session (20261119000100_lock_order_writes), so a guest cannot
   // skip the token by posting to the database directly.
-  const orderId = randomUUID()
   const anonymous = user === null
   const { error: orderError } = await admin.from('orders').insert({
     id: orderId,
@@ -186,8 +228,15 @@ export async function placeTableOrder(
     estimated_at: new Date(Date.now() + etaMinutes * 60_000).toISOString(),
   })
   if (orderError) {
+    const taken = orderError.code === '23505'
+    const twin = taken ? await answerIfSent() : null
+    if (twin) return twin
     console.error('Failed to create table order', orderError)
-    return { ok: false, error: 'No pudimos crear el pedido. Inténtalo de nuevo.' }
+    return {
+      ok: false,
+      error: 'No pudimos crear el pedido. Inténtalo de nuevo.',
+      ...(taken && { idSpent: true }),
+    }
   }
 
   const { error: itemsError } = await admin
@@ -214,28 +263,33 @@ export async function placeTableOrder(
     .maybeSingle()
   const shortCode = created?.short_code ?? orderId.slice(0, 8).toUpperCase()
 
-  const payment = await provider.createPayment({
-    orderId,
-    shortCode,
-    amount: totals.total,
-    currency: 'COP',
-    customer: {
-      id: user?.id ?? `guest_${orderId}`,
-      email: user?.email ?? null,
-      name: values.guestName,
-    },
-    returnUrl: absoluteUrl(tableOrderPath(ref.slug, ref.token, orderId)),
-  })
+  const payment = await provider.createPayment(
+    paymentInput({ short_code: shortCode }, totals.total),
+  )
 
   const recorded = await recordPaymentResult(admin, orderId, payment)
   if (recorded.failed) {
-    return { ok: false, error: recorded.message, field: 'paymentMethod' }
+    return {
+      ok: false,
+      error: recorded.message,
+      field: 'paymentMethod',
+      ...(!recorded.unrecorded && { idSpent: true }),
+    }
   }
+  if (recorded.unrecorded)
+    return {
+      ok: false,
+      unconfirmed: true,
+      error:
+        'No pudimos procesar el pedido en este momento. Inténtalo de nuevo.',
+    }
 
   await rememberGuestOrder(orderId)
   revalidatePath('/dashboard')
 
-  after(() => sendPushToStoreOwner(store.id, newOrderMessage(shortCode, store.name)))
+  after(() =>
+    sendPushToStoreOwner(store.id, newOrderMessage(shortCode, store.name)),
+  )
 
   return { ok: true, orderId, redirectUrl: payment.redirectUrl }
 }

@@ -13,6 +13,7 @@ import { useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { placeTableOrder } from '../actions'
 import { ConsentCheckbox } from '@/components/legal/consent-checkbox'
+import { OrderSending } from '@/components/orders/order-sending'
 import { WompiTrust } from '@/components/payments/wompi-trust'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -20,7 +21,11 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
-import type { CartTable } from '@/lib/cart'
+import {
+  EARLIER_ORDER_FOUND,
+  ORDER_UNCONFIRMED,
+  type CartTable,
+} from '@/lib/cart'
 import { formatCOP } from '@/lib/format'
 import { estimateEtaMinutes } from '@/lib/geo'
 import type { PaymentOption } from '@/lib/payments'
@@ -95,6 +100,12 @@ export function TableCheckoutForm({
     },
   )
   const [pending, startTransition] = useTransition()
+  /** Where the order that now exists is about to open. */
+  const [placed, setPlaced] = useState<{
+    href: string
+    paying: boolean
+    earlier?: boolean
+  } | null>(null)
 
   useEffect(() => setHydrated(true), [])
 
@@ -127,7 +138,7 @@ export function TableCheckoutForm({
       document.getElementById('table-accept')?.focus()
       return
     }
-    const payload: TableOrderInput = {
+    const request: Omit<TableOrderInput, 'orderId'> = {
       guestName,
       notes,
       paymentMethod,
@@ -138,15 +149,40 @@ export function TableCheckoutForm({
         notes: item.notes,
       })),
     }
+    const { orderId, changed, refused } = cart.claimOrderId(
+      JSON.stringify(request),
+    )
     startTransition(async () => {
       const result = await placeTableOrder(
         { slug: store.slug, token: table.token },
-        payload,
-      )
-      if (!result.ok) {
-        toast.error(result.error)
+        { ...request, orderId },
+      ).catch(() => null)
+      if (!result) {
+        toast.error(ORDER_UNCONFIRMED)
         return
       }
+      if (!result.ok) {
+        toast.error(result.error)
+        if (result.idSpent) cart.dropOrderId()
+        else if (!result.unconfirmed) refused()
+        return
+      }
+      const orderPath = tableOrderPath(store.slug, table.token, result.orderId)
+      if (result.repeated && (changed || result.idSpent)) {
+        cart.dropOrderId()
+        if (result.redirectUrl) {
+          setPlaced({ href: result.redirectUrl, paying: true, earlier: true })
+          return
+        }
+        toast.info(EARLIER_ORDER_FOUND, { duration: 12_000 })
+        setPlaced({ href: orderPath, paying: false })
+        router.push(orderPath)
+        return
+      }
+      setPlaced({
+        href: result.redirectUrl ?? orderPath,
+        paying: result.redirectUrl !== undefined,
+      })
       cart.clear()
       toast.success('¡Pedido enviado! En un momento lo llevamos a tu mesa.')
       if (result.redirectUrl) {
@@ -154,9 +190,12 @@ export function TableCheckoutForm({
         window.location.assign(result.redirectUrl)
         return
       }
-      router.push(tableOrderPath(store.slug, table.token, result.orderId))
+      router.push(orderPath)
     })
   }
+
+  if (placed)
+    return <OrderSending {...placed} onReturn={() => setPlaced(null)} />
 
   if (!hydrated) {
     return (

@@ -71,16 +71,26 @@ function from(table: string) {
       product_options: [],
     },
   ]
+  // Every order here is a first attempt: its id finds no earlier one.
+  let earlierAttempt = false
   const chain = {
     select: () => chain,
     update: () => chain,
-    eq: () => chain,
+    eq: (key: string) => {
+      earlierAttempt ||= table === 'orders' && key === 'customer_id'
+      return chain
+    },
+    neq: () => chain,
+    match: () => chain,
     in: () => chain,
     insert: (values: Record<string, unknown>) => {
       if (table === 'orders') inserted.push(values)
       return chain
     },
-    maybeSingle: async () => ({ data: row, error: null }),
+    maybeSingle: async () => ({
+      data: earlierAttempt ? null : row,
+      error: null,
+    }),
     single: async () => ({ data: row, error: null }),
     then: (resolve: (answer: unknown) => void) =>
       resolve({ data: list, error: null }),
@@ -104,6 +114,7 @@ vi.mock('@/lib/tables/server', () => ({
 const items = [{ productId: PRODUCT_ID, quantity: 1 }]
 function order(overrides: Partial<CheckoutInput> = {}) {
   return placeOrder({
+    orderId: crypto.randomUUID(),
     storeId: STORE_ID,
     type: 'pickup',
     paymentMethod: 'cash',
@@ -114,7 +125,7 @@ function order(overrides: Partial<CheckoutInput> = {}) {
 function tableOrder(paymentMethod: 'cash' | 'wompi' = 'cash') {
   return placeTableOrder(
     { slug: 'arepa', token: 'tok' },
-    { guestName: 'Ana', paymentMethod, items },
+    { orderId: crypto.randomUUID(), guestName: 'Ana', paymentMethod, items },
   )
 }
 /** Thursday 24 December 2026 at that Bogotá time. */
