@@ -9,7 +9,7 @@ import {
   rejectAdCampaign,
   setAdCampaignStatus,
 } from '@/app/admin/publicidad/actions'
-import { ConfirmDeleteDialog } from '@/components/dashboard/menu/confirm-delete-dialog'
+import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,

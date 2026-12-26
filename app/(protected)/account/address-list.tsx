@@ -12,15 +12,18 @@ import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { deleteAddress, setDefaultAddress } from './address-actions'
 import { AddressFormDialog } from '@/components/address/address-form'
+import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
+import { orUnconfirmed, refreshWhenReachable } from '@/lib/unconfirmed'
 import type { Address } from '@/types/app'
 
 export function AddressList({ addresses }: { addresses: Address[] }) {
   const router = useRouter()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<Address | null>(null)
+  const [deleting, setDeleting] = useState<Address | null>(null)
   const [pending, startTransition] = useTransition()
 
   function openNew() {
@@ -30,9 +33,10 @@ export function AddressList({ addresses }: { addresses: Address[] }) {
 
   function remove(address: Address) {
     startTransition(async () => {
-      const result = await deleteAddress(address.id)
+      const result = await orUnconfirmed(deleteAddress(address.id))
       if (!result.ok) {
         toast.error(result.error ?? 'No pudimos eliminar la dirección.')
+        void refreshWhenReachable(() => router.refresh())
         return
       }
       toast.success('Dirección eliminada.')
@@ -42,9 +46,10 @@ export function AddressList({ addresses }: { addresses: Address[] }) {
 
   function makeDefault(address: Address) {
     startTransition(async () => {
-      const result = await setDefaultAddress(address.id)
+      const result = await orUnconfirmed(setDefaultAddress(address.id))
       if (!result.ok) {
         toast.error(result.error ?? 'No pudimos actualizar la dirección.')
+        void refreshWhenReachable(() => router.refresh())
         return
       }
       toast.success(
@@ -140,7 +145,7 @@ export function AddressList({ addresses }: { addresses: Address[] }) {
                   size="icon-sm"
                   aria-label={`Eliminar ${address.label ?? 'dirección'}`}
                   disabled={pending}
-                  onClick={() => remove(address)}
+                  onClick={() => setDeleting(address)}
                   className="text-destructive"
                 >
                   <Trash2Icon aria-hidden="true" />
@@ -150,6 +155,14 @@ export function AddressList({ addresses }: { addresses: Address[] }) {
           ))}
         </ul>
       )}
+
+      <ConfirmDeleteDialog
+        open={deleting !== null}
+        title={`Eliminar ${deleting?.label ?? 'la dirección'}`}
+        description="Dejará de aparecer al pedir. Esta acción no se puede deshacer."
+        onConfirm={() => deleting && remove(deleting)}
+        onOpenChange={() => setDeleting(null)}
+      />
 
       <AddressFormDialog
         open={dialogOpen}

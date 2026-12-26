@@ -8,10 +8,8 @@ import { EmptyState } from '@/components/ui/empty-state'
 
 export default function GlobalError({
   error,
-  reset,
 }: {
   error: Error & { digest?: string }
-  reset: () => void
 }) {
   useEffect(() => {
     console.error(error)
@@ -25,7 +23,11 @@ export default function GlobalError({
           description="Ocurrió un error inesperado. Puedes intentar de nuevo o volver al inicio."
           action={
             <div className="flex flex-wrap justify-center gap-2">
-              <Button onClick={reset} className="rounded-pill">
+              {/* `reset` would show the same failed read again. */}
+              <Button
+                onClick={() => window.location.reload()}
+                className="rounded-pill"
+              >
                 <RotateCcwIcon aria-hidden="true" />
                 Intentar de nuevo
               </Button>

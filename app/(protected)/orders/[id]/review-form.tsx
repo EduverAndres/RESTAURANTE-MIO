@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { describedBy } from '@/lib/a11y/forms'
+import { orUnconfirmed } from '@/lib/unconfirmed'
 import { cn } from '@/lib/utils'
 
 const LABELS = ['', 'Muy malo', 'Malo', 'Regular', 'Bueno', 'Excelente']
@@ -55,7 +56,9 @@ export function ReviewForm({
           rating: dish.rating,
           comment: dish.comment,
         }))
-      const result = await submitReview({ orderId, rating, comment, items })
+      const result = await orUnconfirmed(
+        submitReview({ orderId, rating, comment, items }),
+      )
       if (!result.ok) {
         toast.error(result.error)
         return

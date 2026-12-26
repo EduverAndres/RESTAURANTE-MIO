@@ -16,6 +16,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog'
 import { CANCELLED_REFUND_NOTICE } from '@/lib/refunds/plan'
+import { orUnconfirmed, refreshWhenReachable } from '@/lib/unconfirmed'
 
 export function CancelOrderButton({ orderId }: { orderId: string }) {
   const router = useRouter()
@@ -24,9 +25,10 @@ export function CancelOrderButton({ orderId }: { orderId: string }) {
 
   function confirm() {
     startTransition(async () => {
-      const result = await cancelOrder(orderId)
+      const result = await orUnconfirmed(cancelOrder(orderId))
       if (!result.ok) {
         toast.error(result.error)
+        void refreshWhenReachable(() => router.refresh())
         setOpen(false)
         return
       }

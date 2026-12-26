@@ -121,3 +121,11 @@ it('does not ask again for a saved address, unless it never had a point', async 
   await save()
   expect(saveAddress).not.toHaveBeenCalled()
 })
+
+it('keeps the form when the answer never arrives', async () => {
+  saveAddress.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  open()
+  await click(CONFIRM, 'switch')
+  await save()
+  expect(screen.getByLabelText('Dirección')).toHaveValue('Cra 50 # 80-10')
+})

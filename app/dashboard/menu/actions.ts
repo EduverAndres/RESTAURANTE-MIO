@@ -465,18 +465,23 @@ export async function saveProductOptions(
     .maybeSingle()
   if (!product) return { ok: false, error: 'No encontramos el producto.' }
 
-  const { data: existingGroups } = await supabase
+  const { data: existingGroups, error: groupsError } = await supabase
     .from('product_options')
     .select('id')
     .eq('product_id', productId)
   const knownGroupIds = new Set((existingGroups ?? []).map((row) => row.id))
 
-  const { data: existingValues } = knownGroupIds.size
+  const { data: existingValues, error: valuesError } = knownGroupIds.size
     ? await supabase
         .from('product_option_values')
         .select('id')
         .in('option_id', [...knownGroupIds])
-    : { data: [] as { id: string }[] }
+    : { data: [] as { id: string }[], error: null }
+  // Unread rows would pass for new ones and be saved a second time.
+  if (groupsError || valuesError) {
+    console.error('Failed to read options', groupsError ?? valuesError)
+    return { ok: false, error: 'No pudimos guardar las opciones.' }
+  }
   const knownValueIds = new Set((existingValues ?? []).map((row) => row.id))
 
   const groupRows = parsed.data.map((group, position) => ({

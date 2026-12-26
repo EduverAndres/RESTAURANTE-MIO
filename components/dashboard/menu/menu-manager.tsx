@@ -21,7 +21,7 @@ import {
   CategoryList,
   UNCATEGORIZED_KEY,
 } from '@/components/dashboard/menu/category-list'
-import { ConfirmDeleteDialog } from '@/components/dashboard/menu/confirm-delete-dialog'
+import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog'
 import { ProductList } from '@/components/dashboard/menu/product-list'
 import { ProductSheet } from '@/components/dashboard/menu/product-sheet'
 import { moveItem, positionUpdates } from '@/lib/menu/reorder'

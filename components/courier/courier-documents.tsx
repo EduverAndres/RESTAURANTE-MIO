@@ -19,6 +19,7 @@ import {
   checkDocumentFile,
   type CourierDocumentKind,
 } from '@/lib/couriers/documents'
+import { orUnconfirmed, refreshWhenReachable } from '@/lib/unconfirmed'
 import { cn } from '@/lib/utils'
 
 interface CourierDocumentsProps {
@@ -62,9 +63,10 @@ function DocumentRow({
     body.set('kind', kind)
     body.set('file', file)
     startTransition(async () => {
-      const result = await uploadCourierDocument(body)
+      const result = await orUnconfirmed(uploadCourierDocument(body))
       if (!result.ok) {
         setError(result.error)
+        void refreshWhenReachable(() => router.refresh())
         return
       }
       toast.success(`${COURIER_DOCUMENT_LABELS[kind]} subido.`)

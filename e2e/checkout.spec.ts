@@ -53,11 +53,11 @@ test('a customer can order for pickup and land on the tracking page', async ({
   // The celebration only fires for the person who just paid: the checkout
   // hands the order id over in session storage and the tracking page spends
   // it once.
-  await expect(page.getByText('¡Pedido confirmado!')).toBeVisible()
+  await expect(page.getByText('¡Pedido enviado!')).toBeVisible()
   await expectNoA11yViolations(page, 'order tracking · just placed')
 
   await page.reload()
-  await expect(page.getByText('¡Pedido confirmado!')).toHaveCount(0)
+  await expect(page.getByText('¡Pedido enviado!')).toHaveCount(0)
 })
 
 test('protected checkout redirects anonymous visitors to login', async ({
