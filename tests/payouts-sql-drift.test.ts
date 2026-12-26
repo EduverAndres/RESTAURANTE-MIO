@@ -348,6 +348,29 @@ describe('20261225000200 (generate_payouts v6)', () => {
     expect(readSql().match(/^revoke select on public/gm)).toHaveLength(2)
   })
 
+  it.each([
+    ['app/admin/payouts/page.tsx', 'payouts'],
+    ['app/dashboard/payouts/page.tsx', 'payouts'],
+    ['app/courier/ganancias/page.tsx', 'courier_payouts'],
+  ])('lets %s read every column it asks for', (page, table) => {
+    const source = readFileSync(
+      fileURLToPath(new URL(`../${page}`, import.meta.url)),
+      'utf8',
+    )
+    const asked = source
+      .match(
+        new RegExp(`from\\('${table}'\\)\\s*\\.select\\(\\s*'([^']+)'`),
+      )![1]!
+      .replace(/, \w+\(.*\)$/, '')
+      .split(', ')
+    const granted = readSql()
+      .match(
+        new RegExp(`grant select \\(([^)]+)\\)\\s+on public\\.${table} to`),
+      )![1]!
+      .split(', ')
+    expect(granted).toEqual(expect.arrayContaining(asked))
+  })
+
   it('takes the payouts that already exist as announced', () => {
     expect(readSql()).toContain(
       'add column announced_at timestamptz default now(),',

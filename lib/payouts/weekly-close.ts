@@ -229,6 +229,7 @@ async function announce(admin: Admin, closeFailed: boolean): Promise<void> {
         .select('id')
       if (claim.error) throw claim.error
       if (claim.data.length === 0) continue
+      // Delivered before it is recorded: a crash repeats a notice, never loses it.
       const result = await notifyPayout('generated', payout)
       emailsFailed += result.emailsFailed
       if (result.delivered) announced.push(payout)
