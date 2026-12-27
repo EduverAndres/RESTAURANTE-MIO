@@ -9,8 +9,10 @@ import { Reveal } from '@/components/motion/reveal'
 import { daysLabel, type AdPlacementSettings } from '@/lib/ads/pricing'
 import { SPONSORED_LABEL, type AdPlacement } from '@/lib/ads/vocabulary'
 import { APP_NAME } from '@/lib/env'
+import { corporateAccountsEnabled } from '@/lib/env.server'
 import { formatCOP } from '@/lib/format'
 import { ONLINE_PAYMENT_PCT, PLAN_LABELS } from '@/lib/plans'
+import { cn } from '@/lib/utils'
 
 interface Feature {
   id: string
@@ -109,7 +111,11 @@ export function MerchantFeatures({
   /** The price list (lib/marketing/public-data.ts#fetchAdPlacements). */
   adPlacements?: readonly AdPlacementSettings[]
 }) {
-  const features = [...BASE_FEATURES, sponsoredFeature(adPlacements)]
+  const companies = corporateAccountsEnabled()
+  const features = [
+    ...BASE_FEATURES.filter(({ id }) => companies || id !== 'empresas'),
+    sponsoredFeature(adPlacements),
+  ]
   return (
     <section
       aria-labelledby="vende-mas-title"
@@ -124,12 +130,17 @@ export function MerchantFeatures({
             Más formas de llenar tu cocina
           </h2>
           <p className="text-muted-foreground text-lead text-pretty">
-            Además de domicilios, para recoger y mesa: reservas, empresas y
-            visibilidad cuando la necesites.
+            Además de domicilios, para recoger y mesa: reservas
+            {companies ? ', empresas' : ''} y visibilidad cuando la necesites.
           </p>
         </Reveal>
 
-        <ul className="gap-card grid lg:grid-cols-3">
+        <ul
+          className={cn(
+            'gap-card grid',
+            companies ? 'lg:grid-cols-3' : 'lg:grid-cols-2',
+          )}
+        >
           {features.map(({ id, icon: Icon, eyebrow, title, text, points }) => (
             <Reveal
               as="li"

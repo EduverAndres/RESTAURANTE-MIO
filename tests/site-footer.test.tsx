@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 // lib/env validates the public environment at import time, which is not
 // available under vitest; the footer only needs the app name.
 vi.mock('@/lib/env', () => ({ APP_NAME: 'Tienda' }))
+vi.mock('@/lib/env.server', () => ({ corporateAccountsEnabled: () => true }))
 
 const { SiteFooter } = await import('@/components/layout/site-footer')
 

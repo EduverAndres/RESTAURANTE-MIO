@@ -8,6 +8,9 @@ import { SiteFooter } from '@/components/layout/site-footer'
 vi.mock('next/navigation', () => ({ useRouter: () => ({}) }))
 vi.mock('@/app/(protected)/orders/[id]/actions', () => ({}))
 vi.mock('@/lib/env', () => ({ APP_NAME: 'Cerquita', env: {} }))
+vi.mock('@/lib/env.server', () => ({
+  corporateAccountsEnabled: () => false,
+}))
 let methods: string[] = []
 vi.mock('@/lib/payments', () => ({
   listPaymentOptions: () => methods.map((method) => ({ method })),

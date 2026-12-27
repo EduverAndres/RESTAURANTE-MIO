@@ -25,6 +25,7 @@ function order(overrides: Partial<BoardOrder> & { id: string }): BoardOrder {
     notes: null,
     created_at: '2026-09-11T14:50:00.000Z',
     customer_name: 'Ana',
+    guest: false,
     courier_id: null,
     courier_name: null,
     estimated_at: null,

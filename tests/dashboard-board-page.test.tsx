@@ -49,6 +49,7 @@ vi.mock('@/lib/supabase/server', () => ({
                     total: 1,
                     estimated_at: '2026-12-25T00:30:00+00:00',
                     customer: null,
+                    customer_id: null,
                     courier: null,
                     order_items: [
                       {
@@ -81,9 +82,11 @@ it('hands the board the choices, the promised time and the delivery contact', as
   expect(order).toMatchObject({
     estimated_at: '2026-12-25T00:30:00+00:00',
     contact: { phone: '300', address: 'Cra 50' },
+    guest: true,
     items: [{ name: 'Combo', quantity: 2, options: ['Bebida: Limonada'] }],
   })
   expect(selects[0]).toMatch(/estimated_at/)
+  expect(selects[0]).toMatch(/, customer_id,/)
   expect(selects[0]).toMatch(/order_items\([^)]*options/)
 })
 

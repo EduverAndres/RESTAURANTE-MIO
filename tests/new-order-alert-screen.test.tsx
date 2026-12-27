@@ -80,6 +80,7 @@ function order(overrides: Partial<BoardOrder> = {}): BoardOrder {
     created_at: '2026-12-24T17:00:00.000Z',
     estimated_at: null,
     customer_name: 'Ana Pérez',
+    guest: false,
     contact: null,
     courier_id: null,
     courier_name: null,

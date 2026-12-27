@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { StyleSample } from '@/components/home/style-sample'
 import { LiveOrderDemo } from '@/components/motion/live-order-demo'
 import { Button } from '@/components/ui/button'
+import { corporateAccountsEnabled } from '@/lib/env.server'
 import { formatCOP } from '@/lib/format'
 import { supportWhatsAppUrl } from '@/lib/marketplace/support'
 import { listPaymentOptions } from '@/lib/payments'
@@ -219,24 +220,29 @@ const AUDIENCES = [
 ] as const
 
 export function AudienceSection() {
+  const companies = corporateAccountsEnabled()
   return (
     <section
       id="para-quien"
-      aria-label="Para empresas y domiciliarios"
+      aria-label={
+        companies ? 'Para empresas y domiciliarios' : 'Para domiciliarios'
+      }
       className="surface-ink scroll-mt-16"
     >
       <div className="container-page py-section grid gap-14 lg:grid-cols-2">
-        {AUDIENCES.map(({ title, text, href, action }) => (
-          <div key={href} className="flex flex-col items-start gap-5">
-            <h2 className="text-h2 font-display max-w-md font-semibold">
-              {title}
-            </h2>
-            <p className="text-muted-foreground max-w-md">{text}</p>
-            <Button asChild size="lg" className="mt-auto h-12 px-6 text-base">
-              <Link href={href}>{action}</Link>
-            </Button>
-          </div>
-        ))}
+        {AUDIENCES.filter(({ href }) => companies || href !== '/empresas').map(
+          ({ title, text, href, action }) => (
+            <div key={href} className="flex flex-col items-start gap-5">
+              <h2 className="text-h2 font-display max-w-md font-semibold">
+                {title}
+              </h2>
+              <p className="text-muted-foreground max-w-md">{text}</p>
+              <Button asChild size="lg" className="mt-auto h-12 px-6 text-base">
+                <Link href={href}>{action}</Link>
+              </Button>
+            </div>
+          ),
+        )}
       </div>
     </section>
   )

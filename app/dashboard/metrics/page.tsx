@@ -132,6 +132,7 @@ export default async function MetricsPage({ searchParams }: MetricsPageProps) {
           value={formatCOP(kpis.revenue)}
           icon={BanknoteIcon}
           trend={series.map((point) => point.revenue)}
+          hint="Con domicilio y propina, antes de la comisión"
         />
         <KpiTile
           label="Ticket promedio"

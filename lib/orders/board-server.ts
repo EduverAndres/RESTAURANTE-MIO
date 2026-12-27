@@ -15,7 +15,7 @@ import { createClient } from '@/lib/supabase/server'
 import type { OrderItemOption } from '@/types/app'
 
 const BOARD_SELECT =
-  'id, short_code, status, type, table_number, total, payment_status, payment_method, notes, created_at, estimated_at, courier_id, customer:profiles!orders_customer_id_fkey(full_name), courier:profiles!orders_courier_id_fkey(full_name), order_items(name_snapshot, quantity, options)'
+  'id, short_code, status, type, table_number, total, payment_status, payment_method, notes, created_at, estimated_at, courier_id, customer_id, customer:profiles!orders_customer_id_fkey(full_name), courier:profiles!orders_courier_id_fkey(full_name), order_items(name_snapshot, quantity, options)'
 
 /** Today's closed orders shown under the board; active ones are all shown. */
 const HISTORY_LIMIT = 100
@@ -48,6 +48,7 @@ function toBoardOrder(
     created_at: order.created_at,
     estimated_at: order.estimated_at,
     customer_name: order.customer?.full_name ?? null,
+    guest: order.customer_id === null,
     contact,
     courier_id: order.courier_id,
     courier_name: firstNameOnly(order.courier?.full_name),

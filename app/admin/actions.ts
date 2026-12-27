@@ -82,6 +82,24 @@ export async function setStoreStatus(
 
   await requireRole(['admin'])
   const admin = createAdminClient()
+  // Activating a store that is not paused opens it for orders.
+  if (parsed.data === 'active') {
+    const { data: unplaced, error: readError } = await admin
+      .from('stores')
+      .select('id')
+      .eq('id', storeId)
+      .eq('is_open', true)
+      .is('address', null)
+      .maybeSingle()
+    if (readError) return { ok: false, error: GENERIC_ERROR }
+    if (unplaced) {
+      return {
+        ok: false,
+        error:
+          'Esta tienda no tiene dirección. Antes de activarla, su titular debe agregarla en Tienda, «Ubicación y entregas», o dejar la tienda en pausa.',
+      }
+    }
+  }
   const { data: store, error } = await admin
     .from('stores')
     .update({ status: parsed.data })

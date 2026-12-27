@@ -12,11 +12,13 @@ import {
 } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { notFound } from 'next/navigation'
 import { SiteFooter } from '@/components/layout/site-footer'
 import { CompanyBudgetCalculator } from '@/components/marketing/company-budget-calculator'
 import { Reveal } from '@/components/motion/reveal'
 import { Button } from '@/components/ui/button'
 import { APP_NAME } from '@/lib/env'
+import { corporateAccountsEnabled } from '@/lib/env.server'
 import { planVars } from '@/lib/marketplace/plans-of-day'
 
 export const metadata: Metadata = {
@@ -126,6 +128,7 @@ const FAQ = [
 ] as const
 
 export default function CompaniesLandingPage() {
+  if (!corporateAccountsEnabled()) notFound()
   return (
     <>
       <section className="surface-plan" style={planVars('fresco')}>

@@ -40,6 +40,8 @@ export interface BoardOrder {
   created_at: string
   estimated_at: string | null
   customer_name: string | null
+  /** Placed without an account, which only a table QR allows. */
+  guest: boolean
   /** Only on deliveries without a courier, see `fetchDeliveryContacts`. */
   contact: DeliveryContact | null
   /** The platform courier who claimed it, if any. */

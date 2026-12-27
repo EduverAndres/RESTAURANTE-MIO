@@ -155,6 +155,9 @@ export class FakePaymentsDb {
         filter((row) => row[column] !== value),
       is: (column: string, value: unknown) =>
         filter((row) => (row[column] ?? null) === value),
+      /** Only the form the code uses: `not(column, 'is', null)`. */
+      not: (column: string, _operator: 'is', value: null) =>
+        filter((row) => (row[column] ?? null) !== value),
       in: (column: string, values: unknown[]) =>
         filter((row) => values.includes(row[column])),
       gt: (column: string, value: string) =>

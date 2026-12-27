@@ -12,6 +12,7 @@ import { SavingsCalculator } from '@/components/marketing/savings-calculator'
 import { Reveal } from '@/components/motion/reveal'
 import { Button } from '@/components/ui/button'
 import { APP_NAME } from '@/lib/env'
+import { corporateAccountsEnabled } from '@/lib/env.server'
 import {
   fetchAdPlacements,
   fetchDemoStoreSlug,
@@ -20,7 +21,7 @@ import { BASE_COMMISSION_PCT } from '@/lib/plans'
 
 export const metadata: Metadata = {
   title: `${APP_NAME} · El canal propio de tu restaurante`,
-  description: `Recibe pedidos a domicilio, para recoger y desde la mesa, reservas y pedidos de empresas con tu propia marca. Empieza sin mensualidad: 0 % en la mesa y ${BASE_COMMISSION_PCT} % en domicilio.`,
+  description: `Recibe pedidos a domicilio, para recoger y desde la mesa${corporateAccountsEnabled() ? ', reservas y pedidos de empresas' : ' y reservas'} con tu propia marca. Empieza sin mensualidad: 0 % en la mesa y ${BASE_COMMISSION_PCT} % en domicilio.`,
 }
 
 /**

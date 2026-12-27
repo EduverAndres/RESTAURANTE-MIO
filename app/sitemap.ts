@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next'
+import { corporateAccountsEnabled } from '@/lib/env.server'
 import { siteUrl, storeUrl } from '@/lib/site-url'
 import { createClient } from '@/lib/supabase/server'
 
@@ -25,7 +26,9 @@ const STATIC_PATHS = [
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const site = siteUrl()
-  const pages: MetadataRoute.Sitemap = STATIC_PATHS.map((path) => ({
+  const pages: MetadataRoute.Sitemap = STATIC_PATHS.filter(
+    (path) => path !== '/empresas' || corporateAccountsEnabled(),
+  ).map((path) => ({
     url: `${site}${path === '/' ? '' : path}`,
   }))
 
