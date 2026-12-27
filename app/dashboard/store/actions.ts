@@ -278,7 +278,7 @@ export async function uploadStoreAsset(
 
   const { data: store } = await supabase
     .from('stores')
-    .select('id, slug, theme')
+    .select('id, slug')
     .eq('id', storeId)
     .eq('owner_id', user.id)
     .maybeSingle()
@@ -308,10 +308,20 @@ export async function uploadStoreAsset(
   const column = linkedAssetColumn(kind)
   if (!column || formData.get('draft') === 'true') return { ok: true, url }
 
+  // Read again: the design may have been saved while the file was uploading.
+  const { data: latest } = await supabase
+    .from('stores')
+    .select('theme')
+    .eq('id', storeId)
+    .eq('owner_id', user.id)
+    .maybeSingle()
+  if (!latest)
+    return { ok: false, error: 'Subimos la imagen pero no pudimos guardarla.' }
+
   // The theme's own logo or cover wins on the store page, so it has to move
   // too: otherwise the upload would save and never show.
   const theme = overrideThemeImage(
-    store.theme,
+    latest.theme,
     column === 'logo_url' ? 'logo' : 'cover',
     url,
   )

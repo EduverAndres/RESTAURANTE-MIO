@@ -11,6 +11,7 @@ const file = (name: string, id = STORE_ID) =>
 /** One fake `stores`/`products` table: reads give `row`, writes are recorded. */
 const db = vi.hoisted(() => ({
   row: null as Record<string, unknown> | null,
+  duringUpload: undefined as (() => void) | undefined,
   writes: [] as { values: Record<string, unknown>; filters: unknown[][] }[],
 }))
 
@@ -26,7 +27,10 @@ vi.mock('@/lib/supabase/server', () => ({
     auth: { getUser: async () => ({ data: { user: { id: 'owner' } } }) },
     storage: {
       from: () => ({
-        upload: async () => ({ error: null }),
+        upload: async () => {
+          db.duringUpload?.()
+          return { error: null }
+        },
         getPublicUrl: () => ({ data: { publicUrl: `${file('nuevo.png')}` } }),
       }),
     },
@@ -75,6 +79,7 @@ const store = (theme: unknown = {}) => ({
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', BASE)
   db.writes = []
+  db.duringUpload = undefined
   db.row = store()
 })
 
@@ -93,6 +98,14 @@ describe('updateStoreTheme', () => {
     expect(result).toEqual({ ok: true })
     expect(db.writes[0].values).toMatchObject({ logo_url: null })
     expect(db.writes[0].values).not.toHaveProperty('cover_url')
+  })
+
+  it('copies a new cover to the listings and leaves the logo', async () => {
+    const imageUrl = file('cover-2.png')
+    const theme = { ...shown(), banner: { ...shown().banner, imageUrl } }
+    expect(await updateStoreTheme(STORE_ID, theme)).toEqual({ ok: true })
+    expect(db.writes[0].values).toMatchObject({ cover_url: imageUrl })
+    expect(db.writes[0].values).not.toHaveProperty('logo_url')
   })
 
   it('leaves both columns alone when only the look changes', async () => {
@@ -217,6 +230,15 @@ describe('uploadStoreAsset', () => {
       logo_url: file('nuevo.png'),
       theme: { logoUrl: file('nuevo.png'), primary: '#123456' },
     })
+  })
+
+  it('keeps a design saved while the file was uploading', async () => {
+    db.row = store({ logoUrl: file('viejo.png'), primary: '#123456' })
+    db.duringUpload = () => {
+      db.row = store({ logoUrl: file('viejo.png'), primary: '#abcdef' })
+    }
+    expect((await upload()).ok).toBe(true)
+    expect(db.writes[0].values.theme).toMatchObject({ primary: '#abcdef' })
   })
 
   it('publishes nothing while the editor holds a draft', async () => {

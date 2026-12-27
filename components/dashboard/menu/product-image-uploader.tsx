@@ -47,6 +47,7 @@ export function ProductImageUploader({
 }: ProductImageUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [url, setUrl] = useState(currentUrl)
+  const [retryPhoto, setRetryPhoto] = useState(failedPhoto)
   const [pending, startTransition] = useTransition()
 
   // Free the local preview when another photo replaces it or the sheet closes.
@@ -92,6 +93,7 @@ export function ProductImageUploader({
         return
       }
       setUrl(result.url)
+      setRetryPhoto(null)
       onUploaded?.()
       toast.success('Foto actualizada.')
     })
@@ -103,6 +105,8 @@ export function ProductImageUploader({
       onPick(null)
       return
     }
+    if (!window.confirm('¿Quitar la foto? Desaparece del menú de inmediato.'))
+      return
     startTransition(async () => {
       const result = await removeProductImage(storeId, productId).catch(
         () => ({ ok: false, error: OFFLINE }) as const,
@@ -179,14 +183,14 @@ export function ProductImageUploader({
             </Button>
           ) : null}
         </div>
-        {failedPhoto && !url ? (
+        {retryPhoto && !url ? (
           <div role="alert" className="space-y-2 text-sm">
             <p>El producto quedó creado, pero falta su foto.</p>
             <Button
               type="button"
               className="rounded-pill h-11"
               disabled={pending}
-              onClick={() => void handleFile(failedPhoto)}
+              onClick={() => void handleFile(retryPhoto)}
             >
               Reintentar con la misma foto
             </Button>

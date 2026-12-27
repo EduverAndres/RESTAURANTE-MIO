@@ -156,7 +156,7 @@ export function ProductSheet({
             </SheetTitle>
             <SheetDescription>
               {product
-                ? 'Los cambios se publican al guardar.'
+                ? 'La foto cambia al instante; lo demás, al guardar.'
                 : 'Nombre, precio y opciones del plato.'}
             </SheetDescription>
           </SheetHeader>

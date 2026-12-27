@@ -25,7 +25,7 @@ const COPY: Record<LinkedAssetKind, { label: string; hint: string }> = {
   logo: { label: 'Logo', hint: 'Cuadrado, mínimo 256 px. PNG, JPG o WebP.' },
   cover: {
     label: 'Portada',
-    hint: 'Horizontal, ideal 1600 × 600. Hasta 3 MB.',
+    hint: 'Horizontal, ideal 1600 × 600. Si pesa mucho, la reducimos.',
   },
 }
 

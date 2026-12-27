@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BoardOrder } from '@/lib/orders/kanban'
 import {
   isBeingWritten,
@@ -7,7 +7,8 @@ import {
   spokenOrder,
   waitingLabel,
 } from '@/lib/orders/new-order-alert'
-import { pickSpanishVoice } from '@/lib/sound/speech'
+import { useSoundPreferences } from '@/lib/sound/preferences'
+import { pickSpanishVoice, speak } from '@/lib/sound/speech'
 
 const NOW = Date.parse('2026-12-24T17:05:00.000Z')
 
@@ -139,5 +140,45 @@ describe('pickSpanishVoice', () => {
     expect(pickSpanishVoice([helena, google])).toBe(google)
     expect(pickSpanishVoice([helena, google, salome])).toBe(salome)
     expect(pickSpanishVoice([helena])).toBe(helena)
+  })
+})
+
+describe('speak', () => {
+  const online = { lang: 'es-CO', name: 'Salome Online (Natural)' }
+  const local = { lang: 'es-ES', name: 'Helena', localService: true }
+  const said: { voice?: unknown; onerror?: (e: { error: string }) => void }[] =
+    []
+
+  function start(onLine: boolean) {
+    said.length = 0
+    useSoundPreferences.setState({ enabled: true })
+    vi.stubGlobal('SpeechSynthesisUtterance', class {})
+    vi.stubGlobal('navigator', { onLine })
+    vi.stubGlobal('speechSynthesis', {
+      getVoices: () => [local, online],
+      speak: (utterance: (typeof said)[number]) => said.push(utterance),
+    })
+    speak('Hola')
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('repeats with the installed voice, once, when the online one fails', () => {
+    start(true)
+    expect(said[0].voice).toBe(online)
+    said[0].onerror?.({ error: 'network' })
+    expect(said[1].voice).toBe(local)
+    said[1].onerror?.({ error: 'synthesis-failed' })
+    expect(said).toHaveLength(2)
+  })
+
+  it('does not repeat what the merchant silenced', () => {
+    start(true)
+    said[0].onerror?.({ error: 'canceled' })
+    expect(said).toHaveLength(1)
+  })
+
+  it('goes straight to the installed voice without a connection', () => {
+    start(false)
+    expect(said[0].voice).toBe(local)
   })
 })

@@ -31,18 +31,33 @@ if (typeof window !== 'undefined') window.speechSynthesis?.getVoices()
 export function speak(text: string): void {
   try {
     if (!useSoundPreferences.getState().enabled) return
-    const utterance = new SpeechSynthesisUtterance(text)
-    utterance.lang = 'es-CO'
-    utterance.rate = 0.95
-    const voice = pickSpanishVoice(window.speechSynthesis.getVoices())
-    if (voice) {
-      utterance.voice = voice
-      utterance.lang = voice.lang
-    }
-    window.speechSynthesis.speak(utterance)
+    const voices = window.speechSynthesis.getVoices()
+    const installed = voices.filter((voice) => voice.localService)
+    // The natural voices usually live on a server: offline they say nothing.
+    const voice = pickSpanishVoice(navigator.onLine ? voices : installed)
+    const fallback = pickSpanishVoice(installed)
+    say(text, voice, () => {
+      if (voice && !voice.localService) say(text, fallback)
+    })
   } catch {
     // No speech on this browser: stay silent.
   }
+}
+
+function say(
+  text: string,
+  voice: SpeechSynthesisVoice | null,
+  onFailure?: () => void,
+): void {
+  const utterance = new SpeechSynthesisUtterance(text)
+  utterance.lang = voice?.lang ?? 'es-CO'
+  utterance.rate = 0.95
+  if (voice) utterance.voice = voice
+  utterance.onerror = ({ error }) => {
+    // Those two mean someone silenced it, not that the voice failed.
+    if (error !== 'canceled' && error !== 'interrupted') onFailure?.()
+  }
+  window.speechSynthesis.speak(utterance)
 }
 
 export function stopSpeaking(): void {
