@@ -41,6 +41,7 @@ describe('StoreOwnerCell', () => {
     expect(dialog.textContent).toContain('javi@example.com')
     expect(dialog.textContent).toContain('Donde Javi')
     expect(dialog.textContent).toMatch(/pierde el acceso/)
+    expect(dialog.textContent).toMatch(/ya tiene cuenta activa/)
     expect(actions.linkStoreOwner).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Sí, vincular' }))

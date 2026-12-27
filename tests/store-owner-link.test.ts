@@ -48,6 +48,7 @@ let fail: {
   store?: boolean
   storeRead?: boolean
   profile?: boolean
+  profileRead?: boolean
   metadata?: boolean
   mail?: { code?: string; status?: number }
 }
@@ -82,6 +83,8 @@ function table(name: string) {
         if (fail.profile) return { data: null, error: { message: 'down' } }
         db.roles[id] = payload.role as string
       }
+      if (!payload && fail.profileRead)
+        return { data: null, error: { message: 'down' } }
       const role = db.roles[id]
       return { data: role ? [{ id, role }] : [], error: null }
     }
@@ -327,6 +330,23 @@ describe('linkStoreOwner: existing account', () => {
     expect(db.owner).toBe(OLD_OWNER)
   })
 
+  it('does not demote a merchant whose two role copies disagreed', async () => {
+    for (const [profile, claim] of [
+      ['merchant', 'customer'],
+      ['customer', 'merchant'],
+    ]) {
+      db.users = db.users.filter((user) => user.id !== PERSON)
+      addUser({ id: PERSON, app_metadata: { role: claim } })
+      userById(PERSON).app_metadata.role = claim
+      db.roles[PERSON] = profile!
+      fail.store = true
+
+      expect((await link()).ok).toBe(false)
+      expect(db.roles[PERSON]).toBe('merchant')
+      expect(userById(PERSON).app_metadata.role).toBe('merchant')
+    }
+  })
+
   it('says so when the owner changed in between', async () => {
     addUser({ id: PERSON })
     beforeStoreUpdate = () => {
@@ -397,6 +417,40 @@ describe('linkStoreOwner: invitation', () => {
     expect((await link('otro@example.com')).ok).toBe(true)
     expect(pendingOf(INVITED)).toBeUndefined()
     expect(pendingOf(PERSON)).toEqual({ [STORE]: OLD_OWNER })
+  })
+
+  it('voids the previous person before writing to the new one', async () => {
+    await link()
+    fail.mail = { status: 500 }
+    const result = await link('otro@example.com')
+    expect(result.ok ? '' : result.error).toMatch(/no se envió/i)
+    expect(result.ok ? '' : result.error).toMatch(
+      /invitación anterior quedó cancelada/i,
+    )
+    expect(pendingOf(INVITED)).toBeUndefined()
+
+    // The mistyped person can still open their link, but gets no store.
+    accept()
+    await choosePassword()
+    expect(db.owner).toBe(OLD_OWNER)
+  })
+
+  it('sends nothing when the previous invitation cannot be voided', async () => {
+    await link()
+    fail.metadata = true
+    const result = await link('otro@example.com')
+    expect(result.ok ? '' : result.error).toMatch(
+      /no pudimos cancelar la invitación anterior/i,
+    )
+    expect(db.mails).toHaveLength(1)
+  })
+
+  it('warns when a voided password was left without an email', async () => {
+    addUser({ id: PERSON, email_confirmed_at: undefined, password: 'vieja-1' })
+    fail.mail = { status: 500 }
+    const result = await link()
+    expect(result.ok ? '' : result.error).toMatch(/¿Olvidaste tu contraseña\?/)
+    expect(result.ok ? '' : result.error).not.toMatch(/invitación anterior/)
   })
 
   it('reports a mail failure, keeps the owner and logs no address', async () => {
@@ -497,6 +551,15 @@ describe('accepting the invitation', () => {
     const result = await choosePassword()
     expect(result.ok && result.notice).toMatch(/domiciliario/)
     expect(db.owner).toBe(OLD_OWNER)
+    expect(pendingOf(INVITED)).toBeUndefined()
+  })
+
+  it('keeps the pending store when the account could not be checked', async () => {
+    await link()
+    accept()
+    fail.profileRead = true
+    expect((await choosePassword()).ok).toBe(false)
+    expect(pendingOf(INVITED)).toEqual({ [STORE]: OLD_OWNER })
   })
 
   it('ignores a pending store in the metadata a user can edit', async () => {

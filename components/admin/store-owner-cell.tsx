@@ -26,6 +26,8 @@ interface StoreOwnerCellProps {
   ownerEmail: string | null
   /** Invited to own the store and not in yet. */
   pendingEmail: string | null
+  /** The accounts could not be read: emails and invitations are unknown. */
+  unavailable?: boolean
 }
 
 /** Who owns a store, and the way to hand it to someone else by email. */
@@ -35,6 +37,7 @@ export function StoreOwnerCell({
   ownerName,
   ownerEmail,
   pendingEmail,
+  unavailable = false,
 }: StoreOwnerCellProps) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -98,7 +101,7 @@ export function StoreOwnerCell({
       <div>
         <span className="block">{ownerName ?? 'Sin nombre'}</span>
         <span className="text-muted-foreground block text-xs">
-          {ownerEmail ?? 'Sin correo'}
+          {ownerEmail ?? (unavailable ? 'Correo no disponible' : 'Sin correo')}
         </span>
       </div>
 
@@ -141,6 +144,7 @@ export function StoreOwnerCell({
             size="sm"
             variant="outline"
             className="rounded-pill"
+            disabled={unavailable}
             aria-label={`Vincular titular de ${storeName}`}
           >
             Vincular titular
@@ -170,8 +174,8 @@ export function StoreOwnerCell({
             </DialogHeader>
             {email ? (
               <p className="text-muted-foreground">
-                Si ese correo ya tiene cuenta, el cambio es inmediato. Si no, le
-                enviamos una invitación y el titular actual sigue hasta que la
+                Si ese correo ya tiene cuenta activa, el cambio es inmediato. Si
+                no, le enviamos un correo y el titular actual sigue hasta que la
                 persona cree su contraseña.
                 {pendingEmail && pendingEmail !== email
                   ? ` La invitación pendiente a ${pendingEmail} queda sin efecto.`
