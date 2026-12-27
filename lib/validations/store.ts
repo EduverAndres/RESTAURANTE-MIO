@@ -206,7 +206,48 @@ export function formToSchedule(form: ScheduleForm): StoreSchedule {
   return schedule
 }
 
-export const storeSettingsSchema = createStoreSchema.extend({
+/** Empty while the store has no pin; the form holds that as NaN. */
+const optionalCoordinate = (limit: number) =>
+  z
+    .number()
+    .min(-limit)
+    .max(limit)
+    .nullable()
+    .or(z.nan().transform(() => null))
+
+/**
+ * Editing a store. A store created without a location (the administrator may
+ * do that) can still change its name, texts and hours; what it cannot do is
+ * keep an address without its pin or the other way round.
+ */
+export const storeDetailsSchema = createStoreSchema
+  .extend({
+    address: storeLogisticsSchema.shape.address
+      .or(z.literal(''))
+      .nullable()
+      .transform((value) => value || null),
+    lat: optionalCoordinate(90),
+    lng: optionalCoordinate(180),
+  })
+  .superRefine((store, ctx) => {
+    const located = store.lat !== null && store.lng !== null
+    if (store.address && !located)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['lat'],
+        message: 'Ubica el local en el mapa.',
+      })
+    if (!store.address && located)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['address'],
+        message: 'Ingresa la dirección del local.',
+      })
+  })
+export type StoreDetailsInput = z.input<typeof storeDetailsSchema>
+export type StoreDetailsValues = z.output<typeof storeDetailsSchema>
+
+export const storeSettingsSchema = storeDetailsSchema.safeExtend({
   schedule: scheduleSchema,
 })
 export type StoreSettingsInput = z.input<typeof storeSettingsSchema>

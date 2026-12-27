@@ -846,6 +846,17 @@ body:has([data-store-theme]) [data-site-header] {
   background-color: var(--background);
 }
 
+/* On a phone a restaurant's page wears one bar, its own, with the platform's
+   icon in it; the bottom nav has the rest of the site header. */
+@media (width < 48rem) {
+  body:has([data-store-header]) [data-site-header] {
+    display: none;
+  }
+  body:has([data-store-header]) [data-store-theme] {
+    --site-header-h: 0rem;
+  }
+}
+
 /* A page dressed by StoreThemeScope fills the space under the site header
    (the layout's <main> is flex-1), and its footer, `mt-auto`, sits at the
    bottom. With a full-viewport minimum instead, a short page (the booking

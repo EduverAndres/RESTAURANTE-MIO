@@ -192,7 +192,7 @@ export function ProductCard({
           </ul>
         ) : null}
 
-        <div className="mt-auto flex items-center justify-between gap-2 pt-2">
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2">
           <span
             className={cn(
               'text-lead font-semibold text-[var(--store-primary)] tabular-nums transition-opacity',

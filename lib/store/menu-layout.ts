@@ -24,7 +24,8 @@ export interface MenuLayoutStrategy {
 
 const GRID: MenuLayoutStrategy = {
   container: 'grid grid-cols-1 gap-card sm:grid-cols-2 lg:grid-cols-3',
-  item: () => '',
+  // A store's own CSS may set `1fr` columns, which never go below their content.
+  item: () => 'min-w-0',
   orientation: 'column',
   feature: () => false,
   fixedRatio: true,
@@ -42,7 +43,7 @@ const MAGAZINE: MenuLayoutStrategy = {
   container: 'grid grid-cols-1 gap-card sm:grid-cols-2 lg:grid-cols-3',
   // The first product of every category runs across two columns and shows its
   // full description; the rest fall back to a normal cell.
-  item: (index) => (index === 0 ? 'sm:col-span-2' : ''),
+  item: (index) => (index === 0 ? 'min-w-0 sm:col-span-2' : 'min-w-0'),
   orientation: 'column',
   feature: (index) => index === 0,
   fixedRatio: true,

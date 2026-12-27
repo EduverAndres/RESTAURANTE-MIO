@@ -2,6 +2,7 @@ import { SectionShell } from '@/components/store/sections/section-shell'
 import { StoreMenu } from '@/components/store/store-menu'
 import type { StoreSectionProps } from '@/components/store/storefront-context'
 import { fetchMenu } from '@/lib/store/data'
+import { themeText } from '@/lib/theme'
 
 /** The anchor every hero CTA and the "Ver el menú" link point at. */
 export const MENU_SECTION_ID = 'menu'
@@ -13,8 +14,8 @@ export async function MenuSection({ context }: StoreSectionProps) {
   return (
     <SectionShell
       id={MENU_SECTION_ID}
-      eyebrow="La carta"
-      title="Nuestro menú"
+      eyebrow={themeText(theme, 'menuEyebrow')}
+      title={themeText(theme, 'menuTitle')}
       className="pb-32"
     >
       <StoreMenu

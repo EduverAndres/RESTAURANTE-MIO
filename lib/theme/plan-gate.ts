@@ -61,6 +61,7 @@ function lookOf(theme: StoreTheme): string {
     story: null,
     social: null,
     footer: { ...theme.footer, text: null },
+    texts: null,
   })
 }
 

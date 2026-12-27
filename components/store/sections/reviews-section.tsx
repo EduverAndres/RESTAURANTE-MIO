@@ -15,6 +15,7 @@ import {
   reviewsSectionMode,
 } from '@/lib/store/reviews-summary'
 import { SECTION_ANCHORS } from '@/lib/store/sections'
+import { themeText } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 
 const dateFormatter = new Intl.DateTimeFormat('es-CO', {
@@ -83,8 +84,8 @@ export async function ReviewsSection({ context }: StoreSectionProps) {
   return (
     <SectionShell
       id={SECTION_ANCHORS.reviews}
-      eyebrow="Testimonios"
-      title="Lo que dicen de nosotros"
+      eyebrow={themeText(theme, 'reviewsEyebrow')}
+      title={themeText(theme, 'reviewsTitle')}
       tone="surface"
       // The list shows the average large beside the quote; the line under
       // the title would only repeat it.

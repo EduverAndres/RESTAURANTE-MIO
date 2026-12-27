@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod'
 import { LoaderCircleIcon } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { OptionGroupsEditor } from '@/components/dashboard/menu/option-groups-editor'
 import { ProductImageUploader } from '@/components/dashboard/menu/product-image-uploader'
@@ -47,7 +47,10 @@ interface ProductSheetProps {
   product: ProductWithOptions | null
   defaultCategoryId: string | null
   pending: boolean
-  onSubmit: (values: ProductFormValues) => void
+  /** `photo` is only set for a new product; an existing one uploads at once. */
+  onSubmit: (values: ProductFormValues, photo: File | null) => void
+  /** The photo this product was just created without. */
+  failedPhoto: File | null
   onImageUploaded: () => void
   onOpenChange: (open: boolean) => void
 }
@@ -102,6 +105,7 @@ export function ProductSheet({
   defaultCategoryId,
   pending,
   onSubmit,
+  failedPhoto,
   onImageUploaded,
   onOpenChange,
 }: ProductSheetProps) {
@@ -115,12 +119,17 @@ export function ProductSheet({
   // values (including option groups) must survive, so that transition skips
   // the reset; any other change still resets as before.
   const resetForRef = useRef<string | null>(null)
+  const photoRef = useRef<File | null>(null)
+  const [preparing, setPreparing] = useState(false)
   useEffect(() => {
     if (!open) {
       resetForRef.current = null
+      photoRef.current = null
       return
     }
     const key = product?.id ?? NEW_PRODUCT_KEY
+    // Same product still open: never throw away what is being typed.
+    if (resetForRef.current === key) return
     if (resetForRef.current === NEW_PRODUCT_KEY && product) {
       resetForRef.current = key
       return
@@ -135,7 +144,9 @@ export function ProductSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
         <form
-          onSubmit={form.handleSubmit((values) => onSubmit(values))}
+          onSubmit={form.handleSubmit((values) =>
+            onSubmit(values, photoRef.current),
+          )}
           noValidate
           className="flex min-h-full flex-col"
         >
@@ -157,6 +168,11 @@ export function ProductSheet({
               productId={product?.id ?? null}
               currentUrl={product?.image_url ?? null}
               onUploaded={onImageUploaded}
+              onPick={(file) => {
+                photoRef.current = file
+              }}
+              onPreparing={setPreparing}
+              failedPhoto={failedPhoto}
             />
 
             <div className="space-y-1.5">
@@ -248,6 +264,11 @@ export function ProductSheet({
                     </Select>
                   )}
                 />
+                {form.watch('category_id') === null ? (
+                  <p className="text-muted-foreground text-xs">
+                    Sin categoría no aparece en tu tienda.
+                  </p>
+                ) : null}
                 <FieldError
                   id="product-category-error"
                   message={errors.category_id?.message}
@@ -302,11 +323,19 @@ export function ProductSheet({
           </div>
 
           <SheetFooter className="border-border/60 bg-popover sticky bottom-0 border-t">
-            <Button type="submit" disabled={pending} className="rounded-pill">
-              {pending ? (
+            <Button
+              type="submit"
+              disabled={pending || preparing}
+              className="rounded-pill"
+            >
+              {pending || preparing ? (
                 <LoaderCircleIcon aria-hidden="true" className="animate-spin" />
               ) : null}
-              {product ? 'Guardar cambios' : 'Crear producto'}
+              {preparing
+                ? 'Preparando la foto…'
+                : product
+                  ? 'Guardar cambios'
+                  : 'Crear producto'}
             </Button>
           </SheetFooter>
         </form>

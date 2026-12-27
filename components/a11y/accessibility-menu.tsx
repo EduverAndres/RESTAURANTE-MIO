@@ -69,7 +69,11 @@ export function AccessibilityMenu({
 
   const current = mounted
     ? { textSize, highContrast, reduceMotion }
-    : { textSize: 'normal' as TextSize, highContrast: false, reduceMotion: false }
+    : {
+        textSize: 'normal' as TextSize,
+        highContrast: false,
+        reduceMotion: false,
+      }
 
   return (
     <>
@@ -86,7 +90,7 @@ export function AccessibilityMenu({
             <button
               type="button"
               className={cn(
-                'text-muted-foreground hover:text-foreground flex w-full flex-col items-center gap-1 px-2 py-2 text-[11px] font-medium transition-[color,transform] duration-150 active:scale-95',
+                'text-muted-foreground hover:text-foreground flex w-full flex-col items-center gap-1 py-2 text-[11px] font-medium transition-[color,transform] duration-150 active:scale-95 max-[359px]:text-[10px] max-[359px]:tracking-tight',
                 className,
               )}
             >

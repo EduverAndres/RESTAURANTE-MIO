@@ -87,7 +87,7 @@ describe('spokenOrder', () => {
         }),
       ),
     ).toBe(
-      'Nuevo pedido. Número A, B, 3, K, 7, Z. Domicilio. 2 Combo clásico, 1 Papas.',
+      '¡Hola! Llegó un pedido nuevo. Domicilio. 2 de Combo clásico, Papas. Es el A, B, 3, K, 7, Z.',
     )
   })
 
@@ -101,7 +101,7 @@ describe('spokenOrder', () => {
       }),
     )
     expect(text).toContain('En mesa 4.')
-    expect(text).toContain('1 Arepa, 1 Jugo, 1 Papas y 2 más.')
+    expect(text).toContain('Arepa, Jugo, Papas y 2 más.')
   })
 })
 
@@ -122,12 +122,22 @@ describe('what the screen says', () => {
 })
 
 describe('pickSpanishVoice', () => {
-  const voice = (lang: string) => ({ lang }) as SpeechSynthesisVoice
+  const voice = (lang: string, name = '') =>
+    ({ lang, name }) as SpeechSynthesisVoice
 
   it('prefers Colombia, then any Spanish, whatever the separator', () => {
     const voices = [voice('en-US'), voice('es-ES'), voice('es_CO')]
     expect(pickSpanishVoice(voices)?.lang).toBe('es_CO')
     expect(pickSpanishVoice(voices.slice(0, 2))?.lang).toBe('es-ES')
     expect(pickSpanishVoice([voice('en-US')])).toBeNull()
+  })
+
+  it('prefers a natural voice over a robotic one', () => {
+    const helena = voice('es-ES', 'Microsoft Helena - Spanish (Spain)')
+    const google = voice('es-US', 'Google español de Estados Unidos')
+    const salome = voice('es-CO', 'Microsoft Salome Online (Natural)')
+    expect(pickSpanishVoice([helena, google])).toBe(google)
+    expect(pickSpanishVoice([helena, google, salome])).toBe(salome)
+    expect(pickSpanishVoice([helena])).toBe(helena)
   })
 })

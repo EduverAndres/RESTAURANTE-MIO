@@ -2,6 +2,7 @@ import { SectionShell } from '@/components/store/sections/section-shell'
 import type { StoreSectionProps } from '@/components/store/storefront-context'
 import { FeaturedStrip } from '@/components/store/sections/featured-strip'
 import { fetchMenu } from '@/lib/store/data'
+import { themeText } from '@/lib/theme'
 
 /**
  * The products the merchant chose to put first. Empty `productIds` means the
@@ -25,11 +26,7 @@ export async function FeaturedSection({ context }: StoreSectionProps) {
   return (
     <SectionShell
       id="destacados"
-      eyebrow={
-        theme.featured.layout === 'signature'
-          ? 'Especialidades'
-          : 'La casa recomienda'
-      }
+      eyebrow={themeText(theme, 'featuredEyebrow')}
       title={theme.featured.title}
       tone="surface"
     >
