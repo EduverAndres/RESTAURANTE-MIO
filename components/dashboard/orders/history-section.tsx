@@ -25,13 +25,16 @@ import {
   isRefundable,
   isRefundedByPlatform,
 } from '@/lib/refunds/plan'
+import { formatReservationWhen } from '@/lib/reservations/format'
+import { bogotaClock } from '@/lib/store/hours'
 
 interface HistorySectionProps {
   orders: BoardOrder[]
 }
 
 /**
- * Delivered and cancelled orders from today, collapsed by default.
+ * Orders delivered or cancelled today, collapsed by default. One placed last
+ * night can close today, so it shows its date as well as its time.
  *
  * This is also where a refund is recorded. It is the merchant's only view of
  * a closed order, and a refund is by definition something that happens after
@@ -39,6 +42,7 @@ interface HistorySectionProps {
  * a screen nobody already opens.
  */
 export function HistorySection({ orders }: HistorySectionProps) {
+  const today = bogotaClock(new Date()).date
   return (
     <details className="group rounded-card border-border bg-card shadow-1 border">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 select-none">
@@ -73,7 +77,9 @@ export function HistorySection({ orders }: HistorySectionProps) {
                     {ORDER_TYPE_LABELS[order.type]}
                   </Badge>
                   <span className="text-muted-foreground text-xs">
-                    {formatTimeCO(order.created_at)}
+                    {bogotaClock(new Date(order.created_at)).date === today
+                      ? formatTimeCO(order.created_at)
+                      : formatReservationWhen(order.created_at)}
                   </span>
                   {isCorporateOrder(order) ? <CorporateBadge /> : null}
                 </p>

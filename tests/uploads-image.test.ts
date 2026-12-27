@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   ACCEPTED_IMAGE_TYPES,
   EXTENSION_BY_TYPE,
+  HEIC_IMAGE_MESSAGE,
   MAX_IMAGE_BYTES,
   imageObjectPath,
   validateImageFile,
@@ -63,6 +64,16 @@ describe('validateImageFile', () => {
     expect(validateImageFile(fakeFile('image/gif', 10))).toEqual({
       ok: false,
       error: 'Usa una imagen PNG, JPG o WebP.',
+    })
+  })
+
+  it.each([
+    ['IMG_1.HEIC', ''],
+    ['IMG_1', 'image/heif'],
+  ])('says what to do with an iPhone photo: %s %s', (name, type) => {
+    expect(validateImageFile(new File(['x'], name, { type }))).toEqual({
+      ok: false,
+      error: HEIC_IMAGE_MESSAGE,
     })
   })
 

@@ -84,10 +84,19 @@ export function OrderBoard({ storeId, initial }: OrderBoardProps) {
 
   useEffect(() => setOrders(initial), [initial])
 
+  // One question at a time, however long the network is gone.
+  const asking = useRef(false)
   const connected = useRealtimeStatus() === 'connected'
   useEffect(() => {
     if (connected) return
-    const timer = setInterval(refresh, OFFLINE_REFRESH_MS)
+    const timer = setInterval(() => {
+      if (asking.current) return
+      asking.current = true
+      void refreshWhenReachable(() => {
+        asking.current = false
+        refresh()
+      })
+    }, OFFLINE_REFRESH_MS)
     return () => clearInterval(timer)
   }, [connected, refresh])
 

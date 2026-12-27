@@ -7,7 +7,6 @@ import {
   groupOrdersForBoard,
   isCorporateOrder,
   itemsSummary,
-  startOfLocalDay,
   type BoardOrder,
 } from '@/lib/orders/kanban'
 
@@ -104,15 +103,6 @@ describe('itemsSummary', () => {
       itemsSummary([item('A', 1), item('B', 3), item('C', 1), item('D', 1)]),
     ).toBe('1× A, 3× B, 1× C +1 más')
     expect(itemsSummary([])).toBe('Sin productos')
-  })
-})
-
-describe('startOfLocalDay', () => {
-  it('returns midnight of the given date in local time', () => {
-    const start = startOfLocalDay(new Date(2026, 8, 11, 15, 30))
-    expect(start.getHours()).toBe(0)
-    expect(start.getMinutes()).toBe(0)
-    expect(start.getDate()).toBe(11)
   })
 })
 

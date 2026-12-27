@@ -6,8 +6,6 @@ import type {
   PaymentStatus,
 } from '@/types/app'
 
-export { startOfLocalDay } from '@/lib/dates'
-
 export type ActiveOrderStatus =
   'pending' | 'accepted' | 'preparing' | 'ready' | 'picked_up'
 

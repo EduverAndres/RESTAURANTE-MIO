@@ -56,11 +56,6 @@ export default async function AdminOverviewPage() {
     fetchPaymentsToReview(),
   ])
 
-  // Actionable is counted over the rows the screen actually shows (the query
-  // is capped), so it reads "at least this many". `total` is not capped, so
-  // the hint can name the real size of the backlog rather than implying the
-  // capped list is all of it.
-
   const cards: OverviewCard[] = [
     {
       label: 'Tiendas',

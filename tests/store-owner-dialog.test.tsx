@@ -59,7 +59,7 @@ describe('StoreOwnerCell', () => {
     render(<StoreOwnerCell {...props} pendingEmail="javi@example.com" />)
 
     expect(
-      screen.getByText('Invitación enviada a javi@example.com — pendiente'),
+      screen.getByText('Invitación enviada a javi@example.com (pendiente)'),
     ).toBeTruthy()
     fireEvent.click(
       screen.getByRole('button', { name: 'Reenviar invitación de Donde Javi' }),

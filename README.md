@@ -50,8 +50,8 @@ available (see [Scripts](#scripts)).
     payouts, store settings).
   - `courier/` — courier delivery pool and order detail.
   - `admin/` — platform administration (stores, users, payouts, metrics).
-  - `api/webhooks/wompi` — the only route handler; everything else uses
-    server actions.
+  - `api/webhooks/wompi` and `api/webhooks/mercadopago` — payment
+    notifications. Most other writes use server actions.
 - **`lib/`** holds all business logic as small, mostly pure, unit-tested
   modules (`lib/orders`, `lib/payments`, `lib/payouts`, `lib/push`,
   `lib/tables`, `lib/subdomain`, `lib/routing`, …); components stay thin and
@@ -70,8 +70,9 @@ available (see [Scripts](#scripts)).
   RLS deliberately and only after a role check.
 - **Payments**: a small provider registry (`lib/payments/index.ts`) maps a
   `payment_method` to a `PaymentProvider` (`createPayment` /
-  `verifyPayment`). `cash` and `mock` always work; `wompi` activates once its
-  server secrets are set (`wompiConfigured()`). The Wompi webhook
+  `verifyPayment`). `cash` and `mock` always work; `wompi` and
+  `mercadopago` activate once their server secrets are set and
+  `ONLINE_PAYMENTS_ENABLED` is on. The Wompi webhook
   (`app/api/webhooks/wompi/route.ts`) verifies the event checksum, stores it
   in `payment_events` for idempotency and audit, and applies status changes
   through a small state machine (`lib/payments/transitions.ts`) that refuses
@@ -518,9 +519,6 @@ policy that is almost right still breaks storefronts in production.
   the server's local time zone (`lib/dates.ts`), so the deployment's `TZ`
   environment variable determines what "today" means; it is not computed
   per store or per user.
-- Only `cash`, `mock` (a test card that always approves) and `wompi` are
-  implemented; Mercado Pago is referenced in the payment provider registry
-  as a future addition but not implemented.
 - Refunds are **bookkeeping only**: recording one writes `public.refunds` and
   moves the order to `refunded`, but no money is sent back through the
   payment provider — the merchant does that themselves (cash, a transfer, the

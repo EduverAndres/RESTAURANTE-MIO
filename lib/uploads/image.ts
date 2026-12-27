@@ -13,14 +13,24 @@ export const ACCEPTED_IMAGE_TYPES: readonly string[] =
   Object.keys(EXTENSION_BY_TYPE)
 
 export const INVALID_IMAGE_TYPE_MESSAGE = 'Usa una imagen PNG, JPG o WebP.'
+export const HEIC_IMAGE_MESSAGE =
+  'No pudimos abrir esta foto HEIC. Guárdala como JPG e inténtalo de nuevo.'
 export const IMAGE_TOO_LARGE_MESSAGE = 'La imagen no puede superar 3 MB.'
 
 export type ImageValidation = { ok: true } | { ok: false; error: string }
 
+/** An iPhone photo. Windows gives these files no type, only the extension. */
+export function isHeicFile(file: File): boolean {
+  return /^image\/hei[cf]/.test(file.type) || /\.hei[cf]$/i.test(file.name)
+}
+
 /** Client and server side check for type and size; type is checked first. */
 export function validateImageFile(file: File): ImageValidation {
   if (!ACCEPTED_IMAGE_TYPES.includes(file.type))
-    return { ok: false, error: INVALID_IMAGE_TYPE_MESSAGE }
+    return {
+      ok: false,
+      error: isHeicFile(file) ? HEIC_IMAGE_MESSAGE : INVALID_IMAGE_TYPE_MESSAGE,
+    }
   if (file.size > MAX_IMAGE_BYTES)
     return { ok: false, error: IMAGE_TOO_LARGE_MESSAGE }
   return { ok: true }

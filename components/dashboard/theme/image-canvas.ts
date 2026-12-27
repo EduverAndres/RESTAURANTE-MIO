@@ -1,5 +1,9 @@
 import { quantizeColors } from '@/lib/theme/extract'
-import { ACCEPTED_IMAGE_TYPES, MAX_IMAGE_BYTES } from '@/lib/uploads/image'
+import {
+  ACCEPTED_IMAGE_TYPES,
+  MAX_IMAGE_BYTES,
+  isHeicFile,
+} from '@/lib/uploads/image'
 
 /**
  * The browser half of image handling for the editor: cropping to an aspect
@@ -10,8 +14,9 @@ import { ACCEPTED_IMAGE_TYPES, MAX_IMAGE_BYTES } from '@/lib/uploads/image'
  * canvas, kept as thin as possible.
  */
 
-/** Longest edge of an uploaded crop. Bigger is wasted on a phone screen. */
+/** Limits of an uploaded crop. Bigger is wasted on a phone screen. */
 const MAX_OUTPUT_WIDTH = 1600
+const MAX_OUTPUT_HEIGHT = 2000
 
 /** The extractor downsamples first: 96px is plenty to find four colours. */
 const SAMPLE_SIZE = 96
@@ -54,6 +59,7 @@ export function cropToCanvas(
   const scale = Math.min(
     image.naturalWidth / geometry.drawWidth,
     MAX_OUTPUT_WIDTH / geometry.boxWidth,
+    MAX_OUTPUT_HEIGHT / geometry.boxHeight,
   )
   const width = Math.max(1, Math.round(geometry.boxWidth * scale))
   const height = Math.max(1, Math.round(geometry.boxHeight * scale))
@@ -76,35 +82,42 @@ export function cropToCanvas(
   return canvas
 }
 
-/** Canvas to a File the upload action will accept. */
-export function canvasToFile(
+/**
+ * Canvas to a File the upload action will accept. A PNG may be a logo, so what
+ * keeps its transparency goes first; a photo saved as PNG only fits as JPEG.
+ */
+export async function canvasToFile(
   canvas: HTMLCanvasElement,
   name: string,
   type: string,
 ): Promise<File> {
-  const outputType = type === 'image/png' ? 'image/png' : 'image/jpeg'
-  const context = outputType === 'image/jpeg' ? canvas.getContext('2d') : null
+  if (type === 'image/png') {
+    for (const format of ['image/png', 'image/webp']) {
+      const blob = await canvasToBlob(canvas, format)
+      // Safari cannot write WebP and answers with a PNG: name what came out.
+      if (blob.size <= MAX_IMAGE_BYTES)
+        return new File([blob], name, { type: blob.type })
+    }
+  }
+  const context = canvas.getContext('2d')
   if (context) {
     // JPEG has no transparency: what is see-through would come out black.
     context.globalCompositeOperation = 'destination-over'
     context.fillStyle = '#ffffff'
     context.fillRect(0, 0, canvas.width, canvas.height)
   }
+  const blob = await canvasToBlob(canvas, 'image/jpeg')
+  return new File([blob], name, { type: 'image/jpeg' })
+}
+
+function canvasToBlob(canvas: HTMLCanvasElement, type: string): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob(
-      (blob) => {
-        if (!blob) {
-          reject(new Error('No pudimos preparar la imagen.'))
-          return
-        }
-        // A photo saved as PNG outgrows the upload limit; as JPEG it fits.
-        if (outputType === 'image/png' && blob.size > MAX_IMAGE_BYTES) {
-          resolve(canvasToFile(canvas, name, 'image/jpeg'))
-          return
-        }
-        resolve(new File([blob], name, { type: outputType }))
-      },
-      outputType,
+      (blob) =>
+        blob
+          ? resolve(blob)
+          : reject(new Error('No pudimos preparar la imagen.')),
+      type,
       0.92,
     )
   })
@@ -112,12 +125,13 @@ export function canvasToFile(
 
 /**
  * A phone photo is usually over the upload limit: make it smaller instead of
- * sending the merchant to find an editor. Anything that already fits, or is
- * not an image we accept, comes back as it was for the validator to judge.
+ * sending the merchant to find an editor. An iPhone's HEIC becomes a JPEG where
+ * the browser can open it. Anything that already fits, or is not an image we
+ * accept, comes back as it was for the validator to judge.
  */
 export async function shrinkToLimit(file: File): Promise<File> {
-  if (file.size <= MAX_IMAGE_BYTES || !ACCEPTED_IMAGE_TYPES.includes(file.type))
-    return file
+  const accepted = ACCEPTED_IMAGE_TYPES.includes(file.type)
+  if (accepted ? file.size <= MAX_IMAGE_BYTES : !isHeicFile(file)) return file
   const url = URL.createObjectURL(file)
   try {
     const image = await loadImage(url)

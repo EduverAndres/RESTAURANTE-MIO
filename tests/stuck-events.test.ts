@@ -107,16 +107,6 @@ describe('fetchStuckPaymentEvents', () => {
 
     expect(snapshot.total).toBe(4137)
     expect(snapshot.rows).toHaveLength(STUCK_EVENTS_LIMIT)
-    expect(snapshot.truncated).toBe(true)
-  })
-
-  it('is not truncated when every stuck event fits', async () => {
-    response = { data: [event()], count: 1 }
-
-    const snapshot = await fetchSnapshot()
-
-    expect(snapshot.truncated).toBe(false)
-    expect(snapshot.total).toBe(1)
   })
 
   it('falls back to what it has when the database answered no count', async () => {
@@ -127,7 +117,6 @@ describe('fetchStuckPaymentEvents', () => {
     const snapshot = await fetchSnapshot()
 
     expect(snapshot.total).toBe(1)
-    expect(snapshot.truncated).toBe(false)
   })
 
   it('never reads a failed query as nothing pending', async () => {

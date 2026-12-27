@@ -108,7 +108,7 @@ export function StoreOwnerCell({
       {pendingEmail ? (
         <div className="space-y-1">
           <p className="text-xs">
-            {`Invitación enviada a ${pendingEmail} — pendiente`}
+            {`Invitación enviada a ${pendingEmail} (pendiente)`}
           </p>
           <div className="flex gap-1.5">
             <Button

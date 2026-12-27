@@ -23,7 +23,7 @@ import {
   structureSignature,
 } from '@/lib/theme/preview-message'
 import { applyPreset, THEME_PRESETS } from '@/lib/theme/presets'
-import { MAX_IMAGE_BYTES } from '@/lib/uploads/image'
+import { MAX_IMAGE_BYTES, validateImageFile } from '@/lib/uploads/image'
 import { storeSettingsSchema } from '@/lib/validations/store'
 import { storeThemeSchema, withSection } from '@/lib/validations/theme'
 import { DEFAULT_STORE_THEME } from '@/types/app'
@@ -259,6 +259,45 @@ describe('photos before they are uploaded', () => {
     expect(crop(800).width).toBe(800)
   })
 
+  it('caps the height of a portrait photo too', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    const { width, height } = cropToCanvas(
+      { naturalWidth: 3000 } as HTMLImageElement,
+      {
+        ...{ offsetX: 0, offsetY: 0, drawWidth: 3000, drawHeight: 6000 },
+        ...{ boxWidth: 3000, boxHeight: 6000 },
+      },
+    )
+    expect([width, height]).toEqual([1000, 2000])
+  })
+
+  it.each([
+    // [size as PNG, size as WebP, what WebP comes out as, the result]
+    [1, 1, 'image/webp', 'image/png'],
+    [MAX_IMAGE_BYTES + 1, 1, 'image/webp', 'image/webp'],
+    // Safari cannot write WebP and answers with a PNG.
+    [MAX_IMAGE_BYTES + 1, MAX_IMAGE_BYTES + 1, 'image/png', 'image/jpeg'],
+  ])(
+    'keeps the transparency of a PNG while it fits: %#',
+    async (png, webp, webpType, expected) => {
+      const fillRect = vi.fn()
+      const canvas = {
+        getContext: () => ({ fillRect }),
+        toBlob: (done: BlobCallback, type: string) => {
+          const size = { 'image/png': png, 'image/webp': webp }[type] ?? 1
+          done(
+            new Blob([new Uint8Array(size)], {
+              type: type === 'image/webp' ? webpType : type,
+            }),
+          )
+        },
+      } as unknown as HTMLCanvasElement
+      const file = await canvasToFile(canvas, 'logo.png', 'image/png')
+      expect(file.type).toBe(expected)
+      expect(fillRect).toHaveBeenCalledTimes(expected === 'image/jpeg' ? 1 : 0)
+    },
+  )
+
   it('puts white behind a transparent image only when it becomes a JPEG', async () => {
     const context = { fillRect: vi.fn() } as Partial<CanvasRenderingContext2D>
     const canvas = {
@@ -284,5 +323,52 @@ describe('photos before they are uploaded', () => {
       type: 'application/pdf',
     })
     expect(await shrinkToLimit(pdf)).toBe(pdf)
+  })
+
+  describe('from a phone', () => {
+    const decode = (event: 'onload' | 'onerror') => {
+      vi.stubGlobal(
+        'Image',
+        class {
+          naturalWidth = 4000
+          naturalHeight = 3000
+          onload = () => {}
+          onerror = () => {}
+          set src(_: string) {
+            queueMicrotask(() => this[event]())
+          }
+        },
+      )
+      URL.createObjectURL = () => 'blob:x'
+      URL.revokeObjectURL = () => {}
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+      vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(
+        (done, type) => done(new Blob(['x'], { type })),
+      )
+    }
+    const heavy = new File([new Uint8Array(MAX_IMAGE_BYTES + 1)], 'a.jpg', {
+      type: 'image/jpeg',
+    })
+    const heic = new File(['x'], 'IMG_1.HEIC', { type: '' })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    })
+
+    it.each([heavy, heic])(
+      'comes out as a JPEG that fits: %#',
+      async (file) => {
+        decode('onload')
+        const small = await shrinkToLimit(file)
+        expect(small.type).toBe('image/jpeg')
+        expect(validateImageFile(small)).toEqual({ ok: true })
+      },
+    )
+
+    it('is refused when the browser cannot open it', async () => {
+      decode('onerror')
+      await expect(shrinkToLimit(heic)).rejects.toThrow()
+    })
   })
 })

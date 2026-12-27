@@ -53,6 +53,21 @@ vi.mock('@/components/refunds/record-refund-dialog', () => ({
 
 afterEach(cleanup)
 
+it('dates the closed orders of another day, by the day in Bogotá', () => {
+  // 00:30 of the 26th in Bogotá.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-26T05:30:00Z') })
+  const closed = { status: 'delivered', payment_method: 'cash', items: [] }
+  const orders = ['2026-12-26T05:10:00Z', '2026-12-26T04:50:00Z'].map(
+    (created_at) => ({ ...closed, id: created_at, total: 1, created_at }),
+  )
+  render(<HistorySection orders={orders as never as BoardOrder[]} />)
+  vi.useRealTimers()
+  const [today, before] = screen.getAllByRole('listitem', { hidden: true })
+  expect(today).toHaveTextContent(/12:10/)
+  expect(today).not.toHaveTextContent(/dic/)
+  expect(before).toHaveTextContent(/25 (de )?dic.*11:50/)
+})
+
 it.each([
   ['cancelled', 'wompi', 'paid', /Cerquita le devuelve este pago/],
   ['delivered', 'wompi', 'paid', /BUTTON/],

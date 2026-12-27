@@ -1,7 +1,8 @@
 'use client'
 
 import { RotateCcwIcon } from 'lucide-react'
-import { useEffect } from 'react'
+import { useRouter } from 'next/navigation'
+import { startTransition, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 
@@ -19,9 +20,18 @@ export function PanelError({
   error: Error & { digest?: string }
   reset: () => void
 }) {
+  const router = useRouter()
+
   useEffect(() => {
     console.error(error)
   }, [error])
+
+  // `reset` alone would show the same failed read again.
+  const retry = () =>
+    startTransition(() => {
+      router.refresh()
+      reset()
+    })
 
   return (
     <div className="mx-auto max-w-xl py-10">
@@ -29,7 +39,7 @@ export function PanelError({
         title="No pudimos cargar esta sección"
         description="Puede ser la conexión o un problema momentáneo del servidor. Intenta de nuevo en unos segundos."
         action={
-          <Button onClick={reset} className="rounded-pill">
+          <Button onClick={retry} className="rounded-pill">
             <RotateCcwIcon aria-hidden="true" />
             Intentar de nuevo
           </Button>

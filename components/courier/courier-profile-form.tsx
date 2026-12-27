@@ -23,6 +23,7 @@ import {
   isMotorized,
   type VehicleType,
 } from '@/lib/couriers/vocabulary'
+import { orUnconfirmed } from '@/lib/unconfirmed'
 import { cn } from '@/lib/utils'
 import {
   courierProfileSchema,
@@ -75,9 +76,9 @@ export function CourierProfileForm({
     // The action re-validates the raw shape, so send what the person typed.
     const input = form.getValues()
     startTransition(async () => {
-      const result = await saveCourierProfile(input)
+      const result = await orUnconfirmed(saveCourierProfile(input))
       if (!result.ok) {
-        if (result.field) {
+        if ('field' in result && result.field) {
           form.setError(result.field as keyof CourierProfileInput, {
             message: result.error,
           })

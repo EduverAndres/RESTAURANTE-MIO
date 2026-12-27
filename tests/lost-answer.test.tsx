@@ -8,16 +8,21 @@ import { ReviewForm } from '@/app/(protected)/orders/[id]/review-form'
 import { AdvanceOrderButton } from '@/components/courier/advance-order-button'
 import { AvailableOrderCard } from '@/components/courier/available-order-card'
 import { CourierDocuments } from '@/components/courier/courier-documents'
+import {
+  CourierProfileForm,
+  type CourierProfileFormDefaults,
+} from '@/components/courier/courier-profile-form'
 import { OrderBoard } from '@/components/dashboard/orders/order-board'
 import { DeliveryCodePanel } from '@/components/orders/delivery-code-panel'
 import { refreshWhenReachable } from '@/lib/unconfirmed'
 
 // The connection drops: the request may have been applied, nobody knows.
-const { lost, refresh, toast } = vi.hoisted(() => {
+const { live, lost, refresh, toast } = vi.hoisted(() => {
   const fail = () => Promise.reject(new TypeError('Failed to fetch'))
   const names =
-    'updateOrderStatus claimOrder advanceOrder uploadCourierDocument cancelOrder confirmDelivery prepareReorder submitReview updateProfile deleteAddress setDefaultAddress saveAddress'
+    'updateOrderStatus claimOrder advanceOrder uploadCourierDocument saveCourierProfile cancelOrder confirmDelivery prepareReorder submitReview updateProfile deleteAddress setDefaultAddress saveAddress'
   return {
+    live: { status: 'connected' },
     lost: Object.fromEntries(names.split(' ').map((name) => [name, fail])),
     refresh: vi.fn(),
     toast: { error: vi.fn(), success: vi.fn() },
@@ -34,7 +39,7 @@ vi.mock('@/app/(protected)/orders/[id]/actions', () => lost)
 vi.mock('@/app/(protected)/account/actions', () => lost)
 vi.mock('@/app/(protected)/account/address-actions', () => lost)
 vi.mock('@/components/providers/realtime-provider', () => ({
-  useRealtimeStatus: () => 'connected',
+  useRealtimeStatus: () => live.status,
   useRealtimeRefresh: () => refresh,
   useRealtimeChannel: () => {},
 }))
@@ -109,6 +114,19 @@ it('offers the star on a default only when there are several', () => {
   expect(screen.getAllByRole('button', { name: /^Usar/ })).toHaveLength(2)
 })
 
+it('keeps the board while offline and refreshes it once when back', async () => {
+  live.status = 'reconnecting'
+  reach.mockReset().mockRejectedValue(new TypeError())
+  render(board('pending'))
+  await act(() => vi.advanceTimersByTimeAsync(95_000))
+  expect(refresh).not.toHaveBeenCalled()
+  expect(control(/^Aceptar/)).toBeVisible()
+  reach.mockResolvedValue({ ok: true })
+  await act(() => vi.advanceTimersByTimeAsync(3_000))
+  live.status = 'connected'
+  expect(refresh).toHaveBeenCalledTimes(1)
+})
+
 it('lets the refreshed board win over the undone move', async () => {
   const { rerender } = render(board('pending'))
   await tap(/^Aceptar/)
@@ -116,6 +134,11 @@ it('lets the refreshed board win over the undone move', async () => {
   expect(screen.queryByRole('button', { name: /^Aceptar/ })).toBeNull()
 })
 
+const courier: CourierProfileFormDefaults = {
+  ...{ plate: '', documentNumber: '1045678901' },
+  ...{ city: 'Barranquilla', zone: '', licenseExpiresOn: '' },
+  ...{ vehicleType: 'on_foot', soatExpiresOn: '' },
+}
 const files = [new File(['x'], 'a.png', { type: 'image/png' })]
 it.each([
   [
@@ -133,6 +156,10 @@ it.each([
   [
     <CourierDocuments key="" required={['id']} uploaded={{}} links={{}} />,
     ['', /^Seleccionar/, { files }, ''],
+  ],
+  [
+    <CourierProfileForm key="" defaults={courier} approved={false} />,
+    ['', /^Zona/, { value: 'Norte' }, 'Guardar perfil'],
   ],
   [<RepeatOrderButton key="" orderId="o1" />, ['', '', {}, 'Repetir pedido']],
 ] as const)('keeps what was typed, with the notice: %#', async (ui, steps) => {

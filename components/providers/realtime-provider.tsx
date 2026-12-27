@@ -153,7 +153,9 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     const resync = () => resyncDebouncer.schedule(() => registry.resyncAll())
 
     const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') resync()
+      // Without network Next turns a refresh into a full page load, a blank one;
+      // the reconnect that follows catches up.
+      if (document.visibilityState === 'visible' && navigator.onLine) resync()
     }
     // The service worker suppresses its notification when this tab is already
     // showing the order; it says so, and the page refreshes instead.

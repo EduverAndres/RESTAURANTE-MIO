@@ -50,8 +50,6 @@ export interface StuckPaymentSnapshot {
   rows: StuckPaymentEvent[]
   /** How many unapplied events exist in total, cap or no cap. */
   total: number
-  /** True when `rows` is a partial view of `total`. */
-  truncated: boolean
 }
 
 /**
@@ -145,8 +143,7 @@ export async function fetchStuckPaymentEvents(): Promise<StuckPaymentSnapshot> {
 
   // `count` is null only when the database did not answer one; the rows we
   // did get are then the floor, which is still better than claiming zero.
-  const total = count ?? rows.length
-  return { rows, total, truncated: total > rows.length }
+  return { rows, total: count ?? rows.length }
 }
 
 /** How many of those rows need a human, for the overview badge. */

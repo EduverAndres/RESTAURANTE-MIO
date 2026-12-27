@@ -68,7 +68,7 @@ it('shows the owner and the pending invitation of each store', async () => {
   render(await AdminStoresPage({ searchParams: Promise.resolve({}) }))
 
   expect(screen.getByText('admin@example.com')).toBeVisible()
-  expect(screen.getByText(/javi@example.com — pendiente/)).toBeVisible()
+  expect(screen.getByText(/javi@example.com \(pendiente\)/)).toBeVisible()
   expect(linkButton()).toBeEnabled()
 })
 
