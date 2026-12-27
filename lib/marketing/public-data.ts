@@ -2,6 +2,7 @@ import 'server-only'
 
 import type { AdPlacementSettings } from '@/lib/ads/pricing'
 import { AD_PLACEMENTS, isAdPlacement } from '@/lib/ads/vocabulary'
+import { offersDelivery } from '@/lib/geo'
 import { createClient } from '@/lib/supabase/server'
 
 /**
@@ -10,16 +11,18 @@ import { createClient } from '@/lib/supabase/server'
  * page that 500s is not.
  */
 
-/** Delivery fees of the stores that are live now, as stored. */
+/** Delivery fees of the live stores that deliver, as stored. */
 export async function fetchActiveDeliveryFees(): Promise<number[]> {
   try {
     const supabase = await createClient()
     const { data, error } = await supabase
       .from('stores')
-      .select('delivery_fee')
+      .select('delivery_fee, lat, lng')
       .eq('status', 'active')
     if (error || !data) return []
-    return data.map((store) => Number(store.delivery_fee))
+    return data
+      .filter(offersDelivery)
+      .map((store) => Number(store.delivery_fee))
   } catch {
     return []
   }

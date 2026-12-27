@@ -8,6 +8,7 @@ import { ThemeToggle } from '@/components/theme/theme-toggle'
 import { Button } from '@/components/ui/button'
 import { getCurrentUser } from '@/lib/auth'
 import { APP_NAME } from '@/lib/env'
+import { corporateAccountsEnabled } from '@/lib/env.server'
 
 export function Wordmark({ className }: { className?: string }) {
   return (
@@ -24,6 +25,7 @@ export function Wordmark({ className }: { className?: string }) {
 
 export async function SiteHeader() {
   const current = await getCurrentUser()
+  const companies = corporateAccountsEnabled()
 
   const displayName =
     current?.profile?.full_name?.trim() ||
@@ -48,7 +50,7 @@ export async function SiteHeader() {
       <div className="container-page flex h-16 items-center justify-between gap-4">
         <div className="flex items-center gap-8">
           <Wordmark />
-          <DesktopNav />
+          <DesktopNav companies={companies} />
         </div>
 
         {/* Below `md` the theme and accessibility controls live in the menu
@@ -76,7 +78,7 @@ export async function SiteHeader() {
               </Link>
             </Button>
           )}
-          <MobileMenu signedIn={Boolean(current)} />
+          <MobileMenu signedIn={Boolean(current)} companies={companies} />
         </div>
       </div>
     </header>

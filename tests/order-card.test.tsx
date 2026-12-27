@@ -27,6 +27,7 @@ function orderWith(overrides: Partial<BoardOrder>): BoardOrder {
     created_at: '2026-12-24T17:00:00.000Z',
     estimated_at: '2026-12-24T17:30:00.123Z',
     customer_name: 'Ana Pérez',
+    guest: false,
     contact: null,
     courier_id: null,
     courier_name: null,
@@ -152,5 +153,26 @@ describe('OrderCard: scheduled orders', () => {
   it('does not label an immediate order as scheduled', () => {
     card()
     expect(screen.queryByText(/Programado/)).toBeNull()
+  })
+})
+
+describe('OrderCard: a table order without an account', () => {
+  const WARNING = 'Sin cuenta: confirma en la mesa antes de preparar'
+  const table = { type: 'table', table_number: 4, guest: true } as const
+
+  it('asks to confirm at the table until it is being prepared', () => {
+    for (const status of ['pending', 'accepted'] as const) {
+      card({ ...table, status })
+      expect(screen.getByText(WARNING)).toBeVisible()
+      cleanup()
+    }
+    card({ ...table, status: 'preparing' })
+    expect(screen.queryByText(WARNING)).toBeNull()
+  })
+
+  it('says nothing when the customer has an account or it is not a table', () => {
+    card({ ...table, guest: false })
+    card({ ...table, type: 'pickup' })
+    expect(screen.queryByText(WARNING)).toBeNull()
   })
 })

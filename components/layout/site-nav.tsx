@@ -75,34 +75,37 @@ const LINK_CLASS =
 
 /**
  * Header navigation from `md` up: Explorar · Reservar · Empresas · Únete,
- * the last one a menu with the two audiences that join the platform. Radix
+ * the last one a menu with the two audiences that join the platform. Empresas
+ * only while company accounts are on (`corporateAccountsEnabled`). Radix
  * owns the menu's keyboard handling and returns focus to "Únete" on close.
  */
-export function DesktopNav() {
+export function DesktopNav({ companies }: { companies: boolean }) {
   const pathname = usePathname()
 
   return (
     <nav aria-label="Principal" className="hidden md:block">
       <ul className="flex items-center gap-0.5 text-sm font-medium">
-        {PRIMARY.map((link) => {
-          const current = isCurrent(pathname, link.href)
-          return (
-            <li key={link.href}>
-              <Link
-                href={link.href}
-                aria-current={current ? 'page' : undefined}
-                className={cn(
-                  LINK_CLASS,
-                  current
-                    ? 'underline decoration-2 underline-offset-8'
-                    : 'hover:bg-muted',
-                )}
-              >
-                {link.label}
-              </Link>
-            </li>
-          )
-        })}
+        {PRIMARY.filter((link) => companies || link.href !== '/empresas').map(
+          (link) => {
+            const current = isCurrent(pathname, link.href)
+            return (
+              <li key={link.href}>
+                <Link
+                  href={link.href}
+                  aria-current={current ? 'page' : undefined}
+                  className={cn(
+                    LINK_CLASS,
+                    current
+                      ? 'underline decoration-2 underline-offset-8'
+                      : 'hover:bg-muted',
+                  )}
+                >
+                  {link.label}
+                </Link>
+              </li>
+            )
+          },
+        )}
         <li>
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -202,7 +205,13 @@ function SheetLinkList({
  * signed in. Radix traps focus, closes on Escape and returns focus to the
  * button; every link closes the sheet as it navigates.
  */
-export function MobileMenu({ signedIn }: { signedIn: boolean }) {
+export function MobileMenu({
+  signedIn,
+  companies,
+}: {
+  signedIn: boolean
+  companies: boolean
+}) {
   const pathname = usePathname()
 
   return (
@@ -240,19 +249,21 @@ export function MobileMenu({ signedIn }: { signedIn: boolean }) {
             ]}
             pathname={pathname}
           />
-          <SheetLinkList
-            id="menu-empresas"
-            title="Empresas"
-            links={[
-              {
-                href: '/empresas',
-                label: 'Cuenta empresarial',
-                description: 'Domicilios para tu equipo',
-                icon: Building2Icon,
-              },
-            ]}
-            pathname={pathname}
-          />
+          {companies ? (
+            <SheetLinkList
+              id="menu-empresas"
+              title="Empresas"
+              links={[
+                {
+                  href: '/empresas',
+                  label: 'Cuenta empresarial',
+                  description: 'Domicilios para tu equipo',
+                  icon: Building2Icon,
+                },
+              ]}
+              pathname={pathname}
+            />
+          ) : null}
           <SheetLinkList
             id="menu-unete"
             title="Únete"

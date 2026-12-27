@@ -222,15 +222,25 @@ export async function setStoreOpen(
   } = await supabase.auth.getUser()
   if (!user) return { ok: false, error: SESSION_EXPIRED }
 
-  const { data, error } = await supabase
+  let update = supabase
     .from('stores')
     .update({ is_open: isOpen })
     .eq('id', storeId)
     .eq('owner_id', user.id)
-    .select('slug')
-  if (error || !data || data.length === 0) {
+  // Nobody can pick an order up from a place without an address.
+  if (isOpen) update = update.not('address', 'is', null)
+  const { data, error } = await update.select('slug')
+  if (error || !data) {
     console.error('Failed to toggle store', error)
     return { ok: false, error: 'No pudimos cambiar el estado de la tienda.' }
+  }
+  if (data.length === 0) {
+    return {
+      ok: false,
+      error: isOpen
+        ? 'Falta la dirección del local. Agrégala en Tienda, «Ubicación y entregas», guarda los cambios y vuelve a abrir.'
+        : 'No encontramos la tienda.',
+    }
   }
   revalidateStorePages(data[0].slug)
   return { ok: true }

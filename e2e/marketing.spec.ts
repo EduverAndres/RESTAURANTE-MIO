@@ -55,7 +55,7 @@ test('the home gives every audience its own way in', async ({ page }) => {
   await page.goto('/')
   await expect(
     page
-      .getByRole('region', { name: 'Para empresas y domiciliarios' })
+      .getByRole('region', { name: /domiciliarios$/ })
       .getByRole('link', { name: 'Quiero repartir' }),
   ).toHaveAttribute('href', '/repartidores')
 

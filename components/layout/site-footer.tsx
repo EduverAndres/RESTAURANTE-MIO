@@ -7,6 +7,7 @@ import {
 import Link from 'next/link'
 import { CookiePreferencesButton } from '@/components/legal/cookie-banner'
 import { APP_NAME } from '@/lib/env'
+import { corporateAccountsEnabled } from '@/lib/env.server'
 import { supportWhatsAppUrl } from '@/lib/marketplace/support'
 import { cn } from '@/lib/utils'
 
@@ -62,13 +63,21 @@ const TRUST = [
  * footer stays a one-line credit.
  *
  * Five tracks from `lg`: the brand (with the trust promises under it) and
- * the four audience columns. Two tracks below that, with the brand across.
+ * the audience columns. Two tracks below that, with the brand across.
  */
 function AppFooterNav() {
   const support = supportWhatsAppUrl('Hola, necesito ayuda.')
+  const companies = corporateAccountsEnabled()
 
   return (
-    <div className="container-page grid grid-cols-2 gap-x-6 gap-y-10 pt-12 pb-8 lg:grid-cols-[1.6fr_repeat(4,minmax(0,1fr))]">
+    <div
+      className={cn(
+        'container-page grid grid-cols-2 gap-x-6 gap-y-10 pt-12 pb-8',
+        companies
+          ? 'lg:grid-cols-[1.6fr_repeat(4,minmax(0,1fr))]'
+          : 'lg:grid-cols-[1.6fr_repeat(3,minmax(0,1fr))]',
+      )}
+    >
       <div className="col-span-2 space-y-4 lg:col-span-1">
         <div className="space-y-3">
           <p className="text-muted-foreground max-w-xs text-sm text-pretty">
@@ -110,23 +119,29 @@ function AppFooterNav() {
         </ul>
       </div>
 
-      {COLUMNS.map((column) => (
-        <nav key={column.title} aria-label={column.title} className="space-y-3">
-          <h2 className="text-sm font-semibold">{column.title}</h2>
-          <ul className="space-y-1 text-sm">
-            {column.links.map((link) => (
-              <li key={link.href}>
-                <Link
-                  href={link.href}
-                  className="text-muted-foreground hover:text-foreground inline-block py-1 transition-colors"
-                >
-                  {link.label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      ))}
+      {COLUMNS.filter(({ title }) => companies || title !== 'Empresas').map(
+        (column) => (
+          <nav
+            key={column.title}
+            aria-label={column.title}
+            className="space-y-3"
+          >
+            <h2 className="text-sm font-semibold">{column.title}</h2>
+            <ul className="space-y-1 text-sm">
+              {column.links.map((link) => (
+                <li key={link.href}>
+                  <Link
+                    href={link.href}
+                    className="text-muted-foreground hover:text-foreground inline-block py-1 transition-colors"
+                  >
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ),
+      )}
     </div>
   )
 }

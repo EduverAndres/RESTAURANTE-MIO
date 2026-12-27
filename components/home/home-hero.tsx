@@ -61,9 +61,11 @@ function PlanPhoto({
 export function HomeHero({
   location,
   initialPlan,
+  companies,
 }: {
   location: VisitorLocation | null
   initialPlan: DayPlan['key']
+  companies: boolean
 }) {
   const [active, setActive] = useState(initialPlan)
   const [wanted, setWanted] = useState<DayPlan['key'][]>([initialPlan])
@@ -147,12 +149,14 @@ export function HomeHero({
                 Reservar mesa
               </Link>
             </Button>
-            <Link
-              href="/empresas"
-              className="inline-flex min-h-11 items-center font-medium underline underline-offset-4"
-            >
-              Pedir para mi empresa
-            </Link>
+            {companies ? (
+              <Link
+                href="/empresas"
+                className="inline-flex min-h-11 items-center font-medium underline underline-offset-4"
+              >
+                Pedir para mi empresa
+              </Link>
+            ) : null}
           </div>
         </div>
       </div>

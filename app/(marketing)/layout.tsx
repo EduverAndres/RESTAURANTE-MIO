@@ -3,6 +3,7 @@ import { MarketingCta } from '@/components/layout/marketing-cta'
 import { MarketingNav } from '@/components/layout/marketing-nav'
 import { Wordmark } from '@/components/layout/site-header'
 import { ThemeToggle } from '@/components/theme/theme-toggle'
+import { corporateAccountsEnabled } from '@/lib/env.server'
 
 /**
  * Chrome for the pages addressed to an audience other than the diner:
@@ -34,7 +35,7 @@ export default function MarketingLayout({
         <div className="container-page flex h-16 items-center justify-between gap-3">
           <Wordmark />
           <div className="flex items-center gap-1">
-            <MarketingNav />
+            <MarketingNav companies={corporateAccountsEnabled()} />
             <AccessibilityMenu className="size-11" />
             <ThemeToggle className="size-11" />
             <MarketingCta placement="header" className="ml-1" />

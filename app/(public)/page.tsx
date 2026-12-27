@@ -33,6 +33,7 @@ import {
 } from '@/lib/ads/placement'
 import { fetchReservableStores } from '@/lib/reservations/directory'
 import { getCurrentUser } from '@/lib/auth'
+import { corporateAccountsEnabled } from '@/lib/env.server'
 import { etaOf, isFast, isPopular } from '@/lib/marketplace/highlights'
 import { barranquillaHour, planForHour } from '@/lib/marketplace/plans-of-day'
 import { summarizeVerticals } from '@/lib/marketplace/verticals'
@@ -302,6 +303,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       <HomeHero
         location={location}
         initialPlan={planForHour(barranquillaHour(new Date()))}
+        companies={corporateAccountsEnabled()}
       />
 
       <section

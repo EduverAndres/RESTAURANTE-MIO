@@ -236,6 +236,18 @@ export function OrderCard({
           />
           <span className="min-w-0">{order.customer_name ?? 'Cliente'}</span>
         </p>
+        {order.guest &&
+        order.type === 'table' &&
+        (order.status === 'pending' || order.status === 'accepted') ? (
+          <p
+            className={cn(
+              'rounded-[var(--radius-sm)] px-2 py-1 text-xs font-medium',
+              STAGE_TONES.warning,
+            )}
+          >
+            Sin cuenta: confirma en la mesa antes de preparar
+          </p>
+        ) : null}
         {contact ? (
           <div className="space-y-1">
             <p className="flex items-start gap-1.5">

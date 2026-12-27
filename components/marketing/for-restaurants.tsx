@@ -7,6 +7,7 @@ import {
 import Link from 'next/link'
 import { BoardDemo } from '@/components/marketing/board-demo'
 import { Button } from '@/components/ui/button'
+import { corporateAccountsEnabled } from '@/lib/env.server'
 import { planVars } from '@/lib/marketplace/plans-of-day'
 
 /** The owner's sign-up: lands on the register form with the role chosen. */
@@ -75,8 +76,11 @@ export function ForRestaurants({
                 serlo.
               </Heading>
               <p className="text-muted-foreground text-lead text-pretty">
-                Pedidos a domicilio, para recoger y desde la mesa, reservas y
-                pedidos de empresas, con tu propia marca y en un solo panel.
+                Pedidos a domicilio, para recoger y desde la mesa
+                {corporateAccountsEnabled()
+                  ? ', reservas y pedidos de empresas'
+                  : ' y reservas'}
+                , con tu propia marca y en un solo panel.
               </p>
             </div>
 
