@@ -82,7 +82,11 @@ import {
   undo,
   type History,
 } from '@/lib/theme/history'
-import { isOwnStoreImage, themeImages } from '@/lib/theme/images'
+import {
+  isOwnStoreImage,
+  themeImages,
+  withStoreImages,
+} from '@/lib/theme/images'
 import {
   THEME_PRESETS,
   applyPreset,
@@ -352,7 +356,13 @@ export default function ThemeEditor({
       photos.length > 0 &&
       photos.every((url) => known.has(url) || isOwnStoreImage(url, storeId))
     ) {
-      commit(imported)
+      // A theme can lack them because they lived only in the store's columns.
+      commit(
+        withStoreImages(imported, {
+          logo_url: theme.logoUrl,
+          cover_url: theme.banner.imageUrl,
+        }),
+      )
       return
     }
     commit(applyPreset(theme, { theme: imported }))
@@ -495,7 +505,7 @@ export default function ThemeEditor({
 
             <ImageField
               label="Logo"
-              hint="Cuadrado, PNG o JPG de hasta 3 MB. Lo usamos en la portada y en la cabecera."
+              hint="Cuadrado, PNG o JPG. Si pesa mucho, lo reducimos. Lo usamos en la portada y en la cabecera."
               storeId={storeId}
               kind="logo"
               value={theme.logoUrl}

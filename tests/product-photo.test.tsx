@@ -216,7 +216,18 @@ describe('photo of a new product', () => {
 })
 
 describe('photo of an existing product', () => {
+  it('stays when the merchant changes their mind', async () => {
+    vi.stubGlobal('confirm', () => false)
+    render(
+      <MenuManager storeId="s1" categories={[CATEGORY]} uncategorized={[]} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Arepa' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Quitar foto' }))
+    expect(actions.removeProductImage).not.toHaveBeenCalled()
+  })
+
   it('can be removed', async () => {
+    vi.stubGlobal('confirm', () => true)
     render(
       <MenuManager storeId="s1" categories={[CATEGORY]} uncategorized={[]} />,
     )

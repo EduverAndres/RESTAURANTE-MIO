@@ -12,6 +12,8 @@ import { normalizeTheme } from '@/lib/theme'
 import { exportTheme } from '@/lib/theme/io'
 import type { StoreTheme } from '@/types/app'
 
+const STORE_ID = '11111111-1111-4111-8111-111111111111'
+const BASE = 'https://proyecto.supabase.co'
 const updateStoreTheme = vi.hoisted(() => vi.fn())
 const row = vi.hoisted(() => ({ theme: {} as unknown }))
 
@@ -60,7 +62,7 @@ vi.stubGlobal('matchMedia', () => ({
 function openEditor(plan: 'normal' | 'vip', theme = normalizeTheme({})) {
   render(
     <ThemeEditor
-      storeId="11111111-1111-4111-8111-111111111111"
+      storeId={STORE_ID}
       storeSlug="brasas"
       storeName="Brasas"
       theme={theme}
@@ -153,6 +155,36 @@ describe('theme editor content', () => {
       texts: { menuTitle: 'Mío' },
     })
     expect(updateStoreTheme.mock.calls[0][2]).toMatchObject({ logoUrl })
+  })
+})
+
+describe('a design of this very store', () => {
+  it('keeps the logo and cover when the pasted design has none', async () => {
+    const own = `${BASE}/storage/v1/object/public/store-assets/${STORE_ID}/g.png`
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', BASE)
+    const images = [{ url: own, alt: '' }]
+    const design = normalizeTheme({
+      primary: '#123456',
+      gallery: { title: 'Galería', images },
+    })
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      clipboard: { readText: async () => exportTheme(design) },
+    })
+    const logoUrl = 'https://x.co/logo.png'
+    const imageUrl = 'https://x.co/cover.png'
+    openEditor('vip', normalizeTheme({ logoUrl, banner: { imageUrl } }))
+    group(/^Extras/)
+    fireEvent.click(screen.getByRole('button', { name: /Pegar/ }))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Guardar' })).toBeEnabled(),
+    )
+    expect(await save()).toMatchObject({
+      primary: '#123456',
+      gallery: { images },
+      logoUrl,
+      banner: { imageUrl },
+    })
   })
 })
 
