@@ -11,6 +11,7 @@ import { notify } from '@/lib/notifications/send'
 import { isValidSlug } from '@/lib/slug'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
+import { overrideThemeImage } from '@/lib/theme/images'
 import { suggestPresetFor } from '@/lib/theme/presets'
 import {
   ACCEPTED_ASSET_TYPES,
@@ -25,6 +26,7 @@ import {
   type StoreSettingsInput,
 } from '@/lib/validations/store'
 import { storeThemeSchema } from '@/lib/validations/theme'
+import type { Json } from '@/types/database'
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string }
 
@@ -178,12 +180,15 @@ export async function updateStore(
   } = await supabase.auth.getUser()
   if (!user) return { ok: false, error: SESSION_EXPIRED }
 
-  const { data, error } = await supabase
+  // A location may still be missing, but one that is set is never cleared.
+  const unlocated = parsed.data.lat === null || parsed.data.lng === null
+  let update = supabase
     .from('stores')
-    .update(parsed.data)
+    .update({ ...parsed.data, ...(unlocated && { lat: null, lng: null }) })
     .eq('id', storeId)
     .eq('owner_id', user.id)
-    .select('slug')
+  if (unlocated) update = update.is('address', null).is('lat', null)
+  const { data, error } = await update.select('slug')
   if (error) {
     console.error('Failed to update store', error)
     return {
@@ -195,7 +200,12 @@ export async function updateStore(
     }
   }
   if (!data || data.length === 0) {
-    return { ok: false, error: 'No encontramos la tienda.' }
+    return {
+      ok: false,
+      error: unlocated
+        ? 'Ingresa la dirección del local y ubícala en el mapa.'
+        : 'No encontramos la tienda.',
+    }
   }
   revalidateStorePages(data[0].slug)
   return { ok: true }
@@ -239,8 +249,8 @@ function isAssetKind(value: unknown): value is StoreAssetKind {
 
 /**
  * Uploads a store image to `store-assets/${storeId}/…`. A logo or cover is
- * also linked to its `stores` column; a section photo is returned for the
- * theme editor to place.
+ * also linked to its `stores` column; a section photo, or anything sent with
+ * `draft` by the theme editor, is only returned: saving the theme places it.
  */
 export async function uploadStoreAsset(
   formData: FormData,
@@ -268,7 +278,7 @@ export async function uploadStoreAsset(
 
   const { data: store } = await supabase
     .from('stores')
-    .select('id, slug')
+    .select('id, slug, theme')
     .eq('id', storeId)
     .eq('owner_id', user.id)
     .maybeSingle()
@@ -296,11 +306,22 @@ export async function uploadStoreAsset(
   // Section photos are only referenced from the theme, saved by the editor;
   // the store row has no column for them.
   const column = linkedAssetColumn(kind)
-  if (!column) return { ok: true, url }
+  if (!column || formData.get('draft') === 'true') return { ok: true, url }
+
+  // The theme's own logo or cover wins on the store page, so it has to move
+  // too: otherwise the upload would save and never show.
+  const theme = overrideThemeImage(
+    store.theme,
+    column === 'logo_url' ? 'logo' : 'cover',
+    url,
+  )
 
   const { error: updateError } = await supabase
     .from('stores')
-    .update(column === 'logo_url' ? { logo_url: url } : { cover_url: url })
+    .update({
+      ...(column === 'logo_url' ? { logo_url: url } : { cover_url: url }),
+      ...(theme ? { theme: theme as Json } : {}),
+    })
     .eq('id', storeId)
     .eq('owner_id', user.id)
   if (updateError) {

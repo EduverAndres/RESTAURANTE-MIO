@@ -1,20 +1,39 @@
 'use client'
 
-import { ImageIcon, LoaderCircleIcon, UploadIcon } from 'lucide-react'
+import {
+  ImageIcon,
+  LoaderCircleIcon,
+  Trash2Icon,
+  UploadIcon,
+} from 'lucide-react'
 import Image from 'next/image'
-import { useRef, useState, useTransition } from 'react'
+import { useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { uploadProductImage } from '@/app/dashboard/menu/actions'
+import {
+  removeProductImage,
+  uploadProductImage,
+} from '@/app/dashboard/menu/actions'
+import { shrinkToLimit } from '@/components/dashboard/theme/image-canvas'
 import { Button } from '@/components/ui/button'
 import { ACCEPTED_IMAGE_TYPES, validateImageFile } from '@/lib/uploads/image'
 
 interface ProductImageUploaderProps {
   storeId: string
-  /** Null while the product has not been created yet (nothing to attach). */
+  /** Null while the product has not been created yet. */
   productId: string | null
   currentUrl: string | null
-  onUploaded?: (url: string) => void
+  /** The stored photo changed or was removed. */
+  onUploaded?: () => void
+  /** The photo to send once the product exists, or null when taken off. */
+  onPick: (file: File | null) => void
+  /** True while a photo is being shrunk; the form must not be sent yet. */
+  onPreparing: (preparing: boolean) => void
+  /** The photo a new product was created without, offered again. */
+  failedPhoto?: File | null
 }
+
+const OFFLINE =
+  'No pudimos guardar la foto. Revisa tu conexión e inténtalo de nuevo.'
 
 /** Square preview + file input; uploads to `product-images/${storeId}/…`. */
 export function ProductImageUploader({
@@ -22,16 +41,35 @@ export function ProductImageUploader({
   productId,
   currentUrl,
   onUploaded,
+  onPick,
+  onPreparing,
+  failedPhoto,
 }: ProductImageUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [url, setUrl] = useState(currentUrl)
   const [pending, startTransition] = useTransition()
 
-  function handleFile(file: File | undefined) {
-    if (!file || !productId) return
+  // Free the local preview when another photo replaces it or the sheet closes.
+  useEffect(() => {
+    if (!url?.startsWith('blob:')) return
+    return () => URL.revokeObjectURL(url)
+  }, [url])
+
+  async function handleFile(picked: File | undefined) {
+    if (!picked) return
+    onPreparing(true)
+    const file = await shrinkToLimit(picked).catch(() => picked)
+    onPreparing(false)
+    // Closed meanwhile: the photo must not land on the next new product.
+    if (!productId && !inputRef.current) return
     const valid = validateImageFile(file)
     if (!valid.ok) {
       toast.error(valid.error)
+      return
+    }
+    if (!productId) {
+      setUrl(URL.createObjectURL(file))
+      onPick(file)
       return
     }
     const formData = new FormData()
@@ -46,9 +84,7 @@ export function ProductImageUploader({
         // A thrown action (connection lost, or a proxy rejecting the body as
         // too large before it reaches Next) would otherwise take the whole
         // page down to the error screen.
-        toast.error(
-          'No pudimos subir la imagen. Revisa tu conexión o prueba con un archivo más liviano.',
-        )
+        toast.error(OFFLINE)
         return
       }
       if (!result.ok) {
@@ -56,8 +92,28 @@ export function ProductImageUploader({
         return
       }
       setUrl(result.url)
-      onUploaded?.(result.url)
-      toast.success('Imagen actualizada.')
+      onUploaded?.()
+      toast.success('Foto actualizada.')
+    })
+  }
+
+  function remove() {
+    if (!productId) {
+      setUrl(null)
+      onPick(null)
+      return
+    }
+    startTransition(async () => {
+      const result = await removeProductImage(storeId, productId).catch(
+        () => ({ ok: false, error: OFFLINE }) as const,
+      )
+      if (!result.ok) {
+        toast.error(result.error)
+        return
+      }
+      setUrl(null)
+      onUploaded?.()
+      toast.success('Foto quitada.')
     })
   }
 
@@ -72,6 +128,8 @@ export function ProductImageUploader({
             alt=""
             fill
             sizes="112px"
+            // A local preview is not on any server for Next to optimise.
+            unoptimized={url.startsWith('blob:')}
             className="object-cover"
           />
         ) : (
@@ -93,25 +151,49 @@ export function ProductImageUploader({
           accept={ACCEPTED_IMAGE_TYPES.join(',')}
           className="sr-only"
           onChange={(event) => {
-            handleFile(event.target.files?.[0])
+            void handleFile(event.target.files?.[0])
             event.target.value = ''
           }}
         />
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="rounded-pill"
-          disabled={pending || !productId}
-          onClick={() => inputRef.current?.click()}
-        >
-          <UploadIcon aria-hidden="true" />
-          {url ? 'Cambiar imagen' : 'Subir imagen'}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            className="rounded-pill h-11"
+            disabled={pending}
+            onClick={() => inputRef.current?.click()}
+          >
+            <UploadIcon aria-hidden="true" />
+            {url ? 'Cambiar foto' : 'Subir foto'}
+          </Button>
+          {url ? (
+            <Button
+              type="button"
+              variant="ghost"
+              className="rounded-pill h-11"
+              disabled={pending}
+              onClick={remove}
+            >
+              <Trash2Icon aria-hidden="true" />
+              Quitar foto
+            </Button>
+          ) : null}
+        </div>
+        {failedPhoto && !url ? (
+          <div role="alert" className="space-y-2 text-sm">
+            <p>El producto quedó creado, pero falta su foto.</p>
+            <Button
+              type="button"
+              className="rounded-pill h-11"
+              disabled={pending}
+              onClick={() => void handleFile(failedPhoto)}
+            >
+              Reintentar con la misma foto
+            </Button>
+          </div>
+        ) : null}
         <p className="text-muted-foreground text-xs">
-          {productId
-            ? 'Cuadrada o 4:3. PNG, JPG o WebP hasta 3 MB.'
-            : 'Guarda el producto y luego podrás subir su imagen.'}
+          Cuadrada o 4:3. PNG, JPG o WebP. Si pesa mucho, la reducimos.
         </p>
       </div>
     </div>

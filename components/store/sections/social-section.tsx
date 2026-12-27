@@ -1,6 +1,7 @@
 import { SectionShell } from '@/components/store/sections/section-shell'
 import { socialLinks } from '@/components/store/social-links'
 import type { StoreSectionProps } from '@/components/store/storefront-context'
+import { themeText } from '@/lib/theme'
 
 /**
  * Icon links to wherever the shop actually lives. Rendered only when there is
@@ -13,8 +14,8 @@ export function SocialSection({ context }: StoreSectionProps) {
   return (
     <SectionShell
       id="redes"
-      eyebrow="Comunidad"
-      title="Síguenos"
+      eyebrow={themeText(context.theme, 'socialEyebrow')}
+      title={themeText(context.theme, 'socialTitle')}
       align="center"
     >
       <ul className="flex flex-wrap justify-center gap-3">

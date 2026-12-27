@@ -18,7 +18,7 @@
  * Everything here is pure so both ends and the tests agree on one definition.
  */
 
-import type { StoreTheme } from '@/types/app'
+import { DEFAULT_STORE_THEME, type StoreTheme } from '@/types/app'
 
 export const PREVIEW_MESSAGE_TYPE = 'tienda:theme-preview'
 /** Sent by the preview once it is listening, so the editor can push at once. */
@@ -89,12 +89,20 @@ function fromBase64Url(value: string): string {
 /**
  * Base64url of the theme, ready to be a cookie value. Custom CSS is left out
  * on purpose: it is worth up to 4 KB on its own and the bridge can inject it
- * client-side anyway. Returns null when the result would not fit in a cookie.
+ * client-side anyway. Values equal to the default are left out too, and
+ * `decodePreviewTheme` puts them back: that room is what lets a store with a
+ * full photo gallery keep a live preview. Returns null when the result would
+ * not fit in a cookie.
  */
 export function encodePreviewTheme(theme: StoreTheme): string | null {
   let encoded: string
   try {
-    encoded = toBase64Url(JSON.stringify({ ...theme, customCss: null }))
+    const changed = Object.entries({ ...theme, customCss: null }).filter(
+      ([key, value]) =>
+        JSON.stringify(value) !==
+        JSON.stringify(DEFAULT_STORE_THEME[key as keyof StoreTheme]),
+    )
+    encoded = toBase64Url(JSON.stringify(Object.fromEntries(changed)))
   } catch {
     return null
   }
@@ -111,7 +119,8 @@ export function decodePreviewTheme(value: string | undefined | null): unknown {
   if (typeof value !== 'string' || value.length === 0) return null
   try {
     const parsed: unknown = JSON.parse(fromBase64Url(value))
-    return isRecord(parsed) ? parsed : null
+    // The encoder leaves out whatever equals the default.
+    return isRecord(parsed) ? { ...DEFAULT_STORE_THEME, ...parsed } : null
   } catch {
     return null
   }
@@ -148,7 +157,10 @@ export function structureSignature(theme: StoreTheme): string {
     theme.hero,
     theme.featured,
     theme.story,
+    theme.experience,
+    theme.gallery,
     theme.social,
     theme.footer,
+    theme.texts,
   ])
 }

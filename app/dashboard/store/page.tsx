@@ -5,6 +5,8 @@ import { StoreStatusCard } from './store-status-card'
 import { PickupOnlyNotice } from '@/components/dashboard/store/pickup-only-notice'
 import { requireActiveStoreRow } from '@/lib/dashboard/store-context'
 import { storeUrl } from '@/lib/site-url'
+import { normalizeTheme } from '@/lib/theme'
+import { withStoreImages } from '@/lib/theme/images'
 import { scheduleToForm } from '@/lib/validations/store'
 
 export const metadata: Metadata = { title: 'Tienda' }
@@ -12,6 +14,7 @@ export const dynamic = 'force-dynamic'
 
 export default async function StoreSettingsPage() {
   const { store } = await requireActiveStoreRow('/dashboard/store')
+  const shown = withStoreImages(normalizeTheme(store.theme), store)
 
   return (
     <div className="mx-auto max-w-5xl space-y-8">
@@ -54,8 +57,8 @@ export default async function StoreSettingsPage() {
           />
           <StoreAssetsCard
             storeId={store.id}
-            logoUrl={store.logo_url}
-            coverUrl={store.cover_url}
+            logoUrl={shown.logoUrl}
+            coverUrl={shown.banner.imageUrl}
           />
         </div>
       </div>

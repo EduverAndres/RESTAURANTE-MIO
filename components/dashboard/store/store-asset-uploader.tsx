@@ -5,6 +5,7 @@ import Image from 'next/image'
 import { useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { uploadStoreAsset } from '@/app/dashboard/store/actions'
+import { shrinkToLimit } from '@/components/dashboard/theme/image-canvas'
 import { Button } from '@/components/ui/button'
 import { ACCEPTED_IMAGE_TYPES, validateImageFile } from '@/lib/uploads/image'
 import { cn } from '@/lib/utils'
@@ -41,8 +42,9 @@ export function StoreAssetUploader({
   const inputId = `store-asset-${kind}`
   const copy = COPY[kind]
 
-  function handleFile(file: File | undefined) {
-    if (!file) return
+  async function handleFile(picked: File | undefined) {
+    if (!picked) return
+    const file = await shrinkToLimit(picked).catch(() => picked)
     const valid = validateImageFile(file)
     if (!valid.ok) {
       toast.error(valid.error)
@@ -112,7 +114,7 @@ export function StoreAssetUploader({
         accept={ACCEPTED_IMAGE_TYPES.join(',')}
         className="sr-only"
         onChange={(event) => {
-          handleFile(event.target.files?.[0])
+          void handleFile(event.target.files?.[0])
           event.target.value = ''
         }}
       />

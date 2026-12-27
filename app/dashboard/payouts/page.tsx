@@ -82,6 +82,8 @@ export default async function DashboardPayoutsPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Periodo</TableHead>
+                <TableHead className="text-right">Te pagamos</TableHead>
+                <TableHead>Estado</TableHead>
                 <TableHead className="text-right">Ventas</TableHead>
                 <TableHead className="text-right">Comisión</TableHead>
                 <TableHead className="text-right">
@@ -93,8 +95,6 @@ export default async function DashboardPayoutsPage() {
                   Domicilios y propinas
                 </TableHead>
                 <TableHead className="text-right">Saldo anterior</TableHead>
-                <TableHead className="text-right">Te pagamos</TableHead>
-                <TableHead>Estado</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -108,27 +108,6 @@ export default async function DashboardPayoutsPage() {
                       )}
                       {' – '}
                       {formatDateCO(new Date(`${payout.period_end}T00:00:00`))}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatCOP(Number(payout.gross))}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatCOP(Number(payout.commission))}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatCOP(Number(payout.cash_collected))}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatCOP(Number(payout.plan_fee))}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatCOP(Number(payout.ads_fee))}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatCOP(Number(payout.delivery_and_tips))}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatCOP(Number(payout.carried_in))}
                     </TableCell>
                     <TableCell className="text-right font-medium tabular-nums">
                       {formatCOP(Number(payout.net))}
@@ -157,6 +136,27 @@ export default async function DashboardPayoutsPage() {
                           Se descontó en una liquidación posterior
                         </span>
                       ) : null}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatCOP(Number(payout.gross))}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatCOP(Number(payout.commission))}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatCOP(Number(payout.cash_collected))}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatCOP(Number(payout.plan_fee))}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatCOP(Number(payout.ads_fee))}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatCOP(Number(payout.delivery_and_tips))}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatCOP(Number(payout.carried_in))}
                     </TableCell>
                   </TableRow>
                 )

@@ -2,6 +2,7 @@
 
 import { CalendarDaysIcon, MenuIcon, SearchIcon, XIcon } from 'lucide-react'
 import Image from 'next/image'
+import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { FavoriteButton } from '@/components/store/favorite-button'
 import { useMenuSearch } from '@/components/store/menu-search-store'
@@ -16,6 +17,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet'
+import { APP_NAME } from '@/lib/env'
 import {
   mergeSpyEntries,
   pickActiveSection,
@@ -117,7 +119,8 @@ interface StoreHeaderProps {
 }
 
 /**
- * The storefront's own bar, under the site header: identity on the left, the
+ * The storefront's own bar, under the site header (on a phone it is the only
+ * one, so it carries the platform's icon home): identity on the left, the
  * page's sections on a wide screen, then search, the personal controls and
  * the booking button. A menu button lists every section on any width. It
  * stays visible while the visitor scrolls, so searching or booking never
@@ -160,14 +163,30 @@ export function StoreHeader({
   useEffect(() => () => reset(), [reset])
 
   return (
-    <div className="sticky top-[var(--site-header-h)] z-40 border-b border-[rgb(var(--store-text-rgb)/0.08)] bg-[rgb(var(--store-background-rgb)/0.9)] backdrop-blur-md">
-      <div className="container-page flex h-[var(--store-header-h)] items-center gap-3">
+    <div
+      data-store-header
+      className="sticky top-[var(--site-header-h)] z-40 border-b border-[rgb(var(--store-text-rgb)/0.08)] bg-[rgb(var(--store-background-rgb)/0.9)] backdrop-blur-md"
+    >
+      <div className="container-page flex h-[var(--store-header-h)] items-center gap-2 sm:gap-3">
+        <Link
+          href="/"
+          aria-label={`${APP_NAME}, ir al inicio`}
+          className="shrink-0 md:hidden"
+        >
+          <Image src="/icon.svg" alt="" width={34} height={34} unoptimized />
+        </Link>
         <a
           href="#top"
           className="flex min-w-0 items-center gap-2.5"
           aria-label={`Volver al inicio de ${storeName}`}
         >
-          <span className="relative size-8 shrink-0 overflow-hidden rounded-full bg-[var(--store-surface)]">
+          <span
+            className={cn(
+              'relative size-8 shrink-0 overflow-hidden rounded-full bg-[var(--store-surface)]',
+              // Initials say less than the name, which needs the room.
+              !logoUrl && 'max-md:hidden',
+            )}
+          >
             {logoUrl ? (
               <Image
                 src={logoUrl}
@@ -187,7 +206,7 @@ export function StoreHeader({
           </span>
           <span
             className={cn(
-              'store-heading truncate text-base text-[var(--store-text)]',
+              'store-heading line-clamp-2 text-sm leading-tight text-[var(--store-text)] max-[359px]:text-xs md:line-clamp-1 md:text-base',
               expanded && 'hidden sm:block',
             )}
           >
@@ -217,8 +236,8 @@ export function StoreHeader({
 
         <div
           className={cn(
-            'ml-auto flex min-w-0 items-center gap-2',
-            expanded && 'flex-1',
+            'ml-auto flex min-w-0 items-center gap-1.5 sm:gap-2 [&>button]:shrink-0',
+            expanded ? 'flex-1' : 'max-sm:shrink-0',
           )}
         >
           <div

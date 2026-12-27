@@ -1,6 +1,7 @@
 import { Reveal } from '@/components/motion/reveal'
 import { StoreImage } from '@/components/store/store-image'
 import type { StoreSectionProps } from '@/components/store/storefront-context'
+import { themeText } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 
 /**
@@ -58,7 +59,7 @@ export function StorySection({ context }: StoreSectionProps) {
         <Reveal
           className={cn('min-w-0 space-y-6', !image && 'mx-auto max-w-3xl')}
         >
-          <p className="store-eyebrow">Nuestra historia</p>
+          <p className="store-eyebrow">{themeText(theme, 'storyEyebrow')}</p>
           <h2
             id="historia-title"
             className="store-heading store-title text-[var(--store-text)]"

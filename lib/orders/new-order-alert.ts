@@ -77,14 +77,18 @@ export function spokenOrder(
   // The line's own note is folded in after " · "; it is for reading.
   const dishes = order.items
     .slice(0, SPOKEN_ITEMS)
-    .map((item) => `${item.quantity} ${item.name.split(' · ')[0]}`)
+    .map((item) => {
+      const name = item.name.split(' · ')[0]
+      // "2 de" reads well with any noun; "1 Salchipapa" is read as "uno".
+      return item.quantity > 1 ? `${item.quantity} de ${name}` : name
+    })
     .join(', ')
   const rest = order.items.length - SPOKEN_ITEMS
   return [
-    'Nuevo pedido',
-    `Número ${[...order.short_code].join(', ')}`,
+    '¡Hola! Llegó un pedido nuevo',
     orderTypeLine(order),
     rest > 0 ? `${dishes} y ${rest} más` : dishes,
+    `Es el ${[...order.short_code].join(', ')}`,
   ]
     .filter(Boolean)
     .map((sentence) => `${sentence}.`)

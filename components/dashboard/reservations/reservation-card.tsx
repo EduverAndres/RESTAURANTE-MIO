@@ -24,7 +24,11 @@ import {
 } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { buildWhatsAppUrl } from '@/lib/orders/whatsapp'
-import { formatReservationTime, partyLabel } from '@/lib/reservations/format'
+import {
+  formatReservationDay,
+  formatReservationTime,
+  partyLabel,
+} from '@/lib/reservations/format'
 import {
   displayStatus,
   storeActionsFor,
@@ -100,6 +104,7 @@ export function ReservationCard({
   const [reason, setReason] = useState('')
   const now = new Date(nowIso)
   const startsAt = new Date(reservation.starts_at)
+  const day = formatReservationDay(reservation.service_date, now)
   const status = displayStatus({ status: reservation.status, startsAt }, now)
   const actions = storeActionsFor(
     {
@@ -137,7 +142,7 @@ export function ReservationCard({
   return (
     <article
       id={`reserva-${reservation.id}`}
-      aria-label={`Reserva de ${reservation.contact_name}, ${formatReservationTime(startsAt)}`}
+      aria-label={`Reserva de ${reservation.contact_name}, ${day}, ${formatReservationTime(startsAt)}`}
       className={cn(
         'rounded-card bg-card shadow-1 space-y-3 p-4',
         reservation.status === 'pending' && 'ring-accent/50 ring-2',
@@ -145,6 +150,7 @@ export function ReservationCard({
     >
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
+          <p className="text-sm font-medium">{day}</p>
           <p className="font-display text-2xl font-semibold tabular-nums">
             {formatReservationTime(startsAt)}
           </p>
