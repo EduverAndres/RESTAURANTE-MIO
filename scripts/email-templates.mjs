@@ -45,6 +45,13 @@ function callbackLink(type, next) {
   return `{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&amp;type=${type}${nextParam}`
 }
 
+/**
+ * The sign-up link also carries where the person was going. Last and encoded
+ * on purpose: Supabase answers the bare site URL when the app's redirect is
+ * not allow-listed, and that must not break the link.
+ */
+const SIGNUP_LINK = `${callbackLink('signup')}&amp;redirect_to={{ .RedirectTo | urlquery }}`
+
 function paragraph(html) {
   return `<p style="margin:0 0 16px 0;font-size:17px;line-height:26px;color:${INK};">${html}</p>`
 }
@@ -183,11 +190,11 @@ const templates = {
       'Gracias por crear tu cuenta. Solo falta confirmar que este correo es tuyo; al hacerlo entrarás directamente a la plataforma, sin volver a escribir tu contraseña.',
     ],
     rows: [
-      button(callbackLink('signup'), 'Confirmar mi cuenta'),
+      button(SIGNUP_LINK, 'Confirmar mi cuenta'),
       notice(
         `El enlace vence en <strong>24 horas</strong> y solo funciona una vez. Si vence, inicia sesión y te enviaremos uno nuevo.<br /><br />${SECURITY_NOT_YOU}`,
       ),
-      fallbackLink(callbackLink('signup')),
+      fallbackLink(SIGNUP_LINK),
     ],
   }),
   'recovery.html': layout({

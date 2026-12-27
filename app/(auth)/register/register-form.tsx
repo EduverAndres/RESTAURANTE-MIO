@@ -12,11 +12,12 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useEffect, useState, useTransition } from 'react'
+import { useState, useTransition } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
-import { resendConfirmation, signUp } from '../actions'
+import { signUp } from '../actions'
 import { OAuthButtons } from '@/components/auth/oauth-buttons'
+import { ResendConfirmation } from '@/components/auth/resend-confirmation'
 import {
   ConsentCheckbox,
   MarketingCheckbox,
@@ -66,68 +67,6 @@ function FieldError({ id, message }: { id: string; message?: string }) {
     <p id={id} role="alert" className="text-destructive text-xs">
       {message}
     </p>
-  )
-}
-
-// Mirrors `[auth.email] max_frequency = "60s"` in supabase/config.toml, the
-// minimum interval GoTrue enforces between confirmation emails; a shorter
-// cooldown would only produce rate-limit errors.
-const RESEND_COOLDOWN_SECONDS = 60
-
-function ResendConfirmation({
-  email,
-  role,
-  next,
-}: {
-  email: string
-  role: RegisterRole
-  next: string | null
-}) {
-  const [pending, startTransition] = useTransition()
-  // The first email was just sent, so the cooldown starts immediately.
-  const [cooldown, setCooldown] = useState(RESEND_COOLDOWN_SECONDS)
-
-  useEffect(() => {
-    if (cooldown <= 0) return
-    const timer = window.setTimeout(
-      () => setCooldown((value) => value - 1),
-      1000,
-    )
-    return () => window.clearTimeout(timer)
-  }, [cooldown])
-
-  function resend() {
-    startTransition(async () => {
-      const result = await resendConfirmation(email, next ?? getRoleHome(role))
-      if (!result.ok) {
-        toast.error(result.error)
-        return
-      }
-      toast.success('Te enviamos un nuevo correo de confirmación.')
-      setCooldown(RESEND_COOLDOWN_SECONDS)
-    })
-  }
-
-  const disabled = pending || cooldown > 0
-
-  return (
-    <div className="space-y-2">
-      <p className="text-muted-foreground text-xs">
-        ¿No te llegó? Revisa la carpeta de spam o pide otro enlace.
-      </p>
-      <Button
-        type="button"
-        variant="outline"
-        disabled={disabled}
-        onClick={resend}
-        className="rounded-pill h-10 w-full"
-      >
-        {pending ? (
-          <LoaderCircleIcon aria-hidden="true" className="animate-spin" />
-        ) : null}
-        {cooldown > 0 ? `Reenviar en ${cooldown} s` : 'Reenviar correo'}
-      </Button>
-    </div>
   )
 }
 
@@ -214,8 +153,8 @@ export function RegisterForm({
         </p>
         <ResendConfirmation
           email={confirmation.email}
-          role={confirmation.role}
-          next={next}
+          next={next ?? getRoleHome(confirmation.role)}
+          justSent
         />
       </div>
     )

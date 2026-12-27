@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { acceptLegalTerms, signInWithPassword } from '../actions'
 import { useLoginSuccess } from '@/components/auth/login-success'
 import { OAuthButtons } from '@/components/auth/oauth-buttons'
+import { ResendConfirmation } from '@/components/auth/resend-confirmation'
 import { ConsentCheckbox } from '@/components/legal/consent-checkbox'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -71,6 +72,8 @@ export function LoginForm({
 }: LoginFormProps) {
   const [pending, startTransition] = useTransition()
   const [showPassword, setShowPassword] = useState(false)
+  /** The email whose sign-in failed only because it is not confirmed. */
+  const [unconfirmed, setUnconfirmed] = useState<string | null>(null)
   const { celebrate } = useLoginSuccess()
 
   useEffect(() => {
@@ -98,6 +101,11 @@ export function LoginForm({
     startTransition(async () => {
       const result = await signInWithPassword(values, next)
       if (!result.ok) {
+        setUnconfirmed(
+          result.error === AUTH_ERROR_MESSAGES.emailNotConfirmed
+            ? values.email
+            : null,
+        )
         toast.error(result.error)
         return
       }
@@ -220,6 +228,13 @@ export function LoginForm({
             Entrar
           </Button>
         </form>
+        {unconfirmed ? (
+          <ResendConfirmation
+            key={unconfirmed}
+            email={unconfirmed}
+            next={next}
+          />
+        ) : null}
       </TabsContent>
 
       {providers.phone ? (

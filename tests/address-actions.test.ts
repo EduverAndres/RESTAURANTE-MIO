@@ -100,7 +100,9 @@ it.each([
     )
     expect(await choose()).toMatchObject({
       ok,
-      [key]: expect.stringMatching(/quedó guardada.*también sigue marcada/),
+      [key]: expect.stringMatching(
+        /quedó guardada.*también sigue marcada.*«Mi cuenta»/,
+      ),
     })
     expect(defaults()).toEqual(['home', 'work'])
     expect((await choose()).ok).toBe(true)

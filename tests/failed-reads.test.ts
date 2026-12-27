@@ -47,7 +47,8 @@ it.each([
   ['addresses', CheckoutPage],
 ])('never shows a failed read of %s as an empty list', async (table, page) => {
   broken = table
-  await expect(page()).rejects.toThrow(/Query failed/)
+  const searchParams = Promise.resolve({})
+  await expect(page({ searchParams })).rejects.toThrow(/Query failed/)
 })
 
 it.each(['product_options', 'product_option_values'])(

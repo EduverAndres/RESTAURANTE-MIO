@@ -37,7 +37,9 @@ export default async function AcceptPoliciesPage({ searchParams }: PageProps) {
   }
 
   return (
-    <div className="space-y-6">
+    // On a phone the cookie banner floats over the end of the page: this lets
+    // the buttons scroll above it while it is up.
+    <div className="space-y-6 max-md:in-[body:has([data-cookie-banner])]:pb-96">
       <div className="space-y-2">
         <h1 className="text-h2 font-display font-semibold">
           Antes de continuar

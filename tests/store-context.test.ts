@@ -22,6 +22,7 @@ vi.mock('@/lib/auth', () => ({
   requireRole: async () => ({ user: { id: 'user-1' }, role }),
 }))
 
+let rowAnswer: { data: unknown; error: unknown }
 let storesAnswer: { data: unknown; error: unknown } = { data: [], error: null }
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
@@ -30,6 +31,7 @@ vi.mock('@/lib/supabase/server', () => ({
         select: () => chain,
         eq: () => chain,
         order: async () => storesAnswer,
+        maybeSingle: async () => rowAnswer,
       }
       return chain
     },
@@ -80,5 +82,19 @@ describe('requireActiveStore', () => {
       error: null,
     }
     expect(await landing()).toBe('dashboard')
+  })
+})
+
+describe('requireActiveStoreRow', () => {
+  // Sent to the wizard, the owner would believe the store is gone.
+  it('throws when the store cannot be read', async () => {
+    storesAnswer = { data: [{ id: 'a', name: 'A' }], error: null }
+    rowAnswer = { data: null, error: { message: 'timeout' } }
+    vi.resetModules()
+    const { requireActiveStoreRow } =
+      await import('@/lib/dashboard/store-context')
+    await expect(requireActiveStoreRow()).rejects.toThrow(
+      'Query failed: active store',
+    )
   })
 })
