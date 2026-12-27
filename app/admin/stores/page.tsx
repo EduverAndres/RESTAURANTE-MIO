@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ExternalLinkIcon } from 'lucide-react'
 import { StoreCommissionForm } from '@/components/admin/store-commission-form'
+import { StoreOwnerCell } from '@/components/admin/store-owner-cell'
 import { StorePlanForm } from '@/components/admin/store-plan-form'
 import { StoreStatusSelect } from '@/components/admin/store-status-select'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -18,6 +19,8 @@ import { requireRole } from '@/lib/auth'
 import { APP_NAME } from '@/lib/env'
 import { storeUrl } from '@/lib/site-url'
 import { formatDateCO } from '@/lib/format-date'
+import { listAuthUsers, pendingStoreLinks } from '@/lib/stores/owner-link'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { throwOnQueryError } from '@/lib/supabase/query-error'
 import { STORE_STATUSES } from '@/lib/validations/admin'
@@ -55,12 +58,26 @@ export default async function AdminStoresPage({
   let query = supabase
     .from('stores')
     .select(
-      'id, name, slug, status, commission_pct, plan, founder_until, rating_avg, rating_count, created_at, profiles!stores_owner_id_fkey(full_name)',
+      'id, owner_id, name, slug, status, commission_pct, plan, founder_until, rating_avg, rating_count, created_at, profiles!stores_owner_id_fkey(full_name)',
     )
     .order('created_at', { ascending: false })
   if (filter !== 'todas') query = query.eq('status', filter)
-  const { data: stores, error } = await query
+  const [{ data: stores, error }, users] = await Promise.all([
+    query,
+    listAuthUsers(createAdminClient()),
+  ])
   throwOnQueryError(error, 'admin stores')
+
+  const emailById = new Map(users.map((user) => [user.id, user.email]))
+  // Keyed with the owner at the time: once it changes the invitation is void.
+  const invitedByStore = new Map(
+    users.flatMap((user) =>
+      Object.entries(pendingStoreLinks(user)).map(([storeId, ownerId]) => [
+        `${storeId}:${ownerId}`,
+        user.email,
+      ]),
+    ),
+  )
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -107,7 +124,7 @@ export default async function AdminStoresPage({
             <TableHeader>
               <TableRow>
                 <TableHead>Tienda</TableHead>
-                <TableHead>Propietario</TableHead>
+                <TableHead>Titular</TableHead>
                 <TableHead>Estado</TableHead>
                 <TableHead className="text-right">Comisión</TableHead>
                 <TableHead className="text-right">Plan y fundador</TableHead>
@@ -132,7 +149,18 @@ export default async function AdminStoresPage({
                       /{store.slug}
                     </span>
                   </TableCell>
-                  <TableCell>{store.profiles?.full_name ?? '—'}</TableCell>
+                  <TableCell>
+                    <StoreOwnerCell
+                      storeId={store.id}
+                      storeName={store.name}
+                      ownerName={store.profiles?.full_name?.trim() || null}
+                      ownerEmail={emailById.get(store.owner_id) ?? null}
+                      pendingEmail={
+                        invitedByStore.get(`${store.id}:${store.owner_id}`) ??
+                        null
+                      }
+                    />
+                  </TableCell>
                   <TableCell>
                     <StoreStatusSelect
                       storeId={store.id}

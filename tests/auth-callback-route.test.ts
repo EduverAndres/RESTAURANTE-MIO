@@ -73,6 +73,25 @@ describe('GET /auth/callback', () => {
     )
   })
 
+  it('sends someone with a pending store to choose a password, however they signed in', async () => {
+    const pending_stores = {
+      '11111111-1111-4111-8111-111111111111':
+        '22222222-2222-4222-8222-222222222222',
+    }
+    auth.exchangeCodeForSession.mockResolvedValue({
+      data: {
+        session: { user: { id: 'u', app_metadata: { pending_stores } } },
+      },
+      error: null,
+    })
+
+    const response = await get('?code=xyz&next=%2Forders')
+
+    expect(response.headers.get('location')).toBe(
+      'http://localhost:3000/account/reset-password',
+    )
+  })
+
   it('ignores an off-origin next and uses the role home instead', async () => {
     auth.exchangeCodeForSession.mockResolvedValue({
       data: { session },

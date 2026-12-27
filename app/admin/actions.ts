@@ -31,6 +31,10 @@ import { closeFinishedWeeks, notifyPayout } from '@/lib/payouts/weekly-close'
 import { bogotaDate } from '@/lib/plans'
 import { courierReviewMessage } from '@/lib/push/messages'
 import { recordRefund } from '@/lib/refunds/record'
+import {
+  cancelOwnerInvitation,
+  linkOwnerByEmail,
+} from '@/lib/stores/owner-link'
 import { createAdminClient } from '@/lib/supabase/admin'
 import {
   commissionPctSchema,
@@ -53,7 +57,9 @@ import {
   refundInputSchema,
   type RefundFormInput,
 } from '@/lib/validations/refunds'
+import { emailSchema } from '@/lib/validations/auth'
 import { requireRole } from '@/lib/auth'
+import { setAccountRole } from '@/lib/auth/set-role'
 import type { StoreStatus, UserRole } from '@/types/app'
 
 export type AdminActionResult = { ok: true } | { ok: false; error: string }
@@ -174,6 +180,45 @@ export async function setStoreCommission(
   return { ok: true }
 }
 
+export type LinkStoreOwnerResult =
+  { ok: true; outcome: 'assigned' | 'invited' } | { ok: false; error: string }
+
+/**
+ * Gives the store to the account behind `email`, or invites that person and
+ * leaves the current owner in place until they accept. Also resends.
+ */
+export async function linkStoreOwner(
+  storeId: string,
+  email: string,
+): Promise<LinkStoreOwnerResult> {
+  if (!isUuid(storeId)) return { ok: false, error: 'Tienda inválida.' }
+  const parsed = emailSchema.safeParse(email)
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? 'Correo inválido.',
+    }
+  }
+
+  await requireRole(['admin'])
+  const result = await linkOwnerByEmail(storeId, parsed.data)
+  revalidatePath('/admin/stores')
+  revalidatePath('/admin/users')
+  return result
+}
+
+/** Removes the pending invitation of a store; no account is deleted. */
+export async function cancelStoreInvitation(
+  storeId: string,
+): Promise<AdminActionResult> {
+  if (!isUuid(storeId)) return { ok: false, error: 'Tienda inválida.' }
+
+  await requireRole(['admin'])
+  const result = await cancelOwnerInvitation(storeId)
+  revalidatePath('/admin/stores')
+  return result
+}
+
 // ---------------------------------------------------------------------------
 // Users
 // ---------------------------------------------------------------------------
@@ -191,47 +236,7 @@ export async function setUserRole(
     return { ok: false, error: 'No puedes cambiar tu propio rol.' }
   }
 
-  const admin = createAdminClient()
-
-  // The role claim used by middleware lives in auth.users.app_metadata, but
-  // every read in the app goes through profiles.role, so both must move
-  // together or the two views of "who is this user" fall out of sync. The
-  // JWT claim is written first because middleware trusts it; if the profile
-  // write then fails, the claim is rolled back to what it was.
-  const { data: current, error: readError } =
-    await admin.auth.admin.getUserById(userId)
-  if (readError || !current.user) {
-    console.error('Failed to read current auth role claim', readError)
-    return { ok: false, error: GENERIC_ERROR }
-  }
-  const previousRole =
-    (current.user.app_metadata as { role?: unknown } | null)?.role ?? null
-
-  const { error: authError } = await admin.auth.admin.updateUserById(userId, {
-    app_metadata: { role: parsed.data },
-  })
-  if (authError) {
-    console.error('Failed to update auth role claim', authError)
-    return { ok: false, error: GENERIC_ERROR }
-  }
-
-  const { error: profileError } = await admin
-    .from('profiles')
-    .update({ role: parsed.data })
-    .eq('id', userId)
-  if (profileError) {
-    console.error('Failed to update profile role', profileError)
-    const { error: rollbackError } = await admin.auth.admin.updateUserById(
-      userId,
-      { app_metadata: { role: previousRole } },
-    )
-    if (rollbackError) {
-      console.error('Failed to restore previous auth role claim', {
-        userId,
-        previousRole,
-        rollbackError,
-      })
-    }
+  if (!(await setAccountRole(createAdminClient(), userId, parsed.data))) {
     return { ok: false, error: GENERIC_ERROR }
   }
 

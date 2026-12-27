@@ -16,6 +16,7 @@ import {
   checkAuthRateLimit,
   type AuthRateLimitAction,
 } from '@/lib/rate-limit/auth'
+import { completeStoreLinks, pendingStoreLinks } from '@/lib/stores/owner-link'
 import { createClient } from '@/lib/supabase/server'
 import type { UserRole } from '@/types/app'
 import {
@@ -216,20 +217,40 @@ export async function requestPasswordReset(
   return { ok: true }
 }
 
+/**
+ * Sets the password after a recovery or invitation link. For someone invited
+ * to run a store this is what completes the invitation: from here on they can
+ * get back in, so the store can be theirs. `notice` says why it was not.
+ */
 export async function updatePassword(
   input: ResetPasswordInput,
-): Promise<ActionResult> {
+): Promise<ActionResult<{ redirectTo: string; notice: string | null }>> {
   const parsed = resetPasswordSchema.safeParse(input)
   if (!parsed.success) return { ok: false, error: INVALID_INPUT }
 
   const supabase = await createClient()
-  const { error } = await supabase.auth.updateUser({
+  const { data, error } = await supabase.auth.updateUser({
     password: parsed.data.password,
   })
-  if (error) return { ok: false, error: mapAuthError(error) }
+  let user = data.user
+  // The same password again is how a handover that failed halfway is retried.
+  if (error?.code === 'same_password') {
+    const current = (await supabase.auth.getUser()).data.user
+    if (current && Object.keys(pendingStoreLinks(current)).length > 0) {
+      user = current
+    }
+  }
+  if (!user) return { ok: false, error: mapAuthError(error) }
   // GoTrue itself ends every other session of the user when the password
   // changes (checked by e2e/auth.spec.ts), so nothing else to revoke here.
-  return { ok: true }
+
+  const links = await completeStoreLinks(user)
+  if (!links.ok) return links
+  return {
+    ok: true,
+    redirectTo: links.assigned ? '/dashboard' : '/account',
+    notice: links.notice,
+  }
 }
 
 /**
