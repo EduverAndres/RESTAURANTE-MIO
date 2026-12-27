@@ -26,6 +26,7 @@ import {
   COMPANY_STATUS_TONES,
 } from '@/lib/companies/vocabulary'
 import { availableToSpend } from '@/lib/companies/budget'
+import { corporateAccountsEnabled } from '@/lib/env.server'
 import { formatCOP } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
 import type { CompanyRow } from '@/types/app'
@@ -130,12 +131,14 @@ function NoCompany() {
             Abre el enlace que te envió el administrador de tu empresa, con esta
             misma cuenta, y acepta la invitación.
           </p>
-          <Link
-            href="/empresas"
-            className="text-primary-on-tint inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4"
-          >
-            Cómo funciona la cuenta de empresa
-          </Link>
+          {corporateAccountsEnabled() ? (
+            <Link
+              href="/empresas"
+              className="text-primary-on-tint inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4"
+            >
+              Cómo funciona la cuenta de empresa
+            </Link>
+          ) : null}
         </section>
       </div>
     </div>
