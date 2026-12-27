@@ -9,6 +9,7 @@ import { supportWhatsAppUrl } from '@/lib/marketplace/support'
 import { listPaymentOptions } from '@/lib/payments'
 import { describeHowToPay } from '@/lib/payments/summary'
 import { BASE_COMMISSION_PCT, PLAN_LABELS } from '@/lib/plans'
+import { cn } from '@/lib/utils'
 
 // The home below the stores. One section per rule of docs/PRODUCTO.md: every
 // sentence is something the product does, and samples say they are samples.
@@ -164,6 +165,10 @@ const MERCHANT_FACTS = [
 ] as const
 
 export function MerchantSection() {
+  const companies = corporateAccountsEnabled()
+  const facts = MERCHANT_FACTS.filter(
+    ([title]) => companies || title !== 'Pedidos de empresas',
+  )
   return (
     <section
       id="para-negocios"
@@ -179,8 +184,13 @@ export function MerchantSection() {
           con sus colores y su letra.
         </p>
       </StyleSample>
-      <dl className="grid gap-x-10 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
-        {MERCHANT_FACTS.map(([title, text]) => (
+      <dl
+        className={cn(
+          'grid gap-x-10 gap-y-6 sm:grid-cols-2',
+          companies ? 'lg:grid-cols-4' : 'lg:grid-cols-3',
+        )}
+      >
+        {facts.map(([title, text]) => (
           <div key={title} className="space-y-1">
             <dt className="font-semibold">{title}</dt>
             <dd className="text-muted-foreground text-pretty">{text}</dd>
@@ -229,7 +239,12 @@ export function AudienceSection() {
       }
       className="surface-ink scroll-mt-16"
     >
-      <div className="container-page py-section grid gap-14 lg:grid-cols-2">
+      <div
+        className={cn(
+          'container-page py-section grid gap-14',
+          companies && 'lg:grid-cols-2',
+        )}
+      >
         {AUDIENCES.filter(({ href }) => companies || href !== '/empresas').map(
           ({ title, text, href, action }) => (
             <div key={href} className="flex flex-col items-start gap-5">
