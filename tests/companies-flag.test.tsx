@@ -2,7 +2,10 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import CompaniesPage from '@/app/(marketing)/empresas/page'
 import sitemap from '@/app/sitemap'
-import { AudienceSection } from '@/components/home/home-sections'
+import {
+  AudienceSection,
+  MerchantSection,
+} from '@/components/home/home-sections'
 import { HomeHero } from '@/components/home/home-hero'
 import { MarketingNav } from '@/components/layout/marketing-nav'
 import { SiteFooter } from '@/components/layout/site-footer'
@@ -47,6 +50,7 @@ const PLACES = {
     <HomeHero location={null} initialPlan="rapido" companies={flag.on} />
   ),
   'home audiences': () => <AudienceSection />,
+  'home restaurants': () => <MerchantSection />,
   'merchant features': () => <MerchantFeatures />,
   'merchant promise': () => <ForRestaurants demoSlug={null} />,
 }
