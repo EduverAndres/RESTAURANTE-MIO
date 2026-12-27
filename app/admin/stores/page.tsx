@@ -19,6 +19,7 @@ import { requireRole } from '@/lib/auth'
 import { APP_NAME } from '@/lib/env'
 import { storeUrl } from '@/lib/site-url'
 import { formatDateCO } from '@/lib/format-date'
+import { logger } from '@/lib/log/logger'
 import { listAuthUsers, pendingStoreLinks } from '@/lib/stores/owner-link'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
@@ -44,6 +45,16 @@ function isStoreStatus(value: string | undefined): value is StoreStatus {
   return (STORE_STATUSES as readonly string[]).includes(value ?? '')
 }
 
+/** Null when they cannot be read: the rest of the table must keep working. */
+async function readAuthUsers() {
+  try {
+    return await listAuthUsers(createAdminClient())
+  } catch (error) {
+    logger.error('admin.stores.users_read_failed', {}, error)
+    return null
+  }
+}
+
 export default async function AdminStoresPage({
   searchParams,
 }: StoresPageProps) {
@@ -64,14 +75,14 @@ export default async function AdminStoresPage({
   if (filter !== 'todas') query = query.eq('status', filter)
   const [{ data: stores, error }, users] = await Promise.all([
     query,
-    listAuthUsers(createAdminClient()),
+    readAuthUsers(),
   ])
   throwOnQueryError(error, 'admin stores')
 
-  const emailById = new Map(users.map((user) => [user.id, user.email]))
+  const emailById = new Map(users?.map((user) => [user.id, user.email]))
   // Keyed with the owner at the time: once it changes the invitation is void.
   const invitedByStore = new Map(
-    users.flatMap((user) =>
+    (users ?? []).flatMap((user) =>
       Object.entries(pendingStoreLinks(user)).map(([storeId, ownerId]) => [
         `${storeId}:${ownerId}`,
         user.email,
@@ -118,6 +129,13 @@ export default async function AdminStoresPage({
         })}
       </nav>
 
+      {users === null ? (
+        <p role="alert" className="text-destructive text-sm">
+          No pudimos cargar los correos ni las invitaciones de los titulares.
+          Recarga la página para vincular un titular; lo demás funciona.
+        </p>
+      ) : null}
+
       {stores && stores.length > 0 ? (
         <div className="rounded-card border-border bg-card shadow-soft overflow-x-auto border">
           <Table>
@@ -159,6 +177,7 @@ export default async function AdminStoresPage({
                         invitedByStore.get(`${store.id}:${store.owner_id}`) ??
                         null
                       }
+                      unavailable={users === null}
                     />
                   </TableCell>
                   <TableCell>

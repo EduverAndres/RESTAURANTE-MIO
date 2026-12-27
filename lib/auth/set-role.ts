@@ -5,7 +5,9 @@ import type { UserRole } from '@/types/app'
 
 /**
  * Changes an account's role in the two places it lives. The caller must have
- * authorised the change. False means nothing changed.
+ * authorised the change. False means the change did not complete: the account
+ * keeps its previous role, unless putting the claim back failed too. That is
+ * logged, and leaves the new claim over the old profile role.
  *
  * The role claim used by middleware lives in auth.users.app_metadata, but
  * every read in the app goes through profiles.role, so both must move

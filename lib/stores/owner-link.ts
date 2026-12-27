@@ -92,11 +92,29 @@ async function clearPendingLinks(
   return ok
 }
 
-/** Whether the account may own a store, and whether it is a merchant yet. */
+async function clearAllPendingLinks(admin: Admin, user: User): Promise<void> {
+  const { error } = await admin.auth.admin.updateUserById(user.id, {
+    app_metadata: { pending_stores: null },
+  })
+  if (error) {
+    logger.error('store_owner.pending_write_failed', {
+      userId: user.id,
+      code: error.code,
+    })
+  }
+}
+
+/** What a role change needs: is it due, and what to restore if it fails. */
+interface AccountRole {
+  isMerchant: boolean
+  previousRole: 'customer' | 'merchant'
+}
+
+/** Whether the account may own a store, and its role today. */
 async function checkAccount(
   admin: Admin,
   user: User,
-): Promise<Outcome<{ isMerchant: boolean }>> {
+): Promise<Outcome<AccountRole>> {
   const [profile, memberships] = await Promise.all([
     admin.from('profiles').select('role').eq('id', user.id).maybeSingle(),
     admin
@@ -133,7 +151,12 @@ async function checkAccount(
   if (user.banned_until && new Date(user.banned_until) > new Date()) {
     return refuse('Esa cuenta está bloqueada. Usa otro correo.')
   }
-  return { ok: true, isMerchant: roles.every((role) => role === 'merchant') }
+  return {
+    ok: true,
+    isMerchant: roles.every((role) => role === 'merchant'),
+    // When the two copies disagree, an existing merchant is never demoted.
+    previousRole: roles.includes('merchant') ? 'merchant' : 'customer',
+  }
 }
 
 /** Moves the store, only if `expectedOwnerId` still owns it. */
@@ -142,11 +165,11 @@ async function assignStore(
   {
     userId,
     isMerchant,
+    previousRole,
     storeId,
     expectedOwnerId,
-  }: {
+  }: AccountRole & {
     userId: string
-    isMerchant: boolean
     storeId: string
     expectedOwnerId: string
   },
@@ -179,7 +202,7 @@ async function assignStore(
     .maybeSingle()
   if (readError) return 'failed'
   if (store?.owner_id === userId) return 'assigned'
-  if (!isMerchant) await setAccountRole(admin, userId, 'customer')
+  if (!isMerchant) await setAccountRole(admin, userId, previousRole)
   return error ? 'failed' : 'changed'
 }
 
@@ -224,6 +247,8 @@ export async function linkOwnerByEmail(
     return { ok: false, error: FAILED }
   }
   const target = users.find((user) => user.email?.toLowerCase() === email)
+  /** What already changed, so that an error message stays true. */
+  let sideEffects = ''
 
   if (target) {
     if (target.id === store.owner_id) {
@@ -241,6 +266,7 @@ export async function linkOwnerByEmail(
       const result = await assignStore(admin, {
         userId: target.id,
         isMerchant: account.isMerchant,
+        previousRole: account.previousRole,
         storeId,
         expectedOwnerId: store.owner_id,
       })
@@ -256,22 +282,40 @@ export async function linkOwnerByEmail(
       await clearPendingLinks(admin, users, storeId)
       return { ok: true, outcome: 'assigned' }
     }
+  }
 
+  // One pending person per store. Before sending: if the email fails, a
+  // mistyped address must not stay able to claim the store.
+  const others = users.filter(
+    (user) => user !== target && pendingStoreLinks(user)[storeId],
+  )
+  if (!(await clearPendingLinks(admin, others, storeId))) {
+    return {
+      ok: false,
+      error:
+        'No pudimos cancelar la invitación anterior, así que no enviamos la nueva. Inténtalo de nuevo.',
+    }
+  }
+  if (others.length > 0) {
+    sideEffects += ' La invitación anterior quedó cancelada.'
+  }
+
+  if (target && !target.email_confirmed_at && !target.invited_at) {
     // Whoever signed up with an address they never confirmed may not own it,
     // and the invitation would confirm the account with their password still
     // valid. Before sending, because a password change voids earlier links.
-    if (!target.email_confirmed_at && !target.invited_at) {
-      const { error } = await admin.auth.admin.updateUserById(target.id, {
-        password: randomBytes(32).toString('base64url'),
+    const { error } = await admin.auth.admin.updateUserById(target.id, {
+      password: randomBytes(32).toString('base64url'),
+    })
+    if (error) {
+      logger.error('store_owner.password_reset_failed', {
+        storeId,
+        code: error.code,
       })
-      if (error) {
-        logger.error('store_owner.password_reset_failed', {
-          storeId,
-          code: error.code,
-        })
-        return { ok: false, error: FAILED }
-      }
+      return { ok: false, error: FAILED + sideEffects }
     }
+    sideEffects +=
+      ' Esa persona ya se había registrado sin confirmar su correo y su contraseña dejó de servir: para entrar necesita una invitación nueva o usar «¿Olvidaste tu contraseña?».'
   }
 
   const redirectTo = buildAuthRedirectUrl(siteUrl(), '/account/reset-password')
@@ -293,15 +337,13 @@ export async function linkOwnerByEmail(
       code: sent.error?.code,
       status: sent.error?.status,
     })
-    return { ok: false, error: mailErrorMessage(sent.error ?? {}) }
+    return {
+      ok: false,
+      error: mailErrorMessage(sent.error ?? {}) + sideEffects,
+    }
   }
 
-  // One pending person per store, so a mistyped address cannot claim it later.
-  const others = users.filter((user) => user.id !== invited.id)
-  if (
-    !(await clearPendingLinks(admin, others, storeId)) ||
-    !(await savePendingLink(admin, invited, storeId, store.owner_id))
-  ) {
+  if (!(await savePendingLink(admin, invited, storeId, store.owner_id))) {
     return {
       ok: false,
       error:
@@ -358,14 +400,17 @@ export async function completeStoreLinks(
     const admin = createAdminClient()
     const account = await checkAccount(admin, user)
     if (!account.ok) {
-      return account.error === FAILED
-        ? failed
-        : { ok: true, assigned, notice: account.error }
+      if (account.error === FAILED) return failed
+      // Refused for good: without this, every sign-in through the callback
+      // would keep landing on the password page.
+      await clearAllPendingLinks(admin, user)
+      return { ok: true, assigned, notice: account.error }
     }
     for (const [storeId, expectedOwnerId] of links) {
       const result = await assignStore(admin, {
         userId: user.id,
         isMerchant: account.isMerchant || assigned,
+        previousRole: account.previousRole,
         storeId,
         expectedOwnerId,
       })
@@ -377,15 +422,7 @@ export async function completeStoreLinks(
       }
     }
     // Best effort: every link is settled, so a leftover one is void.
-    const { error } = await admin.auth.admin.updateUserById(user.id, {
-      app_metadata: { pending_stores: null },
-    })
-    if (error) {
-      logger.error('store_owner.pending_write_failed', {
-        userId: user.id,
-        code: error.code,
-      })
-    }
+    await clearAllPendingLinks(admin, user)
     return { ok: true, assigned, notice }
   } catch (error) {
     logger.error('store_owner.complete_failed', { userId: user.id }, error)
