@@ -6,6 +6,7 @@ import { siteUrl } from '@/lib/site-url'
 import { requestOrigin } from '@/lib/http/request-origin'
 import { LEGAL_PENDING_COOKIE, LEGAL_VERSION } from '@/lib/legal/consent'
 import { recordLegalAcceptance } from '@/lib/legal/record'
+import { pendingStoreLinks } from '@/lib/stores/owner-link'
 import { createClient } from '@/lib/supabase/server'
 
 // Completes email confirmation, magic-link, password-recovery, invite and
@@ -55,9 +56,13 @@ export async function GET(request: NextRequest) {
     })
   }
 
-  const destination =
-    resolution.next ??
-    getRoleHome(await resolveUserRole(supabase, data.session.user))
+  // Someone invited to run a store gets it when they choose a password,
+  // whichever way they signed in first (their link, Google, a magic link).
+  const invited = Object.keys(pendingStoreLinks(data.session.user)).length > 0
+  const destination = invited
+    ? '/account/reset-password'
+    : (resolution.next ??
+      getRoleHome(await resolveUserRole(supabase, data.session.user)))
   const response = NextResponse.redirect(`${origin}${destination}`)
   if (pending) response.cookies.delete(LEGAL_PENDING_COOKIE)
   return response

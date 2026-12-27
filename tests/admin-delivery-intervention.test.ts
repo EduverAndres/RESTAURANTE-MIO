@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
+vi.mock('@/lib/site-url', () => ({ siteUrl: () => 'https://tienda.app' }))
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }))
 // Work scheduled after the response (the notifications) is collected and
 // run by hand, so a test can see who was told.

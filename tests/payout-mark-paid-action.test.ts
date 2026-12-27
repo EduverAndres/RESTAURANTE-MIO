@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatCOP } from '@/lib/format'
 
 vi.mock('server-only', () => ({}))
+vi.mock('@/lib/site-url', () => ({ siteUrl: () => 'https://tienda.app' }))
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }))
 vi.mock('next/server', () => ({ after: () => {} }))
 vi.mock('@/lib/auth', () => ({

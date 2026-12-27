@@ -31,8 +31,9 @@ export function ResetPasswordForm() {
         toast.error(result.error)
         return
       }
-      toast.success('Contraseña actualizada.')
-      router.push('/account')
+      if (result.notice) toast.warning(result.notice, { duration: 15_000 })
+      else toast.success('Contraseña actualizada.')
+      router.push(result.redirectTo)
       router.refresh()
     })
   })
