@@ -349,11 +349,13 @@ reauthentication emails use the branded Spanish templates in
 `{{ .SiteURL }}/auth/callback?token_hash=…&type=…` (plus a `next` for
 recovery, invite and email change), so it is verified server-side by our own
 callback and works from any device or browser (not only the one that signed
-up). The templates deliberately never use `{{ .RedirectTo }}`: it silently
+up). The templates deliberately never link to `{{ .RedirectTo }}`: it silently
 falls back to the bare Site URL when the app's redirect is not allow-listed,
-which would produce a malformed link. A stale or reused link lands on
-`/login?error=expired` with a clear message and a "Reenviar correo" button
-on the register page.
+which would produce a malformed link. The sign-up email only carries it as a
+last `redirect_to` parameter, from which the callback takes a same-site path.
+A stale or reused link lands on `/login?error=expired` with a clear message;
+"Reenviar correo" is on the register page and on the login of an unconfirmed
+account.
 
 - The templates are generated from one shared layout by
   `npm run emails` (`scripts/email-templates.mjs`); edit the script, not the

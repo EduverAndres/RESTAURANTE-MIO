@@ -56,10 +56,17 @@ describe.each(LINKED)('$file', ({ file, type, button, ...rest }) => {
     }
   })
 
-  it('never puts the one-time code or a redirect target in a link', () => {
+  it('never puts the one-time code or a raw redirect target in a link', () => {
     expect(html).not.toContain('{{ .Token }}')
     expect(html).not.toContain('{{ .ConfirmationURL }}')
-    expect(html).not.toContain('{{ .RedirectTo }}')
+    // Only as the last, encoded parameter of the sign-up link: the callback
+    // takes a safe path out of it, and an empty one breaks nothing.
+    const carried = '&amp;redirect_to={{ .RedirectTo | urlquery }}'
+    expect(html.replaceAll(`type=signup${carried}`, '')).not.toContain(
+      '.RedirectTo',
+    )
+    for (const href of links(html))
+      expect(href.endsWith(carried)).toBe(type === 'signup')
   })
 
   it('has the button, a personal greeting, the expiry and a security note', () => {

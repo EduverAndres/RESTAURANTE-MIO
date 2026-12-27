@@ -36,8 +36,7 @@ export type ActionResult<T extends object = Record<never, never>> =
 
 const INVALID_INPUT = 'Revisa los datos ingresados.'
 
-// Where Supabase sends the user after an email link. Always carries `?next=`
-// so the email templates can append `&token_hash=...&type=...`.
+// Where the user goes after an email link, inside `?next=`.
 function authRedirectUrl(next: string | null | undefined): string {
   return buildAuthRedirectUrl(siteUrl(), next)
 }

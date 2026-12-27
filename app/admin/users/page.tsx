@@ -12,7 +12,9 @@ import {
 import { requireRole } from '@/lib/auth'
 import { formatDateCO } from '@/lib/format-date'
 import { ROLE_LABELS } from '@/lib/orders/status'
+import { listAuthUsers } from '@/lib/stores/owner-link'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
 import { throwOnQueryError } from '@/lib/supabase/query-error'
 
 export const metadata: Metadata = { title: 'Usuarios' }
@@ -22,21 +24,22 @@ export default async function AdminUsersPage() {
   const { user: currentUser } = await requireRole(['admin'], '/admin/users')
   const admin = createAdminClient()
 
-  const [
-    { data: profiles, error: profilesError },
-    { data: authUsers, error: authError },
-  ] = await Promise.all([
-    admin
-      .from('profiles')
-      .select('id, full_name, phone, role, created_at')
-      .order('created_at', { ascending: false }),
-    admin.auth.admin.listUsers({ perPage: 1000 }),
+  const [{ data: profiles, error }, authUsers] = await Promise.all([
+    // Every row: one request stops at 1000.
+    fetchAllRows((from, to) =>
+      admin
+        .from('profiles')
+        .select('id, full_name, phone, role, created_at')
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, to),
+    ),
+    listAuthUsers(admin),
   ])
-  throwOnQueryError(profilesError, 'admin users profiles')
-  throwOnQueryError(authError, 'admin users auth list')
+  throwOnQueryError(error, 'admin users profiles')
 
   const emailById = new Map(
-    (authUsers?.users ?? []).map((user) => [user.id, user.email ?? '—']),
+    authUsers.map((user) => [user.id, user.email ?? '—']),
   )
 
   return (
@@ -50,7 +53,7 @@ export default async function AdminUsersPage() {
         </p>
       </header>
 
-      {profiles && profiles.length > 0 ? (
+      {profiles.length > 0 ? (
         <div className="rounded-card border-border bg-card shadow-soft overflow-x-auto border">
           <Table>
             <TableHeader>
@@ -102,7 +105,8 @@ export default async function AdminUsersPage() {
         />
       )}
       <p className="text-muted-foreground text-xs">
-        Roles: {Object.entries(ROLE_LABELS)
+        Roles:{' '}
+        {Object.entries(ROLE_LABELS)
           .map(([, label]) => label)
           .join(', ')}
         .

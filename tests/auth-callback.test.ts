@@ -104,6 +104,38 @@ describe('resolveCallback', () => {
     ).toEqual({ kind: 'token', tokenHash: 't', type: 'signup', next: null })
   })
 
+  it('reads the destination inside the redirect of the confirmation email', () => {
+    const next = (redirectTo: string) => {
+      const query = new URLSearchParams({
+        token_hash: 't',
+        type: 'signup',
+        redirect_to: redirectTo,
+      })
+      const result = resolveCallback(query)
+      return result.kind === 'token' ? result.next : result.kind
+    }
+    const site = 'https://tienda.app'
+    for (const path of ['/checkout', '/t/arepa?mesa=3&x=1#menu'])
+      expect(next(buildAuthRedirectUrl(site, path))).toBe(path)
+    // No destination, or the bare site URL Supabase falls back to: role home.
+    for (const none of [
+      buildAuthRedirectUrl(site, null),
+      site,
+      '',
+      '/checkout',
+    ])
+      expect(next(none)).toBeNull()
+    for (const bad of [
+      'https://evil.com',
+      '//evil.com',
+      '/\\evil.com',
+      '/login',
+    ])
+      expect(
+        next(`https://evil.com/a?next=${encodeURIComponent(bad)}`),
+      ).toBeNull()
+  })
+
   it('reports a missing payload', () => {
     expect(resolveCallback(params(''))).toEqual({
       kind: 'error',

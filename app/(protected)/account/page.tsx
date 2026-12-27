@@ -34,8 +34,19 @@ const dateFormatter = new Intl.DateTimeFormat('es-CO', {
   minute: '2-digit',
 })
 
-export default async function AccountPage() {
+const ORDERS_STEP = 20
+
+export default async function AccountPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ pedidos?: string }>
+}) {
   const { user, profile, role } = await requireUser('/account')
+  // `?pedidos=2` shows forty. shortcut: the list grows up to 980 orders (one
+  // request answers 1000 rows), page it if a customer ever gets there.
+  const steps = Math.trunc(Number((await searchParams).pedidos)) || 1
+  const step = Math.min(Math.max(steps, 1), 49)
+  const visible = step * ORDERS_STEP
   const supabase = await createClient()
 
   const [{ data: addresses }, { data: orders }, { data: favorites }] =
@@ -53,7 +64,7 @@ export default async function AccountPage() {
         )
         .eq('customer_id', user.id)
         .order('created_at', { ascending: false })
-        .limit(20),
+        .limit(visible + 1),
       supabase
         .from('favorites')
         .select(
@@ -173,7 +184,7 @@ export default async function AccountPage() {
             </h2>
             {orders && orders.length > 0 ? (
               <ul className="space-y-2">
-                {orders.map((order) => (
+                {orders.slice(0, visible).map((order) => (
                   <li key={order.id}>
                     <Link
                       href={`/orders/${order.id}`}
@@ -202,6 +213,17 @@ export default async function AccountPage() {
                     </Link>
                   </li>
                 ))}
+                {orders.length > visible ? (
+                  <li className="pt-2 text-center">
+                    <Link
+                      href={`/account?pedidos=${step + 1}`}
+                      scroll={false}
+                      className="text-primary-on-tint inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-2"
+                    >
+                      Ver pedidos anteriores
+                    </Link>
+                  </li>
+                ) : null}
               </ul>
             ) : (
               <EmptyState

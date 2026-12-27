@@ -87,11 +87,12 @@ export async function requireActiveStoreRow(
 ): Promise<ActiveStoreContext & { store: Store }> {
   const context = await requireActiveStore(next)
   const supabase = await createClient()
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('stores')
     .select('*')
     .eq('id', context.active.id)
     .maybeSingle()
+  throwOnQueryError(error, 'active store')
   if (!data) redirect('/dashboard/onboarding')
   return { ...context, store: data }
 }

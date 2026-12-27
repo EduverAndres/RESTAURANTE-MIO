@@ -92,6 +92,7 @@ export function CookieBanner() {
   return (
     <section
       role="region"
+      data-cookie-banner
       aria-labelledby={titleId}
       className="animate-fade-up fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-50 mx-auto max-w-xl md:inset-x-6 md:bottom-4 md:max-w-4xl"
     >

@@ -10,7 +10,7 @@ export type AddressActionResult =
 
 const SESSION_EXPIRED = 'Tu sesión expiró. Inicia sesión de nuevo.'
 const TWO_DEFAULTS =
-  'La dirección quedó guardada como principal, pero la anterior también sigue marcada. Inténtalo de nuevo para dejar solo una.'
+  'La dirección quedó guardada como principal, pero la anterior también sigue marcada. Elige tu dirección principal en «Mi cuenta» para dejar solo una.'
 
 type Client = Awaited<ReturnType<typeof createClient>>
 

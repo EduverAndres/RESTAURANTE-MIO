@@ -66,11 +66,24 @@ function isEmailOtpType(value: string | null): value is EmailOtpType {
   )
 }
 
+/**
+ * The sign-up email knows the destination only as the whole URL built by
+ * `buildAuthRedirectUrl`; the path is its `next`. '/' there means "none was
+ * given", so the caller falls back to the role home.
+ */
+function nextInsideRedirect(redirectTo: string | null): string | null {
+  const query = new URLSearchParams(redirectTo?.split('?')[1])
+  const next = safeNextPath(query.get('next'))
+  return next === '/' ? null : next
+}
+
 export function resolveCallback(params: URLSearchParams): CallbackResolution {
   const errorKey = callbackErrorFromParams(params)
   if (errorKey) return { kind: 'error', code: errorKey }
 
-  const next = safeNextPath(params.get('next'))
+  const next =
+    safeNextPath(params.get('next')) ??
+    nextInsideRedirect(params.get('redirect_to'))
 
   const tokenHash = params.get('token_hash')
   if (tokenHash) {
@@ -87,8 +100,7 @@ export function resolveCallback(params: URLSearchParams): CallbackResolution {
 
 /**
  * Absolute `emailRedirectTo` / `redirectTo` for Supabase email flows. The
- * `?next=` query is always present so the email templates can append
- * `&token_hash=...&type=...` unconditionally.
+ * sign-up email hands it back as `redirect_to` (see `nextInsideRedirect`).
  */
 export function buildAuthRedirectUrl(
   siteUrl: string,
